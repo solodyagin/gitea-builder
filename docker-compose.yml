@@ -1,0 +1,5 @@
+# Keep root-relative paths and the existing Compose project/volume names.
+# Requires Docker Compose 2.20+ (include support).
+include:
+  - path: ./deployments/docker-compose.yml
+    project_directory: .

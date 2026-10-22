@@ -1,0 +1,13 @@
+{
+	"[go]": {
+		"editor.formatOnSave": true,
+		"editor.codeActionsOnSave": {
+			"source.organizeImports": "always"
+		},
+		"editor.defaultFormatter": "golang.go"
+	},
+	"gopls": {
+		"formatting.gofumpt": true,
+		"formatting.local": "gitea-builder"
+	}
+}

@@ -1,0 +1,12 @@
+CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','operator','viewer')), created_at TIMESTAMP);
+CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, repo_url TEXT NOT NULL, webhook_secret TEXT NOT NULL, target_branch TEXT NOT NULL DEFAULT 'main', deploy_host TEXT, deploy_port INTEGER DEFAULT 22, deploy_user TEXT, deploy_path TEXT, service_name TEXT, build_command TEXT, artifact_glob TEXT, ssh_key TEXT, rootless BOOLEAN DEFAULT FALSE, created_at TIMESTAMP);
+CREATE TABLE builds (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id), commit_sha TEXT NOT NULL, commit_message TEXT, commit_author TEXT, ref TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','running','success','failed','cancelled','cancel_requested')), priority TEXT NOT NULL, triggered_by TEXT, queued_at TIMESTAMP, started_at TIMESTAMP, finished_at TIMESTAMP, cancel_reason TEXT);
+CREATE UNIQUE INDEX builds_pending_dedupe ON builds(project_id,commit_sha,ref) WHERE status='pending';
+CREATE INDEX builds_project_status ON builds(project_id,status,id);
+CREATE INDEX builds_status ON builds(status,id);
+CREATE INDEX builds_queued ON builds(queued_at,id);
+CREATE TABLE steps (id INTEGER PRIMARY KEY AUTOINCREMENT, build_id INTEGER NOT NULL REFERENCES builds(id), name TEXT NOT NULL, position INTEGER, status TEXT NOT NULL, exit_code INTEGER, started_at TIMESTAMP, finished_at TIMESTAMP, log_file_path TEXT, log_size BIGINT DEFAULT 0, truncated BOOLEAN DEFAULT FALSE, tail TEXT);
+CREATE INDEX steps_build ON steps(build_id,position);
+CREATE TABLE build_events (id INTEGER PRIMARY KEY AUTOINCREMENT, build_id INTEGER NOT NULL REFERENCES builds(id), event_type TEXT, payload TEXT, created_at TIMESTAMP);
+CREATE INDEX events_build ON build_events(build_id,id);
+CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires_at TIMESTAMP, revoked BOOLEAN NOT NULL DEFAULT FALSE);

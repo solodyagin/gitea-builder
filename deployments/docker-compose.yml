@@ -1,0 +1,77 @@
+services:
+  secrets-init:
+    image: alpine:3.21
+    restart: "no"
+    volumes: ["generated-secrets:/secrets"]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for name in secret_key jwt_secret admin_password postgres_password; do
+          if [ ! -s /secrets/$$name ]; then
+            od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > /secrets/$$name
+          fi
+          chmod 444 /secrets/$$name
+        done
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: builder
+      POSTGRES_DB: builder
+      POSTGRES_PASSWORD_FILE: /secrets/postgres_password
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - generated-secrets:/secrets:ro
+    depends_on:
+      secrets-init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U builder -d builder"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  server:
+    build:
+      context: .
+      dockerfile: build/package/Dockerfile
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    stop_grace_period: 80s
+    environment:
+      SECRET_KEY_FILE: /secrets/secret_key
+      JWT_SECRET_FILE: /secrets/jwt_secret
+      ADMIN_PASSWORD_FILE: /secrets/admin_password
+      BUILDER_NETWORK: gitea-builder
+      DATABASE_DRIVER: postgres
+      DATABASE_DSN: "host=postgres user=builder dbname=builder sslmode=disable"
+      DATABASE_PASSWORD_FILE: /secrets/postgres_password
+    volumes:
+      - builder-data:/app/data
+      - generated-secrets:/secrets:ro
+      - ./secrets:/app/secrets:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "/app/gb", "health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      postgres: {condition: service_healthy}
+  gitea:
+    image: gitea/gitea:1.23.1
+    profiles: ["gitea"]
+    restart: unless-stopped
+    ports: ["3000:3000", "2222:22"]
+    environment:
+      GITEA__server__ROOT_URL: http://localhost:3000/
+      GITEA__webhook__ALLOWED_HOST_LIST: server
+    volumes: ["gitea-data:/data"]
+volumes:
+  pg-data:
+  builder-data:
+  gitea-data:
+  generated-secrets:
+
+networks:
+  default:
+    name: gitea-builder

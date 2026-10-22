@@ -1,0 +1,18 @@
+#!/bin/sh
+# Process fixture for CI environments without systemd. Not installed in production.
+set -eu
+[ "$1" != '--user' ] || shift
+case "$1" in
+  stop)
+    if [ -f /tmp/app.pid ]; then kill "$(cat /tmp/app.pid)" 2>/dev/null || true; rm -f /tmp/app.pid; fi
+    ;;
+  start)
+    /deploy/myapp >/tmp/app.log 2>&1 </dev/null &
+    echo $! >/tmp/app.pid
+    ;;
+  is-active|status)
+    kill -0 "$(cat /tmp/app.pid)"
+    echo active
+    ;;
+  *) exit 1 ;;
+esac

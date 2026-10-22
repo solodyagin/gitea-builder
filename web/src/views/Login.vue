@@ -1,0 +1,77 @@
+<script setup lang="ts">
+	import { ref } from 'vue';
+	import { useRouter } from 'vue-router';
+	import { useAuthStore } from '../stores/auth';
+	import { errorText } from '../api';
+
+	const username = ref('admin');
+	const password = ref('');
+	const error = ref('');
+	const busy = ref(false);
+	const router = useRouter();
+	const auth = useAuthStore();
+
+	async function submit() {
+		busy.value = true;
+		error.value = '';
+		try {
+			await auth.login(username.value, password.value);
+			await router.push('/builds');
+		} catch (e) {
+			error.value = errorText(e);
+		} finally {
+			busy.value = false;
+		}
+	}
+</script>
+
+<template>
+	<div class="login-page">
+		<div class="login-intro">
+			<div class="brand"><span class="brand-mark">↗</span>Gitea Builder</div>
+			<div>
+				<span class="eyebrow">ОТ КОММИТА ДО ПРОДАКШЕНА</span>
+				<h1>Ваш код.<br />Ваша инфраструктура.<br /><span>Всё под контролем.</span></h1>
+				<p>Сборка, развёртывание и логи — в одном рабочем пространстве.</p>
+			</div>
+			<span class="muted">SELF-HOSTED CI/CD</span>
+		</div>
+		<div class="login-form">
+			<span class="eyebrow">ДОБРО ПОЖАЛОВАТЬ</span>
+			<h2>Вход в рабочее пространство</h2>
+			<p class="muted">Используйте учётную запись Gitea Builder.</p>
+			<ElAlert
+				v-if="error"
+				:title="error"
+				type="error"
+				:closable="false"
+			/>
+			<form @submit.prevent="submit">
+				<label>Имя пользователя</label
+				><ElInput
+					id="username"
+					v-model="username"
+					autocomplete="username"
+					size="large"
+					required
+				/><label>Пароль</label
+				><ElInput
+					id="password"
+					v-model="password"
+					type="password"
+					autocomplete="current-password"
+					show-password
+					size="large"
+					required
+				/><ElButton
+					native-type="submit"
+					type="primary"
+					size="large"
+					:loading="busy"
+					>Войти →</ElButton
+				>
+			</form>
+			<p class="hint">Учётная запись администратора создаётся при первом запуске сервера.</p>
+		</div>
+	</div>
+</template>

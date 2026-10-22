@@ -1,0 +1,23 @@
+### VisualStudioCode ###
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+########## Ignored directories and files ##########
+node_modules
+bin/
+data/
+secrets/
+reports/*.log
+web/dist/*
+web/test-results/
+web/playwright-report/
+.env
+config.yaml
+coverage*
+*.db
+*.db-shm
+*.db-wal
+!/**/.gitkeep

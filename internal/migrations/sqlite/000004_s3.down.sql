@@ -1,0 +1,10 @@
+UPDATE projects SET deploy_server_id = NULL WHERE deploy_server_id IN (SELECT id FROM deploy_servers WHERE kind = 's3');
+DELETE FROM deploy_servers WHERE kind = 's3';
+ALTER TABLE deploy_servers DROP COLUMN s3_session_token;
+ALTER TABLE deploy_servers DROP COLUMN s3_secret_key;
+ALTER TABLE deploy_servers DROP COLUMN s3_access_key;
+ALTER TABLE deploy_servers DROP COLUMN s3_path_style;
+ALTER TABLE deploy_servers DROP COLUMN s3_endpoint;
+ALTER TABLE deploy_servers DROP COLUMN s3_region;
+ALTER TABLE deploy_servers DROP COLUMN s3_bucket;
+ALTER TABLE deploy_servers DROP COLUMN kind;

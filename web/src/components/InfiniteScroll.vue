@@ -1,0 +1,28 @@
+<script setup lang="ts">
+	import { ref, onMounted, onUnmounted } from 'vue';
+
+	const emit = defineEmits<{ load: [] }>();
+	const el = ref<HTMLElement>();
+	let observer: IntersectionObserver;
+
+	onMounted(() => {
+		observer = new IntersectionObserver(
+			(entries) => {
+				if (entries[0].isIntersecting) emit('load');
+			},
+			{ rootMargin: '200px' }
+		);
+		if (el.value) observer.observe(el.value);
+	});
+
+	onUnmounted(() => observer?.disconnect());
+</script>
+
+<template>
+	<div
+		ref="el"
+		class="load-more"
+	>
+		<slot />
+	</div>
+</template>

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json.schemastore.org/prettierrc",
+  "bracketSameLine": false,
+  "printWidth": 180,
+  "semi": true,
+  "singleAttributePerLine": true,
+  "singleQuote": true,
+  "trailingComma": "es5",
+  "useTabs": true,
+  "vueIndentScriptAndStyle": true,
+  "overrides": [
+    {
+      "files": "**/*.html",
+      "options": {
+        "singleAttributePerLine": false
+      }
+    },
+    {
+      "files": "**/*.json",
+      "options": {
+        "useTabs": false
+      }
+    }
+  ]
+}

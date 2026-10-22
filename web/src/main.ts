@@ -1,0 +1,52 @@
+import { createApp } from 'vue';
+import { createPinia } from 'pinia';
+import { createRouter, createWebHistory } from 'vue-router';
+
+import ElementPlus from 'element-plus';
+import 'element-plus/dist/index.css';
+import 'element-plus/theme-chalk/dark/css-vars.css';
+
+import App from './App.vue';
+import Login from './views/Login.vue';
+import Builds from './views/Builds.vue';
+import Detail from './views/Detail.vue';
+import Projects from './views/Projects.vue';
+import Settings from './views/Settings.vue';
+import Users from './views/Users.vue';
+import { useAuthStore } from './stores/auth';
+import './style.css';
+
+const pinia = createPinia();
+
+const router = createRouter({
+	history: createWebHistory(),
+	routes: [
+		{ path: '/', redirect: '/builds' },
+		{ path: '/login', component: Login },
+		{ path: '/builds', component: Builds },
+		{ path: '/builds/:id', component: Detail },
+		{ path: '/projects', component: Projects },
+		{ path: '/users', component: Users, meta: { admin: true } },
+		{ path: '/settings', component: Settings },
+		{ path: '/:pathMatch(.*)*', redirect: '/builds' },
+	],
+});
+
+router.beforeEach(async (to) => {
+	if (to.path === '/login') return;
+	const auth = useAuthStore(pinia);
+	try {
+		if (!auth.user) await auth.load();
+		if (to.meta.admin && auth.user?.role !== 'admin') return '/builds';
+	} catch {
+		return '/login';
+	}
+});
+
+document.documentElement.classList.toggle('dark', localStorage.getItem('gb_theme') !== 'light');
+
+const app = createApp(App);
+app.use(pinia);
+app.use(router);
+app.use(ElementPlus);
+app.mount('#app');

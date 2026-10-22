@@ -1,0 +1,225 @@
+<script setup lang="ts">
+	import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+	import Convert from 'ansi-to-html';
+	import type { InputInstance } from 'element-plus';
+	import { http, errorText, accessToken } from '../api';
+	import { terminal, type Step, type LogLine } from '../types';
+
+	const props = defineProps<{ buildId: number; step: Step }>();
+	const lines = ref<LogLine[]>([]),
+		query = ref(''),
+		error = ref(''),
+		live = ref(false),
+		truncated = ref(false),
+		follow = ref(true),
+		box = ref<HTMLElement>(),
+		loading = ref(false);
+	const searchInput = ref<InputInstance>();
+	function searchShortcut(e: KeyboardEvent) {
+		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+			e.preventDefault();
+			searchInput.value?.focus();
+		}
+	}
+
+	onMounted(() => window.addEventListener('keydown', searchShortcut));
+	onUnmounted(() => window.removeEventListener('keydown', searchShortcut));
+
+	const ansi = new Convert({ escapeXML: true, newline: false });
+	const filtered = computed(() => lines.value.filter((l) => !query.value || l.line.toLowerCase().includes(query.value.toLowerCase())));
+	let source: EventSource | undefined,
+		generation = 0,
+		cursor = 0,
+		reconnect: ReturnType<typeof setTimeout> | undefined;
+
+	function resumeScroll() {
+		follow.value = true;
+		void scroll();
+	}
+
+	async function scroll() {
+		await nextTick();
+		if (follow.value && box.value) box.value.scrollTop = box.value.scrollHeight;
+	}
+
+	function onScroll() {
+		if (box.value) follow.value = box.value.scrollHeight - box.value.scrollTop - box.value.clientHeight < 60;
+	}
+
+	async function connect(g: number) {
+		if (g !== generation) return;
+		source?.close();
+		try {
+			await accessToken();
+		} catch (e) {
+			if (g === generation) error.value = errorText(e);
+			return;
+		}
+		if (g !== generation) return;
+		source = new EventSource(
+			`/api/builds/${props.buildId}/steps/${props.step.id}/logs/stream?cursor=${cursor}&token=${encodeURIComponent(localStorage.getItem('gb_access') || '')}`
+		);
+		source.onopen = () => {
+			live.value = true;
+			error.value = '';
+		};
+		source.onmessage = (e) => {
+			if (g !== generation) return;
+			lines.value.push(JSON.parse(e.data));
+			if (e.lastEventId) cursor = Number(e.lastEventId);
+			void scroll();
+		};
+		source.addEventListener('done', () => {
+			source?.close();
+			live.value = false;
+		});
+		source.addEventListener('truncated', () => {
+			truncated.value = true;
+		});
+		source.addEventListener('expired', () => {
+			source?.close();
+			live.value = false;
+			void connect(g);
+		});
+		source.onerror = () => {
+			source?.close();
+			live.value = false;
+			if (g === generation) reconnect = setTimeout(() => connect(g), 2500);
+		};
+	}
+
+	async function load() {
+		const g = ++generation;
+		clearTimeout(reconnect);
+		source?.close();
+		live.value = false;
+		lines.value = [];
+		cursor = 0;
+		error.value = '';
+		truncated.value = false;
+		loading.value = true;
+		try {
+			for (;;) {
+				const { data } = await http.get(`/builds/${props.buildId}/steps/${props.step.id}/logs`, {
+					params: { cursor, limit: 2000 },
+				});
+				if (g !== generation) return;
+				lines.value.push(...data.items);
+				cursor = data.next_cursor;
+				truncated.value = data.truncated;
+				if (data.items.length < 2000) break;
+			}
+			await scroll();
+			if (!terminal(props.step.status)) void connect(g);
+		} catch (e) {
+			if (g === generation) error.value = errorText(e);
+		} finally {
+			if (g === generation) loading.value = false;
+		}
+	}
+
+	watch(() => [props.buildId, props.step.id], load, { immediate: true });
+
+	onUnmounted(() => {
+		generation++;
+		clearTimeout(reconnect);
+		source?.close();
+	});
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(lines.value.map((l) => l.line).join('\n'));
+		} catch {
+			error.value = 'Не удалось скопировать лог';
+		}
+	}
+
+	async function download() {
+		try {
+			const { data } = await http.get(`/builds/${props.buildId}/steps/${props.step.id}/logs?download=1`, { responseType: 'blob' });
+			const url = URL.createObjectURL(data);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = `build-${props.buildId}-${props.step.name}.jsonl`;
+			a.click();
+			URL.revokeObjectURL(url);
+		} catch (e) {
+			error.value = errorText(e);
+		}
+	}
+</script>
+
+<template>
+	<div class="log-panel">
+		<header>
+			<span
+				><strong>{{ step.name }}</strong>
+				<span
+					v-if="live"
+					class="log-live"
+					>● LIVE</span
+				></span
+			>
+			<div>
+				<ElButton
+					size="small"
+					@click="copy"
+					>Копировать</ElButton
+				><ElButton
+					size="small"
+					@click="download"
+					>Скачать</ElButton
+				>
+			</div>
+		</header>
+		<ElInput
+			ref="searchInput"
+			v-model="query"
+			placeholder="Поиск по логу"
+			clearable
+		/><ElAlert
+			v-if="error"
+			:title="error"
+			type="error"
+		/><ElAlert
+			v-if="truncated"
+			title="Достигнут лимит 10 МБ. Дальнейший вывод не сохраняется."
+			type="warning"
+			:closable="false"
+		/>
+		<div
+			ref="box"
+			class="log-output"
+			@scroll="onScroll"
+		>
+			<p
+				v-if="!lines.length"
+				class="muted"
+			>
+				{{ loading ? 'Загрузка логов…' : 'Ожидание вывода шага…' }}
+			</p>
+			<div
+				v-for="(l, i) in filtered"
+				:key="i"
+				class="log-line"
+			>
+				<span class="line-number">{{ i + 1 }}</span
+				><time>{{ new Date(l.ts).toLocaleTimeString() }}</time>
+				<pre
+					:class="l.stream"
+					v-html="ansi.toHtml(l.line)"
+				/>
+			</div>
+		</div>
+		<footer>
+			<span
+				>{{ lines.length }} строк <span v-if="query">· найдено {{ filtered.length }}</span></span
+			><button
+				class="text-button"
+				@click="resumeScroll"
+			>
+				{{ follow ? '✓ Автопрокрутка' : '↓ Прокрутить вниз' }}
+			</button>
+		</footer>
+	</div>
+</template>

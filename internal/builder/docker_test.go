@@ -1,0 +1,307 @@
+package builder
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"gitea-builder/internal/config"
+	"gitea-builder/internal/storage"
+	"gitea-builder/internal/testutil"
+)
+
+func archive(name string, mode int64, kind byte, data string) []byte {
+	var b bytes.Buffer
+	w := tar.NewWriter(&b)
+	w.WriteHeader(&tar.Header{Name: name, Mode: mode, Typeflag: kind, Size: int64(len(data))})
+	w.Write([]byte(data))
+	w.Close()
+	return b.Bytes()
+}
+
+func TestExtractArtifacts(t *testing.T) {
+	dir := t.TempDir()
+	if e := ExtractArtifacts(bytes.NewReader(archive("artifacts/bin/app", 0o755, tar.TypeReg, "binary")), dir, "*"); e != nil {
+		t.Fatal(e)
+	}
+	b, e := os.ReadFile(filepath.Join(dir, "bin/app"))
+	if e != nil || string(b) != "binary" {
+		t.Fatal(e)
+	}
+	for _, tt := range []struct {
+		name string
+		mode int64
+		kind byte
+		glob string
+	}{{"../escape", 0o755, tar.TypeReg, "*"}, {"artifacts/link", 0o755, tar.TypeSymlink, "*"}, {"artifacts/text", 0o644, tar.TypeReg, "*"}, {"artifacts/app", 0o755, tar.TypeReg, "["}, {"artifacts/app", 0o755, tar.TypeReg, "other"}} {
+		if ExtractArtifacts(bytes.NewReader(archive(tt.name, tt.mode, tt.kind, "")), t.TempDir(), tt.glob) == nil {
+			t.Fatal("accepted", tt)
+		}
+	}
+}
+
+func TestLogs(t *testing.T) {
+	db := testutil.DB(t)
+	p := testutil.Project(t, db)
+	b := storage.Build{ProjectID: p.ID, Status: "running", Priority: "normal"}
+	db.Create(&b)
+	s := storage.Step{BuildID: b.ID, Status: "running"}
+	db.Create(&s)
+	l, e := NewLog(db, t.TempDir(), s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	out := l.Writer("stdout")
+	for i := 0; i < 510; i++ {
+		fmt.Fprintln(out, "line", i)
+	}
+	time.Sleep(300 * time.Millisecond)
+	var live storage.Step
+	db.First(&live, s.ID)
+	if live.Tail == "" {
+		t.Fatal("database tail not updated during step")
+	}
+	out.Write([]byte("partial"))
+	out.Close()
+	l.Line("stderr", strings.Repeat("x", 9000))
+	if e = l.Close(); e != nil {
+		t.Fatal(e)
+	}
+	db.First(&s, s.ID)
+	var tail []string
+	json.Unmarshal([]byte(s.Tail), &tail)
+	if len(tail) != 500 || s.LogSize == 0 {
+		t.Fatal("tail not bounded")
+	}
+	s2 := storage.Step{BuildID: b.ID, Status: "running"}
+	db.Create(&s2)
+	l, _ = NewLog(db, t.TempDir(), s2)
+	l.size = MaxLogSize
+	l.Line("stdout", "drop")
+	l.Close()
+	db.First(&s2, s2.ID)
+	if !s2.Truncated {
+		t.Fatal("missing truncation")
+	}
+}
+
+func TestDockerMessages(t *testing.T) {
+	db := testutil.DB(t)
+	p := testutil.Project(t, db)
+	b := storage.Build{ProjectID: p.ID, Status: "running", Priority: "normal"}
+	db.Create(&b)
+	s := storage.Step{BuildID: b.ID, Status: "running"}
+	db.Create(&s)
+	l, _ := NewLog(db, t.TempDir(), s)
+	defer l.Close()
+	if e := dockerMessages(strings.NewReader("{\"stream\":\"hello\"}\n{\"status\":\"done\"}"), l); e != nil {
+		t.Fatal(e)
+	}
+	if dockerMessages(strings.NewReader(`{"error":"failed"}`), l) == nil {
+		t.Fatal("ignored error")
+	}
+	if dockerMessages(strings.NewReader("bad"), l) == nil {
+		t.Fatal("ignored invalid json")
+	}
+}
+
+func TestPipelineWithDockerAPI(t *testing.T) {
+	for _, scenario := range []string{"success", "failure", "s3"} {
+		failExec := scenario == "failure"
+		useS3 := scenario == "s3"
+		t.Run(scenario, func(t *testing.T) {
+			var removed atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				p := r.URL.Path
+				if !strings.HasSuffix(p, "/_ping") && !strings.HasPrefix(p, "/v1.47/") {
+					t.Errorf("expected negotiated API 1.47, got %s", p)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case strings.HasSuffix(p, "/_ping"):
+					w.Header().Set("API-Version", "1.47")
+					fmt.Fprint(w, "OK")
+				case strings.HasSuffix(p, "/images/create"):
+					fmt.Fprintln(w, `{"status":"pulled"}`)
+				case strings.Contains(p, "/images/") && strings.HasSuffix(p, "/json"):
+					w.WriteHeader(404)
+					fmt.Fprint(w, `{"message":"not found"}`)
+				case strings.HasSuffix(p, "/build"):
+					io.Copy(io.Discard, r.Body)
+					fmt.Fprintln(w, `{"stream":"built"}`)
+				case strings.HasSuffix(p, "/volumes/create"):
+					fmt.Fprint(w, `{"Name":"volume"}`)
+				case strings.HasSuffix(p, "/info"):
+					fmt.Fprint(w, `{"NCPU":1}`)
+				case strings.HasSuffix(p, "/containers/create"):
+					var request struct {
+						HostConfig struct{ NanoCPUs int64 }
+					}
+					if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.HostConfig.NanoCPUs != 1e9 {
+						t.Errorf("CPU limit must respect the daemon: %+v, %v", request, err)
+					}
+					fmt.Fprint(w, `{"Id":"container"}`)
+				case strings.HasSuffix(p, "/exec") && r.Method == "POST":
+					fmt.Fprint(w, `{"Id":"exec"}`)
+				case strings.Contains(p, "/exec/") && strings.HasSuffix(p, "/start"):
+					io.Copy(io.Discard, r.Body)
+					conn, rw, e := w.(http.Hijacker).Hijack()
+					if e != nil {
+						t.Error(e)
+						return
+					}
+					defer conn.Close()
+					fmt.Fprint(rw, "HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
+					msg := []byte("test output\n")
+					h := make([]byte, 8)
+					h[0] = 1
+					binary.BigEndian.PutUint32(h[4:], uint32(len(msg)))
+					rw.Write(h)
+					rw.Write(msg)
+					rw.Flush()
+				case strings.Contains(p, "/exec/") && strings.HasSuffix(p, "/json"):
+					code := 0
+					if failExec {
+						code = 7
+					}
+					fmt.Fprintf(w, `{"ExitCode":%d,"Running":false}`, code)
+				case strings.HasSuffix(p, "/archive"):
+					stat, _ := json.Marshal(map[string]any{"name": "artifacts", "size": 1024, "mode": 0o755, "mtime": time.Now()})
+					w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(stat))
+					if r.URL.Query().Get("path") == "/src/.git/HEAD" {
+						w.Write(archive("HEAD", 0o644, tar.TypeReg, strings.Repeat("a", 40)+"\n"))
+					} else {
+						w.Write(archive("artifacts/app", 0o755, tar.TypeReg, "test binary"))
+					}
+				case r.Method == "DELETE":
+					removed.Add(1)
+					w.WriteHeader(204)
+				case strings.HasSuffix(p, "/start"):
+					w.WriteHeader(204)
+				default:
+					t.Errorf("unexpected Docker API %s %s", r.Method, p)
+					w.WriteHeader(500)
+				}
+			}))
+			defer server.Close()
+			db := testutil.DB(t)
+			p := testutil.Project(t, db)
+			b := storage.Build{ProjectID: p.ID, Project: p, CommitSHA: strings.Repeat("a", 40), Ref: "main", Status: "running", Priority: "normal"}
+			db.Omit("Project").Create(&b)
+			for i, name := range storage.StepNames {
+				db.Create(&storage.Step{BuildID: b.ID, Name: name, Position: i, Status: "pending"})
+			}
+			c := new(config.Config)
+			c.Builder.DockerHost = strings.Replace(server.URL, "http://", "tcp://", 1)
+			c.Builder.Image = "ubuntu:22.04"
+			c.Builder.ContainerUser = "root"
+			c.Builder.ArtifactsDir = t.TempDir()
+			c.Logging.Dir = t.TempDir()
+
+			var uploaded atomic.Int32
+			if useS3 {
+				c.SecretKey = bytes.Repeat([]byte{1}, 32)
+				s3Server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					io.Copy(io.Discard, r.Body)
+					if r.Method != "PUT" || r.URL.Path != "/test-bucket/site/app" {
+						t.Errorf("unexpected S3 request %s %s", r.Method, r.URL.Path)
+					}
+					uploaded.Add(1)
+				}))
+				defer s3Server.Close()
+				key, _ := storage.Encrypt(c.SecretKey, "test-key")
+				target := storage.DeployServer{Name: "S3", Kind: "s3", Port: 22, S3Bucket: "test-bucket", S3Region: "us-east-1", S3Endpoint: s3Server.URL, S3PathStyle: true, S3AccessKey: key, S3SecretKey: key}
+				if err := db.Create(&target).Error; err != nil {
+					t.Fatal(err)
+				}
+				b.Project.DeployServerID = &target.ID
+				b.Project.DeployPath = "site/"
+			}
+			d, e := New(db, c)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer d.Client.Close()
+			if e = d.Ping(context.Background()); e != nil {
+				t.Fatal(e)
+			}
+			err := d.Run(context.Background(), b)
+			if failExec {
+				if err == nil {
+					t.Fatal("expected command failure")
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				var n int64
+				db.Model(&storage.Step{}).Where("status = ?", "success").Count(&n)
+				expected := int64(8)
+				if useS3 {
+					expected = 5
+					var skipped int64
+					db.Model(&storage.Step{}).Where("status = ?", "skipped").Count(&skipped)
+					if skipped != 3 || uploaded.Load() != 1 {
+						t.Fatalf("S3 upload/skipped steps: %d/%d", uploaded.Load(), skipped)
+					}
+				}
+				if n != expected {
+					t.Fatal(n)
+				}
+			}
+			if removed.Load() < 3 {
+				t.Fatal("cleanup not called")
+			}
+		})
+	}
+}
+
+func TestCancelledAndMissingLogDir(t *testing.T) {
+	db := testutil.DB(t)
+	c := new(config.Config)
+	c.Builder.DockerHost = "unix:///no/docker"
+	d, e := New(db, c)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer d.Client.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if e = d.Ping(ctx); e == nil {
+		t.Fatal("expected failed ping")
+	}
+	h := hardening("src", "root")
+	if !h.ReadonlyRootfs || h.Resources.Memory == 0 || h.CapDrop[0] != "ALL" {
+		t.Fatal("unsafe defaults")
+	}
+}
+
+func TestS3ArtifactsIncludeNonExecutableFiles(t *testing.T) {
+	data := archive("artifacts/site/index.html", 0o644, tar.TypeReg, "<html>site</html>")
+	dir := t.TempDir()
+	if err := extractArtifacts(bytes.NewReader(data), dir, "*.html", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "site", "index.html")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExtractArtifacts(bytes.NewReader(data), t.TempDir(), "*"); err == nil {
+		t.Fatal("SSH executable-only behavior changed")
+	}
+	if err := extractArtifacts(bytes.NewReader(archive("../escape", 0o644, tar.TypeReg, "x")), t.TempDir(), "*", false); err == nil {
+		t.Fatal("S3 accepted traversal")
+	}
+}

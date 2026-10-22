@@ -1,0 +1,37 @@
+# Copy to config.yaml. Secrets are environment variables, never commit them.
+server:
+  host: 0.0.0.0
+  port: 8080
+  cors_origins: ["http://localhost:5173"]
+  jwt_secret: "" # JWT_SECRET: at least 32 random characters
+  access_token_ttl: 15m
+  refresh_token_ttl: 168h
+  secure_cookie: false # Set true behind HTTPS in production
+
+database:
+  driver: sqlite # sqlite | postgres; DATABASE_DRIVER overrides this
+  dsn: ./data/builder.db # DATABASE_DSN overrides this
+queue:
+  max_concurrent: 2
+  dedupe_strategy: replace # replace | skip | parallel
+  task_timeout: 30m
+builder:
+  docker_host: unix:///var/run/docker.sock
+  image: ubuntu:22.04
+  container_user: root # Also supports nobody or numeric UID:GID
+  workdir: ./data/builds
+  artifacts_dir: ./data/artifacts
+  enable_cache: true # Reuse the prepared toolchain image
+
+deployer:
+  ssh_key_path: ./secrets/deploy_key
+  known_hosts_path: ./secrets/known_hosts
+  strict_host_key: true # Never disable for production
+  transport: scp # scp | sftp, both use the native SSH connection
+  rsync: false # Compatibility field; SCP is used instead of external rsync
+logging:
+  level: info
+  format: json
+  dir: ./data/logs
+webhook:
+  dedupe_window: 10m # SHA deduplication is retained for the full build history

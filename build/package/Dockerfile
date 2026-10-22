@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+FROM node:22-bookworm-slim AS web
+WORKDIR /src/web
+RUN npm install -g pnpm@11.25.0
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY web/ ./
+RUN pnpm run build
+
+FROM golang:1.23-bookworm AS go
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+COPY --from=web /src/web/dist ./web/dist
+RUN CGO_ENABLED=1 go build -trimpath -ldflags='-s -w' -o /out/server ./cmd/server && \
+    CGO_ENABLED=1 go build -trimpath -ldflags='-s -w' -o /out/gb ./cmd/gb
+
+FROM gcr.io/distroless/base-debian12:latest
+WORKDIR /app
+COPY --from=go /out/server /app/server
+COPY --from=go /out/gb /app/gb
+COPY configs/config.example.yaml /app/config.yaml
+EXPOSE 8080
+ENTRYPOINT ["/app/server"]
+CMD ["--config=/app/config.yaml"]
