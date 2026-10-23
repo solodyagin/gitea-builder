@@ -6,6 +6,7 @@
 	const router = useRouter();
 	const auth = useAuthStore();
 
+	/** Завершает сессию и переводит пользователя на страницу входа. */
 	async function logout() {
 		await auth.logout();
 		await router.push('/login');
@@ -34,6 +35,11 @@
 					to="/users"
 					><span aria-hidden="true">♙</span> <span>Пользователи</span></RouterLink
 				>
+				<RouterLink
+					v-if="auth.isAdmin"
+					to="/auth-events"
+					><span aria-hidden="true">▣</span> <span>Журнал входов</span></RouterLink
+				>
 				<RouterLink to="/settings"><span aria-hidden="true">⚙</span> <span>Настройки</span></RouterLink>
 			</nav>
 			<div class="sidebar-bottom">
@@ -56,7 +62,18 @@
 				<span
 					>Рабочее пространство
 					<span class="muted"
-						>/ {{ route.path.startsWith('/users') ? 'Пользователи' : route.path.startsWith('/projects') ? 'Проекты' : route.path === '/settings' ? 'Настройки' : 'Сборки' }}</span
+						>/
+						{{
+							route.path.startsWith('/auth-events')
+								? 'Журнал входов'
+								: route.path.startsWith('/users')
+									? 'Пользователи'
+									: route.path.startsWith('/projects')
+										? 'Проекты'
+										: route.path === '/settings'
+											? 'Настройки'
+											: 'Сборки'
+						}}</span
 					></span
 				><span class="version">SELF-HOSTED · v0.1</span>
 			</header>

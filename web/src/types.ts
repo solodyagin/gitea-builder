@@ -1,4 +1,6 @@
 export interface User {
+	zitadel_subject?: string;
+	zitadel_issuer?: string;
 	id: number;
 	username: string;
 	role: 'admin' | 'operator' | 'viewer';
@@ -22,7 +24,27 @@ export interface DeployServer {
 	allow_personal_projects: boolean;
 }
 
+export interface HealthCheck {
+	url: string;
+	expected_status: number;
+	timeout_seconds: number;
+	successes: number;
+}
+
+export interface DeployTarget {
+	health_check?: HealthCheck | null;
+	server_id: number;
+	artifact: string;
+	deploy_path: string;
+	service_name: string;
+	rootless: boolean;
+	haproxy?: { server_id: number; socket: string; backend: string; server: string; wait_seconds: number };
+}
+
 export interface Project {
+	health_check?: HealthCheck | null;
+	auto_rollback?: boolean;
+	deploy_targets?: DeployTarget[];
 	deploy_server_id: number | null;
 	owner_id: number | null;
 	id: number;
@@ -40,6 +62,7 @@ export interface Project {
 }
 
 export interface Step {
+	log_expired_at?: string | null;
 	id: number;
 	name: string;
 	status: string;
@@ -51,6 +74,9 @@ export interface Step {
 }
 
 export interface Build {
+	artifacts_expired_at?: string | null;
+	logs_expired_at?: string | null;
+	source_release_id?: number | null;
 	id: number;
 	project_id: number;
 	project: Project;
@@ -73,10 +99,62 @@ export interface LogLine {
 	line: string;
 }
 
+/** Проверяет, является ли статус сборки или шага конечным. */
 export const terminal = (s: string) => ['success', 'failed', 'cancelled', 'skipped'].includes(s);
 
+/** Форматирует длительность в минутах и секундах; для активного шага использует текущее время. */
 export function duration(start: string | null, end: string | null) {
 	if (!start) return '—';
 	const seconds = Math.max(0, Math.floor(((end ? Date.parse(end) : Date.now()) - Date.parse(start)) / 1000));
 	return `${Math.floor(seconds / 60)}м ${seconds % 60}с`;
+}
+
+export interface AuthEvent {
+	id: number;
+	user_id: number | null;
+	username: string;
+	event: 'auth.login' | 'auth.logout';
+	outcome: 'success' | 'failure';
+	auth_method: string;
+	ip: string;
+	request_id: string;
+	created_at: string;
+}
+
+export interface Release {
+	pinned?: boolean;
+	artifacts_expired_at?: string | null;
+	id: number;
+	project_id: number;
+	build_id: number;
+	artifact_build_id: number;
+	source_release_id: number | null;
+	commit_sha: string;
+	status: string;
+	created_at: string;
+	finished_at: string | null;
+	artifacts: { path: string; sha256: string; size: number }[];
+	targets: { host: string; deploy_path: string; service_name: string; status: string }[];
+}
+
+export interface StorageReport {
+	policy: { enabled: boolean; artifact_days: number; log_days: number; keep_artifacts: number; max_bytes: number; min_free_bytes: number };
+	interval_seconds: number;
+	usage: {
+		artifacts_bytes: number;
+		logs_bytes: number;
+		backup_bytes: number;
+		total_bytes: number;
+		protected_artifacts: number;
+		disks: { device: number; total_bytes: number; free_bytes: number }[];
+		over_limit: boolean;
+		low_disk: boolean;
+	};
+	dry_run: boolean;
+	artifact_sets: number;
+	log_sets: number;
+	reclaimable_bytes: number;
+	freed_bytes: number;
+	last_run: string | null;
+	last_error: boolean;
 }

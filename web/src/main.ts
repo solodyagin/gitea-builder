@@ -13,6 +13,7 @@ import Detail from './views/Detail.vue';
 import Projects from './views/Projects.vue';
 import Settings from './views/Settings.vue';
 import Users from './views/Users.vue';
+import AuthEvents from './views/AuthEvents.vue';
 import { useAuthStore } from './stores/auth';
 import './style.css';
 
@@ -27,11 +28,13 @@ const router = createRouter({
 		{ path: '/builds/:id', component: Detail },
 		{ path: '/projects', component: Projects },
 		{ path: '/users', component: Users, meta: { admin: true } },
+		{ path: '/auth-events', component: AuthEvents, meta: { admin: true } },
 		{ path: '/settings', component: Settings },
 		{ path: '/:pathMatch(.*)*', redirect: '/builds' },
 	],
 });
 
+// Загружаем пользователя перед входом на защищённые страницы и проверяем роль администратора.
 router.beforeEach(async (to) => {
 	if (to.path === '/login') return;
 	const auth = useAuthStore(pinia);

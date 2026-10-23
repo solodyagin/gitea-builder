@@ -29,153 +29,173 @@ import (
 	"gitea-builder/internal/storage"
 )
 
-func itoa(v uint) string { return strconv.FormatUint(uint64(v), 10) }
+// itoa преобразует идентификатор в десятичную строку для имён файлов и ресурсов.
+func itoa(identifier uint) string { return strconv.FormatUint(uint64(identifier), 10) }
 
 type ExitError struct{ Code int }
 
-func (e ExitError) Error() string { return fmt.Sprintf("command exited with code %d", e.Code) }
+// Error возвращает описание ненулевого кода завершения команды.
+func (exitError ExitError) Error() string {
+	return fmt.Sprintf("command exited with code %d", exitError.Code)
+}
+
+type releaseDeployer interface {
+	deployer.ReleaseClient
+	UploadS3(context.Context, storage.Project, string, io.Writer) error
+}
 
 type Docker struct {
+	locks    deployer.DestinationLocks
 	Client   *client.Client
 	Config   *config.Config
 	DB       *gorm.DB
-	Deployer *deployer.Client
+	Deployer releaseDeployer
 	Changed  func(uint)
 	imageMu  sync.Mutex
 }
 
-func New(db *gorm.DB, c *config.Config) (*Docker, error) {
-	cl, e := client.New(client.WithHost(c.Builder.DockerHost))
-	if e != nil {
-		return nil, e
+// New создаёт Docker-клиент и исполнитель сборок с настроенным деплоем.
+func New(db *gorm.DB, configuration *config.Config) (*Docker, error) {
+	dockerClient, operationErr := client.New(client.WithHost(configuration.Builder.DockerHost))
+	if operationErr != nil {
+		return nil, operationErr
 	}
-	return &Docker{Client: cl, Config: c, DB: db, Deployer: &deployer.Client{Config: c}}, nil
+	return &Docker{Client: dockerClient, Config: configuration, DB: db, Deployer: &deployer.Client{Config: configuration}}, nil
 }
 
-func (d *Docker) Ping(ctx context.Context) error {
-	_, e := d.Client.Ping(ctx, client.PingOptions{})
-	return e
+// Ping проверяет доступность Docker API.
+func (docker *Docker) Ping(ctx context.Context) error {
+	_, operationErr := docker.Client.Ping(ctx, client.PingOptions{})
+	return operationErr
 }
 
-func (d *Docker) pull(ctx context.Context, name string, l *Log) error {
+// pull скачивает образ с повторами и записью прогресса в журнал шага.
+func (docker *Docker) pull(ctx context.Context, name string, stepLog *Log) error {
 	return deployer.Retry(ctx, 3, time.Second, func() error {
-		r, e := d.Client.ImagePull(ctx, name, client.ImagePullOptions{})
-		if e != nil {
-			return e
+		response, operationErr := docker.Client.ImagePull(ctx, name, client.ImagePullOptions{})
+		if operationErr != nil {
+			return operationErr
 		}
-		defer r.Close()
-		return dockerMessages(r, l)
+		defer response.Close()
+		return dockerMessages(response, stepLog)
 	})
 }
 
-func dockerMessages(r io.Reader, l *Log) error {
-	dec := json.NewDecoder(r)
+// dockerMessages читает поток Docker JSON-сообщений, записывая прогресс и возвращая ошибки.
+func dockerMessages(reader io.Reader, stepLog *Log) error {
+	decoder := json.NewDecoder(reader)
 	for {
-		var m struct{ Stream, Status, Error string }
-		if e := dec.Decode(&m); e != nil {
-			if e == io.EOF {
+		var message struct{ Stream, Status, Error string }
+		if operationErr := decoder.Decode(&message); operationErr != nil {
+			if operationErr == io.EOF {
 				return nil
 			}
-			return e
+			return operationErr
 		}
-		if m.Error != "" {
-			return errors.New(m.Error)
+		if message.Error != "" {
+			return errors.New(message.Error)
 		}
-		if m.Stream != "" {
-			l.Line("stdout", strings.TrimSuffix(m.Stream, "\n"))
+		if message.Stream != "" {
+			stepLog.Line("stdout", strings.TrimSuffix(message.Stream, "\n"))
 		}
-		if m.Status != "" {
-			l.Line("stdout", m.Status)
+		if message.Status != "" {
+			stepLog.Line("stdout", message.Status)
 		}
 	}
 }
 
-func (d *Docker) toolImage(ctx context.Context, l *Log) (string, error) {
-	d.imageMu.Lock()
-	defer d.imageMu.Unlock()
-	dockerfile := "FROM " + d.Config.Builder.Image + "\nRUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git make gcc build-essential ca-certificates && rm -rf /var/lib/apt/lists/*\n"
+// toolImage создаёт образ инструментов и при включённом кеше повторно использует его по хешу Dockerfile.
+func (docker *Docker) toolImage(ctx context.Context, stepLog *Log) (string, error) {
+	docker.imageMu.Lock()
+	defer docker.imageMu.Unlock()
+	dockerfile := "FROM " + docker.Config.Builder.Image + "\nRUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git make gcc build-essential ca-certificates && rm -rf /var/lib/apt/lists/*\n"
 	sum := sha256.Sum256([]byte(dockerfile))
 	tag := fmt.Sprintf("gitea-builder-tools:%x", sum[:8])
-	if d.Config.Builder.EnableCache {
-		if _, e := d.Client.ImageInspect(ctx, tag); e == nil {
+	if docker.Config.Builder.EnableCache {
+		if _, operationErr := docker.Client.ImageInspect(ctx, tag); operationErr == nil {
 			return tag, nil
 		}
 	}
-	if e := d.pull(ctx, d.Config.Builder.Image, l); e != nil {
-		return "", e
+	if operationErr := docker.pull(ctx, docker.Config.Builder.Image, stepLog); operationErr != nil {
+		return "", operationErr
 	}
 	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-	tw.WriteHeader(&tar.Header{Name: "Dockerfile", Mode: 0o600, Size: int64(len(dockerfile))})
-	tw.Write([]byte(dockerfile))
-	tw.Close()
-	r, e := d.Client.ImageBuild(ctx, &buf, client.ImageBuildOptions{Tags: []string{tag}, Dockerfile: "Dockerfile", Remove: true, NoCache: !d.Config.Builder.EnableCache})
-	if e != nil {
-		return "", e
+	archiveWriter := tar.NewWriter(&buf)
+	archiveWriter.WriteHeader(&tar.Header{Name: "Dockerfile", Mode: 0o600, Size: int64(len(dockerfile))})
+	archiveWriter.Write([]byte(dockerfile))
+	archiveWriter.Close()
+	response, operationErr := docker.Client.ImageBuild(ctx, &buf, client.ImageBuildOptions{Tags: []string{tag}, Dockerfile: "Dockerfile", Remove: true, NoCache: !docker.Config.Builder.EnableCache})
+	if operationErr != nil {
+		return "", operationErr
 	}
-	defer r.Body.Close()
-	return tag, dockerMessages(r.Body, l)
+	defer response.Body.Close()
+	return tag, dockerMessages(response.Body, stepLog)
 }
 
-func hardening(vol, user string) *container.HostConfig {
-	return &container.HostConfig{ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, Resources: container.Resources{Memory: 2 * 1024 * 1024 * 1024, NanoCPUs: 2e9, PidsLimit: ptr(int64(256))}, Tmpfs: map[string]string{"/tmp": "rw,nosuid,nodev,size=256m"}, Mounts: []mount.Mount{{Type: mount.TypeVolume, Source: vol, Target: "/src"}, {Type: mount.TypeVolume, Source: vol + "-artifacts", Target: "/artifacts"}}}
+// hardening задаёт ограничения ресурсов, привилегий и файловой системы контейнера.
+func hardening(volumeName, user string) *container.HostConfig {
+	return &container.HostConfig{ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, Resources: container.Resources{Memory: 2 * 1024 * 1024 * 1024, NanoCPUs: 2e9, PidsLimit: ptr(int64(256))}, Tmpfs: map[string]string{"/tmp": "rw,nosuid,nodev,size=256m"}, Mounts: []mount.Mount{{Type: mount.TypeVolume, Source: volumeName, Target: "/src"}, {Type: mount.TypeVolume, Source: volumeName + "-artifacts", Target: "/artifacts"}}}
 }
 
-func ptr[T any](v T) *T { return &v }
+// ptr возвращает указатель на переданное значение.
+func ptr[T any](value T) *T { return &value }
 
-func (d *Docker) create(ctx context.Context, img, vol, user string) (string, error) {
-	hc := hardening(vol, user)
-	info, err := d.Client.Info(ctx, client.InfoOptions{})
+// create создаёт и запускает контейнер с ограничениями и рабочими томами.
+func (docker *Docker) create(ctx context.Context, imageName, volumeName, user string) (string, error) {
+	hostConfig := hardening(volumeName, user)
+	info, err := docker.Client.Info(ctx, client.InfoOptions{})
 	if err != nil {
 		return "", fmt.Errorf("Docker resources: %w", err)
 	}
 	if info.Info.NCPU > 0 && info.Info.NCPU < 2 {
-		hc.NanoCPUs = int64(info.Info.NCPU) * 1e9
+		hostConfig.NanoCPUs = int64(info.Info.NCPU) * 1e9
 	}
-	if d.Config.Builder.Network != "" {
-		hc.NetworkMode = container.NetworkMode(d.Config.Builder.Network)
+	if docker.Config.Builder.Network != "" {
+		hostConfig.NetworkMode = container.NetworkMode(docker.Config.Builder.Network)
 	}
-	r, e := d.Client.ContainerCreate(ctx, client.ContainerCreateOptions{Config: &container.Config{Image: img, User: user, WorkingDir: "/src", Entrypoint: []string{"/bin/sh", "-c"}, Cmd: []string{"exec sleep infinity"}, Env: []string{"HOME=/tmp", "GIT_TERMINAL_PROMPT=0"}, Labels: map[string]string{"gitea-builder": "true"}}, HostConfig: hc})
-	if e != nil {
-		return "", e
+	response, operationErr := docker.Client.ContainerCreate(ctx, client.ContainerCreateOptions{Config: &container.Config{Image: imageName, User: user, WorkingDir: "/src", Entrypoint: []string{"/bin/sh", "-c"}, Cmd: []string{"exec sleep infinity"}, Env: []string{"HOME=/tmp", "GIT_TERMINAL_PROMPT=0"}, Labels: map[string]string{"gitea-builder": "true"}}, HostConfig: hostConfig})
+	if operationErr != nil {
+		return "", operationErr
 	}
-	if _, e = d.Client.ContainerStart(ctx, r.ID, client.ContainerStartOptions{}); e != nil {
-		d.remove(r.ID)
-		return "", e
+	if _, operationErr = docker.Client.ContainerStart(ctx, response.ID, client.ContainerStartOptions{}); operationErr != nil {
+		docker.remove(response.ID)
+		return "", operationErr
 	}
-	return r.ID, nil
+	return response.ID, nil
 }
 
-func (d *Docker) remove(id string) {
+// remove принудительно удаляет контейнер с отдельным таймаутом очистки.
+func (docker *Docker) remove(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	d.Client.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
+	docker.Client.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 }
 
-func (d *Docker) exec(ctx context.Context, id, command string, l *Log) error {
-	r, e := d.Client.ExecCreate(ctx, id, client.ExecCreateOptions{Cmd: []string{"/bin/sh", "-ec", command}, AttachStdout: true, AttachStderr: true})
-	if e != nil {
-		return e
+// exec выполняет команду, разделяет потоки журнала и удаляет контейнер при отмене.
+func (docker *Docker) exec(ctx context.Context, id, command string, stepLog *Log) error {
+	response, operationErr := docker.Client.ExecCreate(ctx, id, client.ExecCreateOptions{Cmd: []string{"/bin/sh", "-ec", command}, AttachStdout: true, AttachStderr: true})
+	if operationErr != nil {
+		return operationErr
 	}
-	conn, e := d.Client.ExecAttach(ctx, r.ID, client.ExecAttachOptions{})
-	if e != nil {
-		return e
+	conn, operationErr := docker.Client.ExecAttach(ctx, response.ID, client.ExecAttachOptions{})
+	if operationErr != nil {
+		return operationErr
 	}
 	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { conn.Close(); d.remove(id) })
+	stop := context.AfterFunc(ctx, func() { conn.Close(); docker.remove(id) })
 	defer stop()
-	out, errout := l.Writer("stdout"), l.Writer("stderr")
-	defer out.Close()
-	defer errout.Close()
-	if _, e = stdcopy.StdCopy(out, errout, conn.Reader); e != nil {
-		return e
+	stdout, stderr := stepLog.Writer("stdout"), stepLog.Writer("stderr")
+	defer stdout.Close()
+	defer stderr.Close()
+	if _, operationErr = stdcopy.StdCopy(stdout, stderr, conn.Reader); operationErr != nil {
+		return operationErr
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	state, e := d.Client.ExecInspect(ctx, r.ID, client.ExecInspectOptions{})
-	if e != nil {
-		return e
+	state, operationErr := docker.Client.ExecInspect(ctx, response.ID, client.ExecInspectOptions{})
+	if operationErr != nil {
+		return operationErr
 	}
 	if state.ExitCode != 0 {
 		return ExitError{state.ExitCode}
@@ -183,27 +203,28 @@ func (d *Docker) exec(ctx context.Context, id, command string, l *Log) error {
 	return nil
 }
 
-// ExtractArtifacts refuses archive links, traversal and oversized output before writing anything outside dir.
-func ExtractArtifacts(r io.Reader, dir, glob string) error {
-	return extractArtifacts(r, dir, glob, true)
+// ExtractArtifacts извлекает исполняемые артефакты, отклоняя ссылки, выход за каталог и превышение лимитов.
+func ExtractArtifacts(reader io.Reader, dir, glob string) error {
+	return extractArtifacts(reader, dir, glob, true)
 }
 
-func extractArtifacts(r io.Reader, dir, glob string, executableOnly bool) error {
-	if _, e := path.Match(glob, "test"); e != nil {
-		return e
+// extractArtifacts извлекает подходящие обычные файлы с проверкой путей и лимитов.
+func extractArtifacts(reader io.Reader, dir, glob string, executableOnly bool) error {
+	if _, operationErr := path.Match(glob, "test"); operationErr != nil {
+		return operationErr
 	}
-	tr := tar.NewReader(r)
+	archiveReader := tar.NewReader(reader)
 	var total int64
 	count := 0
 	for {
-		h, e := tr.Next()
-		if e == io.EOF {
+		header, operationErr := archiveReader.Next()
+		if operationErr == io.EOF {
 			break
 		}
-		if e != nil {
-			return e
+		if operationErr != nil {
+			return operationErr
 		}
-		clean := path.Clean(h.Name)
+		clean := path.Clean(header.Name)
 		if path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") {
 			return errors.New("unsafe artifact path")
 		}
@@ -212,10 +233,10 @@ func extractArtifacts(r io.Reader, dir, glob string, executableOnly bool) error 
 			continue
 		}
 		rel := parts[1]
-		if h.Typeflag == tar.TypeDir {
+		if header.Typeflag == tar.TypeDir {
 			continue
 		}
-		if h.Typeflag != tar.TypeReg {
+		if header.Typeflag != tar.TypeReg {
 			return errors.New("artifact links and special files are forbidden")
 		}
 		match, _ := path.Match(glob, rel)
@@ -223,24 +244,24 @@ func extractArtifacts(r io.Reader, dir, glob string, executableOnly bool) error 
 		if !match && !base {
 			continue
 		}
-		if executableOnly && h.Mode&0o111 == 0 {
+		if executableOnly && header.Mode&0o111 == 0 {
 			continue
 		}
-		total += h.Size
+		total += header.Size
 		count++
 		if total > 512*1024*1024 || count > 10000 {
 			return errors.New("artifact limit exceeded")
 		}
 		dest := filepath.Join(dir, filepath.FromSlash(rel))
-		if e = os.MkdirAll(filepath.Dir(dest), 0o700); e != nil {
-			return e
+		if operationErr = os.MkdirAll(filepath.Dir(dest), 0o700); operationErr != nil {
+			return operationErr
 		}
-		f, e := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
-		if e != nil {
-			return e
+		artifactFile, operationErr := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+		if operationErr != nil {
+			return operationErr
 		}
-		_, copyErr := io.Copy(f, tr)
-		closeErr := f.Close()
+		_, copyErr := io.Copy(artifactFile, archiveReader)
+		closeErr := artifactFile.Close()
 		if copyErr != nil {
 			return copyErr
 		}
@@ -254,192 +275,206 @@ func extractArtifacts(r io.Reader, dir, glob string, executableOnly bool) error 
 	return nil
 }
 
-func (d *Docker) Run(ctx context.Context, b storage.Build) error {
-	vol := "gb-" + itoa(b.ID) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	ids := []string{}
+// Run выполняет шаги сборки и деплоя, сохраняя статусы и освобождая Docker-ресурсы.
+func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
+	volumeName := "gb-" + itoa(build.ID) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	containerIDs := []string{}
 	defer func() {
-		for _, id := range ids {
-			d.remove(id)
+		if build.SourceReleaseID != nil {
+			return
 		}
-		c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		for _, id := range containerIDs {
+			docker.remove(id)
+		}
+		cleanupContext, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		d.Client.VolumeRemove(c, vol, client.VolumeRemoveOptions{Force: true})
-		d.Client.VolumeRemove(c, vol+"-artifacts", client.VolumeRemoveOptions{Force: true})
+		docker.Client.VolumeRemove(cleanupContext, volumeName, client.VolumeRemoveOptions{Force: true})
+		docker.Client.VolumeRemove(cleanupContext, volumeName+"-artifacts", client.VolumeRemoveOptions{Force: true})
 	}()
-	p := b.Project
-	if err := storage.ResolveDeployServer(d.DB, &p); err != nil {
+	project := build.Project
+	if err := storage.ResolveDeployServer(docker.DB, &project); err != nil {
 		return err
 	}
-	artifactDir := filepath.Join(d.Config.Builder.ArtifactsDir, itoa(b.ID))
-	var cloneID, buildID string
-	stopped := false
-	defer func() {
-		if stopped {
-			c, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-			defer cancel()
-			d.Deployer.Service(c, p, "start", io.Discard, io.Discard)
+	targets, err := storage.ResolveDeployTargets(docker.DB, project)
+	if err != nil {
+		return err
+	}
+	targets = releaseTargets(project, targets)
+	source, err := docker.loadSourceRelease(build, targets)
+	if err != nil {
+		return err
+	}
+	artifactDir := docker.releaseArtifactDir(build, source)
+	if source != nil {
+		if err := storage.VerifyArtifacts(artifactDir, source.Artifacts); err != nil {
+			return err
 		}
-	}()
+	}
+	var cloneContainerID, buildContainerID string
 	var steps []storage.Step
-	if e := d.DB.Where("build_id = ?", b.ID).Order("position").Find(&steps).Error; e != nil {
-		return e
+	if operationErr := docker.DB.Where("build_id = ?", build.ID).Order("position").Find(&steps).Error; operationErr != nil {
+		return operationErr
 	}
 	for _, step := range steps {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		now := time.Now()
-		if e := d.DB.Model(&step).Updates(map[string]any{"status": "running", "started_at": now}).Error; e != nil {
-			return e
+		if operationErr := docker.DB.Model(&step).Updates(map[string]any{"status": "running", "started_at": now}).Error; operationErr != nil {
+			return operationErr
 		}
-		if d.Changed != nil {
-			d.Changed(b.ID)
+		if docker.Changed != nil {
+			docker.Changed(build.ID)
 		}
-		l, e := NewLog(d.DB, d.Config.Logging.Dir, step)
-		if e != nil {
-			return e
+		stepLog, operationErr := NewLog(docker.DB, docker.Config.Logging.Dir, step)
+		if operationErr != nil {
+			return operationErr
 		}
-		l.Line("stdout", "Starting "+step.Name)
-		slog.Info("step started", "build_id", b.ID, "step_id", step.ID, "step", step.Name)
-		e = func() error {
+		stepLog.Line("stdout", "Starting "+step.Name)
+		slog.Info("step started", "build_id", build.ID, "step_id", step.ID, "step", step.Name)
+		operationErr = func() error {
+			if source != nil && (step.Name == "clone" || step.Name == "prepare" || step.Name == "build" || step.Name == "collect") {
+				stepLog.Line("stdout", "Skipped: deploying verified artifacts from source release")
+				return nil
+			}
 			switch step.Name {
 			case "clone":
-				if _, e := d.Client.VolumeCreate(ctx, client.VolumeCreateOptions{Name: vol}); e != nil {
-					return e
+				if _, operationErr := docker.Client.VolumeCreate(ctx, client.VolumeCreateOptions{Name: volumeName}); operationErr != nil {
+					return operationErr
 				}
-				if _, e := d.Client.VolumeCreate(ctx, client.VolumeCreateOptions{Name: vol + "-artifacts"}); e != nil {
-					return e
+				if _, operationErr := docker.Client.VolumeCreate(ctx, client.VolumeCreateOptions{Name: volumeName + "-artifacts"}); operationErr != nil {
+					return operationErr
 				}
-				if e := d.pull(ctx, "alpine/git:2.47.2", l); e != nil {
-					return e
+				if operationErr := docker.pull(ctx, "alpine/git:2.47.2", stepLog); operationErr != nil {
+					return operationErr
 				}
-				var e error
-				cloneID, e = d.create(ctx, "alpine/git:2.47.2", vol, "root")
-				if e != nil {
-					return e
+				var operationErr error
+				cloneContainerID, operationErr = docker.create(ctx, "alpine/git:2.47.2", volumeName, "root")
+				if operationErr != nil {
+					return operationErr
 				}
-				ids = append(ids, cloneID)
-				ref := b.CommitSHA
+				containerIDs = append(containerIDs, cloneContainerID)
+				ref := build.CommitSHA
 				if ref == "" {
-					ref = b.Ref
+					ref = build.Ref
 				}
-				cmd := "git init . && git remote add origin " + deployer.Quote(p.RepoURL) + " && git fetch --depth=1 origin " + deployer.Quote(ref) + " && git checkout --detach FETCH_HEAD && chmod -R a+rwX /src /artifacts"
-				if e := d.exec(ctx, cloneID, cmd, l); e != nil {
-					return e
+				cmd := "git init . && git remote add origin " + deployer.Quote(project.RepoURL) + " && git fetch --depth=1 origin " + deployer.Quote(ref) + " && git checkout --detach FETCH_HEAD && chmod -R a+rwX /src /artifacts"
+				if operationErr := docker.exec(ctx, cloneContainerID, cmd, stepLog); operationErr != nil {
+					return operationErr
 				}
-				r, e := d.Client.CopyFromContainer(ctx, cloneID, client.CopyFromContainerOptions{SourcePath: "/src/.git/HEAD"})
-				if e != nil {
-					return e
+				response, operationErr := docker.Client.CopyFromContainer(ctx, cloneContainerID, client.CopyFromContainerOptions{SourcePath: "/src/.git/HEAD"})
+				if operationErr != nil {
+					return operationErr
 				}
-				defer r.Content.Close()
-				tr := tar.NewReader(r.Content)
-				if _, e = tr.Next(); e != nil {
-					return e
+				defer response.Content.Close()
+				archiveReader := tar.NewReader(response.Content)
+				if _, operationErr = archiveReader.Next(); operationErr != nil {
+					return operationErr
 				}
-				raw, e := io.ReadAll(io.LimitReader(tr, 128))
-				if e != nil {
-					return e
+				raw, operationErr := io.ReadAll(io.LimitReader(archiveReader, 128))
+				if operationErr != nil {
+					return operationErr
 				}
 				sha := strings.TrimSpace(string(raw))
 				if len(sha) != 40 && len(sha) != 64 {
 					return errors.New("invalid resolved commit")
 				}
-				return d.DB.Model(&storage.Build{}).Where("id = ?", b.ID).Update("commit_sha", sha).Error
+				return docker.DB.Model(&storage.Build{}).Where("id = ?", build.ID).Update("commit_sha", sha).Error
 			case "prepare":
-				img, e := d.toolImage(ctx, l)
-				if e != nil {
-					return e
+				imageName, operationErr := docker.toolImage(ctx, stepLog)
+				if operationErr != nil {
+					return operationErr
 				}
-				buildID, e = d.create(ctx, img, vol, d.Config.Builder.ContainerUser)
-				if e == nil {
-					ids = append(ids, buildID)
+				buildContainerID, operationErr = docker.create(ctx, imageName, volumeName, docker.Config.Builder.ContainerUser)
+				if operationErr == nil {
+					containerIDs = append(containerIDs, buildContainerID)
 				}
-				return e
+				return operationErr
 			case "build":
-				return d.exec(ctx, buildID, p.BuildCommand, l)
+				return docker.exec(ctx, buildContainerID, project.BuildCommand, stepLog)
 			case "collect":
 				// If a project does not explicitly populate /artifacts, copy executable build outputs (excluding .git).
-				if p.S3Target == nil {
-					if e := d.exec(ctx, buildID, "if ! find /artifacts -type f -print -quit | grep -q .; then find /src -path /src/.git -prune -o -type f -perm /111 -exec sh -c 'for f do r=${f#/src/}; mkdir -p \"/artifacts/$(dirname \"$r\")\"; cp \"$f\" \"/artifacts/$r\"; done' sh {} +; fi", l); e != nil {
-						return e
+				if project.S3Target == nil {
+					if operationErr := docker.exec(ctx, buildContainerID, "if ! find /artifacts -type f -print -quit | grep -q .; then find /src -path /src/.git -prune -o -type f -perm /111 -exec sh -c 'for f do r=${f#/src/}; mkdir -p \"/artifacts/$(dirname \"$r\")\"; cp \"$f\" \"/artifacts/$r\"; done' sh {} +; fi", stepLog); operationErr != nil {
+						return operationErr
 					}
 				}
-				r, e := d.Client.CopyFromContainer(ctx, buildID, client.CopyFromContainerOptions{SourcePath: "/artifacts"})
-				if e != nil {
-					return e
+				response, operationErr := docker.Client.CopyFromContainer(ctx, buildContainerID, client.CopyFromContainerOptions{SourcePath: "/artifacts"})
+				if operationErr != nil {
+					return operationErr
 				}
-				defer r.Content.Close()
-				return extractArtifacts(r.Content, artifactDir, p.ArtifactGlob, p.S3Target == nil)
+				defer response.Content.Close()
+				return extractArtifacts(response.Content, artifactDir, project.ArtifactGlob, project.S3Target == nil)
 			case "stop_service", "start_service", "healthcheck":
-				if p.S3Target != nil {
-					l.Line("stdout", "Skipped: S3 deployment has no systemd service")
+				if len(targets) > 0 {
+					stepLog.Line("stdout", "Service lifecycle and HAProxy checks run sequentially in deploy")
 					return nil
 				}
-				if p.DeployHost == "" {
-					l.Line("stdout", "Deployment disabled for this project")
+				if project.S3Target != nil {
+					stepLog.Line("stdout", "Skipped: S3 deployment has no systemd service")
 					return nil
 				}
-				action := "stop"
-				if step.Name == "start_service" {
-					action = "start"
+				if project.DeployHost == "" {
+					stepLog.Line("stdout", "Deployment disabled for this project")
+					return nil
 				}
-				if step.Name == "healthcheck" {
-					action = "status --no-pager"
-				}
-				out, errout := l.Writer("stdout"), l.Writer("stderr")
-				defer out.Close()
-				defer errout.Close()
-				e := d.Deployer.Service(ctx, p, action, out, errout)
-				if e == nil && action == "stop" {
-					stopped = true
-				}
-				if e == nil && action == "start" {
-					stopped = false
-				}
-				return e
+				return errors.New("SSH lifecycle requires resolved deployment targets")
 			case "deploy":
-				if p.S3Target != nil {
-					out := l.Writer("stdout")
-					defer out.Close()
-					return d.Deployer.UploadS3(ctx, p, artifactDir, out)
+				if len(targets) > 0 {
+					stdout, stderr := stepLog.Writer("stdout"), stepLog.Writer("stderr")
+					defer stdout.Close()
+					defer stderr.Close()
+					return docker.deployRelease(ctx, build, project, targets, artifactDir, source, stdout, stderr)
 				}
-				if p.DeployHost == "" {
+				if project.S3Target != nil {
+					stdout := stepLog.Writer("stdout")
+					defer stdout.Close()
+					fmt.Fprintln(stdout, "Waiting for deployment destination")
+					release, err := docker.locks.Acquire(ctx, deployer.S3Resources(project))
+					if err != nil {
+						return err
+					}
+					defer release()
+					return docker.Deployer.UploadS3(ctx, project, artifactDir, stdout)
+				}
+				if project.DeployHost == "" {
 					return nil
 				}
-				out := l.Writer("stdout")
-				defer out.Close()
-				return d.Deployer.Upload(ctx, p, artifactDir, out)
+				return errors.New("SSH deployment requires resolved targets")
 			}
 			return errors.New("unknown pipeline step")
 		}()
-		status, code := "success", 0
-		if p.S3Target != nil && (step.Name == "stop_service" || step.Name == "start_service" || step.Name == "healthcheck") {
+		status, exitCode := "success", 0
+		if source != nil && (step.Name == "clone" || step.Name == "prepare" || step.Name == "build" || step.Name == "collect") {
 			status = "skipped"
 		}
-		if e != nil {
+		if (project.S3Target != nil || len(targets) > 0) && (step.Name == "stop_service" || step.Name == "start_service" || step.Name == "healthcheck") {
+			status = "skipped"
+		}
+		if operationErr != nil {
 			status = "failed"
-			code = -1
+			exitCode = -1
 			var exit ExitError
-			if errors.As(e, &exit) {
-				code = exit.Code
+			if errors.As(operationErr, &exit) {
+				exitCode = exit.Code
 			}
-			l.Line("stderr", e.Error())
+			stepLog.Line("stderr", operationErr.Error())
 			if errors.Is(ctx.Err(), context.Canceled) {
 				status = "cancelled"
 			}
 		}
-		if closeErr := l.Close(); e == nil && closeErr != nil {
-			e = closeErr
+		if closeErr := stepLog.Close(); operationErr == nil && closeErr != nil {
+			operationErr = closeErr
 			status = "failed"
-			code = -1
+			exitCode = -1
 		}
-		slog.Info("step finished", "build_id", b.ID, "step_id", step.ID, "status", status, "exit_code", code)
-		dbErr := d.DB.Model(&step).Updates(map[string]any{"status": status, "exit_code": code, "finished_at": time.Now()}).Error
-		if d.Changed != nil {
-			d.Changed(b.ID)
+		slog.Info("step finished", "build_id", build.ID, "step_id", step.ID, "status", status, "exit_code", exitCode)
+		dbErr := docker.DB.Model(&step).Updates(map[string]any{"status": status, "exit_code": exitCode, "finished_at": time.Now()}).Error
+		if docker.Changed != nil {
+			docker.Changed(build.ID)
 		}
-		if e != nil {
-			return e
+		if operationErr != nil {
+			return operationErr
 		}
 		if dbErr != nil {
 			return dbErr

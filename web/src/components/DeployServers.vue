@@ -10,6 +10,7 @@
 	const error = ref('');
 	const editing = ref<number | null>(null);
 	const clearToken = ref(false);
+	/** Создаёт начальные настройки SSH- или S3-сервера без секретов. */
 	const defaults = () => ({
 		name: '',
 		kind: 'ssh' as 'ssh' | 's3',
@@ -29,6 +30,7 @@
 	});
 	const form = ref(defaults());
 
+	/** Загружает доступные серверы деплоя. */
 	async function load() {
 		try {
 			servers.value = (await http.get('/deploy-servers')).data.items;
@@ -37,6 +39,7 @@
 		}
 	}
 
+	/** Открывает форму сервера, оставляя поля сохранённых секретов пустыми. */
 	function edit(s?: DeployServer) {
 		clearToken.value = false;
 		editing.value = s?.id ?? null;
@@ -61,6 +64,7 @@
 		dialog.value = true;
 	}
 
+	/** Сохраняет сервер и очищает секреты формы после успешного запроса. */
 	async function save() {
 		busy.value = true;
 		try {
@@ -84,6 +88,7 @@
 		}
 	}
 
+	/** Удаляет сервер после подтверждения и обновляет каталог. */
 	async function remove(s: DeployServer) {
 		try {
 			await ElMessageBox.confirm(`Удалить сервер «${s.name}»?`, 'Удаление сервера', {

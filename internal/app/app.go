@@ -23,67 +23,108 @@ import (
 	"gitea-builder/web"
 )
 
+// Open загружает конфигурацию, настраивает логирование и применяет миграции базы данных.
 func Open(path string) (*config.Config, *gorm.DB, error) {
-	c, e := config.Load(path)
-	if e != nil {
-		return nil, nil, e
+	configuration, err := config.Load(path)
+	if err != nil {
+		return nil, nil, err
 	}
-	logging.Setup(c.Logging.Level, c.Logging.Format)
-	db, e := storage.Open(c.Database.Driver, c.Database.DSN)
-	if e != nil {
-		return nil, nil, e
+
+	logging.Setup(configuration.Logging.Level, configuration.Logging.Format)
+
+	db, err := storage.Open(configuration.Database.Driver, configuration.Database.DSN)
+	if err != nil {
+		return nil, nil, err
 	}
-	if e = migrations.Up(db, c.Database.Driver); e != nil {
-		return nil, nil, e
+
+	if err := migrations.Up(db, configuration.Database.Driver); err != nil {
+		return nil, nil, err
 	}
-	return c, db, nil
+
+	return configuration, db, nil
 }
 
+// Run запускает API, очередь и обслуживание файлов; при остановке завершает обслуживание до закрытия БД.
 func Run(path string, port int) error {
-	c, db, e := Open(path)
-	if e != nil {
-		return e
+	configuration, db, err := Open(path)
+	if err != nil {
+		return err
 	}
-	sql, _ := db.DB()
-	defer sql.Close()
+
+	sqlDB, _ := db.DB()
+	defer sqlDB.Close()
+
 	if port != 0 {
-		c.Server.Port = port
+		configuration.Server.Port = port
 	}
-	a := &auth.Service{DB: db, Config: c}
-	if e = a.Bootstrap(); e != nil {
-		return e
+
+	authService := &auth.Service{
+		DB:     db,
+		Config: configuration,
 	}
-	runner, e := builder.New(db, c)
-	if e != nil {
-		return e
+	if err := authService.Bootstrap(); err != nil {
+		return err
+	}
+
+	runner, err := builder.New(db, configuration)
+	if err != nil {
+		return err
 	}
 	defer runner.Client.Close()
-	q := queue.New(db, runner, c.Queue.MaxConcurrent, c.Queue.TaskTimeout, c.Queue.DedupeStrategy)
-	serverAPI := api.New(db, c, q, runner.Ping)
-	q.OnChange = serverAPI.Hub.Publish
+
+	buildQueue := queue.New(db, runner, configuration.Queue.MaxConcurrent, configuration.Queue.TaskTimeout, configuration.Queue.DedupeStrategy)
+	serverAPI := api.New(db, configuration, buildQueue, runner.Ping)
+	buildQueue.OnChange = serverAPI.Hub.Publish
 	runner.Changed = serverAPI.Hub.Publish
-	if e = q.Recover(); e != nil {
-		return e
+	if err := buildQueue.Recover(); err != nil {
+		return err
 	}
-	q.Start()
-	srv := &http.Server{Addr: fmt.Sprintf("%s:%d", c.Server.Host, c.Server.Port), Handler: serverAPI.Router(web.Files()), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 64 * 1024}
-	errs := make(chan error, 1)
-	go func() { slog.Info("server listening", "address", srv.Addr); errs <- srv.ListenAndServe() }()
+	buildQueue.Start()
+	maintenanceContext, stopMaintenance := context.WithCancel(context.Background())
+	maintenanceDone := make(chan struct{})
+	go func() { defer close(maintenanceDone); serverAPI.Storage.Run(maintenanceContext) }()
+	defer func() { stopMaintenance(); <-maintenanceDone }()
+
+	httpServer := &http.Server{
+		Addr:              fmt.Sprintf("%s:%d", configuration.Server.Host, configuration.Server.Port),
+		Handler:           serverAPI.Router(web.Files()),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 * 1024,
+	}
+
+	serverErrors := make(chan error, 1)
+
+	go func() {
+		slog.Info("server listening", "address", httpServer.Addr)
+		serverErrors <- httpServer.ListenAndServe()
+	}()
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
 	select {
 	case <-ctx.Done():
-	case e = <-errs:
+	case err = <-serverErrors:
 	}
+
 	shutdown, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	q.Shutdown(shutdown)
+
+	stopMaintenance()
+	<-maintenanceDone
+	buildQueue.Shutdown(shutdown)
+
 	httpCtx, httpCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer httpCancel()
-	srv.Shutdown(httpCtx)
-	srv.Close()
-	if e == http.ErrServerClosed {
+
+	httpServer.Shutdown(httpCtx)
+
+	httpServer.Close()
+
+	if err == http.ErrServerClosed {
 		return nil
 	}
-	return e
+
+	return err
 }

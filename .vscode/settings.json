@@ -1,4 +1,13 @@
 {
+	"editor.tabSize": 2,
+
+	"[json]": {
+		"editor.defaultFormatter": "esbenp.prettier-vscode"
+	},
+	"[jsonc]": {
+		"editor.defaultFormatter": "esbenp.prettier-vscode"
+	},
+
 	"[go]": {
 		"editor.formatOnSave": true,
 		"editor.codeActionsOnSave": {
@@ -9,5 +18,8 @@
 	"gopls": {
 		"formatting.gofumpt": true,
 		"formatting.local": "gitea-builder"
-	}
+	},
+
+	// Prettier
+	"prettier.useTabs": true
 }

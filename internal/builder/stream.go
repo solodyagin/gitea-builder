@@ -24,7 +24,7 @@ type LogLine struct {
 }
 type Log struct {
 	mu        sync.Mutex
-	f         *os.File
+	file      *os.File
 	db        *gorm.DB
 	step      storage.Step
 	tail      []string
@@ -35,82 +35,85 @@ type Log struct {
 	done      chan struct{}
 }
 
+// NewLog открывает журнал шага и запускает периодическое сохранение его метаданных.
 func NewLog(db *gorm.DB, dir string, step storage.Step) (*Log, error) {
-	p := filepath.Join(dir, itoa(step.BuildID), itoa(step.ID)+".log")
-	if e := os.MkdirAll(filepath.Dir(p), 0o700); e != nil {
-		return nil, e
+	logPath := filepath.Join(dir, itoa(step.BuildID), itoa(step.ID)+".log")
+	if operationErr := os.MkdirAll(filepath.Dir(logPath), 0o700); operationErr != nil {
+		return nil, operationErr
 	}
-	f, e := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if e != nil {
-		return nil, e
+	logFile, operationErr := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if operationErr != nil {
+		return nil, operationErr
 	}
-	if e = db.Model(&step).Update("log_file_path", p).Error; e != nil {
-		f.Close()
-		return nil, e
+	if operationErr = db.Model(&step).Update("log_file_path", logPath).Error; operationErr != nil {
+		logFile.Close()
+		return nil, operationErr
 	}
-	l := &Log{f: f, db: db, step: step, stop: make(chan struct{}), done: make(chan struct{})}
+	buildLog := &Log{file: logFile, db: db, step: step, stop: make(chan struct{}), done: make(chan struct{})}
 	go func() {
-		defer close(l.done)
+		defer close(buildLog.done)
 		ticker := time.NewTicker(250 * time.Millisecond)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-l.stop:
+			case <-buildLog.stop:
 				return
 			case <-ticker.C:
-				l.mu.Lock()
-				tail, _ := json.Marshal(l.tail)
-				err := l.db.Model(&l.step).Updates(map[string]any{"log_size": l.size, "tail": string(tail), "truncated": l.truncated}).Error
+				buildLog.mu.Lock()
+				tail, _ := json.Marshal(buildLog.tail)
+				err := buildLog.db.Model(&buildLog.step).Updates(map[string]any{"log_size": buildLog.size, "tail": string(tail), "truncated": buildLog.truncated}).Error
 				if err != nil {
-					l.err = err
+					buildLog.err = err
 				}
-				l.mu.Unlock()
+				buildLog.mu.Unlock()
 			}
 		}
 	}()
-	return l, nil
+	return buildLog, nil
 }
 
-func (l *Log) Line(stream, s string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.truncated || l.err != nil {
+// Line добавляет JSONL-строку и обновляет хвост журнала в пределах лимита размера.
+func (buildLog *Log) Line(stream, line string) {
+	buildLog.mu.Lock()
+	defer buildLog.mu.Unlock()
+	if buildLog.truncated || buildLog.err != nil {
 		return
 	}
-	b, _ := json.Marshal(LogLine{TS: time.Now().UTC(), Stream: stream, Line: s})
-	b = append(b, '\n')
-	if l.size+int64(len(b)) > MaxLogSize {
-		l.truncated = true
-		l.db.Model(&l.step).Update("truncated", true)
+	encodedLine, _ := json.Marshal(LogLine{TS: time.Now().UTC(), Stream: stream, Line: line})
+	encodedLine = append(encodedLine, '\n')
+	if buildLog.size+int64(len(encodedLine)) > MaxLogSize {
+		buildLog.truncated = true
+		buildLog.db.Model(&buildLog.step).Update("truncated", true)
 		return
 	}
-	n, e := l.f.Write(b)
-	if e != nil {
-		l.err = e
+	bytesWritten, operationErr := buildLog.file.Write(encodedLine)
+	if operationErr != nil {
+		buildLog.err = operationErr
 		return
 	}
-	l.size += int64(n)
-	l.tail = append(l.tail, string(b))
-	if len(l.tail) > 500 {
-		l.tail = l.tail[len(l.tail)-500:]
+	buildLog.size += int64(bytesWritten)
+	buildLog.tail = append(buildLog.tail, string(encodedLine))
+	if len(buildLog.tail) > 500 {
+		buildLog.tail = buildLog.tail[len(buildLog.tail)-500:]
 	}
 }
 
-func (l *Log) Close() error {
-	close(l.stop)
-	<-l.done
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	e := l.f.Close()
-	tail, _ := json.Marshal(l.tail)
-	r := l.db.Model(&l.step).Updates(map[string]any{"log_size": l.size, "tail": string(tail), "truncated": l.truncated})
-	if l.err != nil {
-		return l.err
+// Close останавливает фоновое сохранение, закрывает файл и записывает итоговые метаданные.
+func (buildLog *Log) Close() error {
+	close(buildLog.stop)
+	<-buildLog.done
+	buildLog.mu.Lock()
+	defer buildLog.mu.Unlock()
+	operationErr := buildLog.file.Close()
+	tail, _ := json.Marshal(buildLog.tail)
+	result := buildLog.db.Model(&buildLog.step).Updates(map[string]any{"log_size": buildLog.size, "tail": string(tail), "truncated": buildLog.truncated})
+	if buildLog.err != nil {
+		return buildLog.err
 	}
-	if e != nil {
-		return e
+	if operationErr != nil {
+		return operationErr
 	}
-	return r.Error
+	return result.Error
 }
 
 type lineWriter struct {
@@ -119,36 +122,42 @@ type lineWriter struct {
 	buf    []byte
 }
 
-func (l *Log) Writer(stream string) io.WriteCloser { return &lineWriter{log: l, stream: stream} }
-func (w *lineWriter) Write(p []byte) (int, error) {
-	n := len(p)
-	for len(p) > 0 {
-		take := len(p)
+// Writer создаёт буферизованный построчный writer для выбранного потока.
+func (buildLog *Log) Writer(stream string) io.WriteCloser {
+	return &lineWriter{log: buildLog, stream: stream}
+}
+
+// Write разбивает входные данные на строки, ограничивая размер буфера.
+func (writer *lineWriter) Write(data []byte) (int, error) {
+	bytesReceived := len(data)
+	for len(data) > 0 {
+		take := len(data)
 		if take > 8192 {
 			take = 8192
 		}
-		w.buf = append(w.buf, p[:take]...)
-		p = p[take:]
+		writer.buf = append(writer.buf, data[:take]...)
+		data = data[take:]
 		for {
-			idx := bytes.IndexByte(w.buf, '\n')
-			if idx < 0 {
+			newlineIndex := bytes.IndexByte(writer.buf, '\n')
+			if newlineIndex < 0 {
 				break
 			}
-			w.log.Line(w.stream, string(w.buf[:idx]))
-			w.buf = w.buf[idx+1:]
+			writer.log.Line(writer.stream, string(writer.buf[:newlineIndex]))
+			writer.buf = writer.buf[newlineIndex+1:]
 		}
-		if len(w.buf) >= 8192 {
-			w.log.Line(w.stream, string(w.buf))
-			w.buf = nil
+		if len(writer.buf) >= 8192 {
+			writer.log.Line(writer.stream, string(writer.buf))
+			writer.buf = nil
 		}
 	}
-	return n, nil
+	return bytesReceived, nil
 }
 
-func (w *lineWriter) Close() error {
-	if len(w.buf) > 0 {
-		w.log.Line(w.stream, string(w.buf))
-		w.buf = nil
+// Close записывает оставшийся фрагмент строки.
+func (writer *lineWriter) Close() error {
+	if len(writer.buf) > 0 {
+		writer.log.Line(writer.stream, string(writer.buf))
+		writer.buf = nil
 	}
 	return nil
 }

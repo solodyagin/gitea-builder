@@ -20,275 +20,305 @@ import (
 	"gitea-builder/internal/auth"
 	"gitea-builder/internal/config"
 	"gitea-builder/internal/queue"
+	"gitea-builder/internal/retention"
 	"gitea-builder/internal/storage"
 )
 
 type API struct {
-	DB        *gorm.DB
-	Config    *config.Config
-	Auth      *auth.Service
-	Queue     *queue.Queue
-	Ping      func(context.Context) error
-	Hub       *Hub
-	streams   sync.Map
-	metrics   *prometheus.CounterVec
-	usersMu   sync.Mutex
-	serversMu sync.Mutex
+	Storage    *retention.Manager
+	DB         *gorm.DB
+	Config     *config.Config
+	DeviceFlow *auth.DeviceFlow
+	Auth       *auth.Service
+	Queue      *queue.Queue
+	Ping       func(context.Context) error
+	Hub        *Hub
+	streams    sync.Map
+	metrics    *prometheus.CounterVec
+	usersMu    sync.Mutex
+	serversMu  sync.Mutex
 }
 
-func New(db *gorm.DB, c *config.Config, q *queue.Queue, ping func(context.Context) error) *API {
-	return &API{DB: db, Config: c, Auth: &auth.Service{DB: db, Config: c}, Queue: q, Ping: ping, Hub: NewHub()}
+// New связывает API, очередь, обслуживание файлов и канал уведомлений о сборках.
+func New(db *gorm.DB, configuration *config.Config, buildQueue *queue.Queue, ping func(context.Context) error) *API {
+	serverAPI := &API{Storage: retention.New(db, configuration, buildQueue.Assets), DeviceFlow: auth.NewDeviceFlow(configuration.Zitadel), DB: db, Config: configuration, Auth: &auth.Service{DB: db, Config: configuration}, Queue: buildQueue, Ping: ping, Hub: NewHub()}
+	serverAPI.Storage.Changed = serverAPI.Hub.Publish
+	return serverAPI
 }
-func fail(c *gin.Context, code int, msg string) { c.AbortWithStatusJSON(code, gin.H{"error": msg}) }
-func id(c *gin.Context, key string) (uint, bool) {
-	v, e := strconv.ParseUint(c.Param(key), 10, 32)
-	if e != nil || v == 0 {
-		fail(c, 400, "invalid ID")
+
+// fail прерывает запрос и возвращает ошибку в едином JSON-формате.
+func fail(requestContext *gin.Context, code int, msg string) {
+	requestContext.AbortWithStatusJSON(code, gin.H{"error": msg})
+}
+
+// id читает положительный числовой идентификатор из параметра маршрута.
+func id(requestContext *gin.Context, key string) (uint, bool) {
+	parsedID, err := strconv.ParseUint(requestContext.Param(key), 10, 32)
+	if err != nil || parsedID == 0 {
+		fail(requestContext, 400, "invalid ID")
 		return 0, false
 	}
-	return uint(v), true
+	return uint(parsedID), true
 }
 
-func (a *API) Router(web fs.FS) *gin.Engine {
-	r := gin.New()
-	r.SetTrustedProxies(nil)
-	r.Use(gin.Recovery(), func(c *gin.Context) {
+// Router настраивает маршруты, защитные middleware, метрики и раздачу SPA.
+func (serverAPI *API) Router(web fs.FS) *gin.Engine {
+	router := gin.New()
+	router.SetTrustedProxies(nil)
+	router.Use(gin.Recovery(), func(requestContext *gin.Context) {
 		start := time.Now()
-		rid := auth.Random()[:24]
-		c.Header("X-Request-ID", rid)
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Header("Referrer-Policy", "no-referrer")
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2*1024*1024)
-		c.Next()
-		slog.Info("http", "request_id", rid, "method", c.Request.Method, "path", c.Request.URL.Path, "status", c.Writer.Status(), "duration", time.Since(start))
-	}, a.cors())
+		requestID := auth.Random()[:24]
+		requestContext.Header("X-Request-ID", requestID)
+		requestContext.Header("X-Content-Type-Options", "nosniff")
+		requestContext.Header("Referrer-Policy", "no-referrer")
+		requestContext.Request.Body = http.MaxBytesReader(requestContext.Writer, requestContext.Request.Body, 2*1024*1024)
+		requestContext.Next()
+		slog.Info("http", "request_id", requestID, "method", requestContext.Request.Method, "path", requestContext.Request.URL.Path, "status", requestContext.Writer.Status(), "duration", time.Since(start))
+	}, serverAPI.cors())
 	registry := prometheus.NewRegistry()
-	a.metrics = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "webhook_requests_total", Help: "Webhook requests by result"}, []string{"result"})
-	registry.MustRegister(a.metrics)
+	serverAPI.metrics = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "webhook_requests_total", Help: "Webhook requests by result"}, []string{"result"})
+	registry.MustRegister(serverAPI.metrics)
 	for _, status := range []string{"pending", "running", "success", "failed", "cancelled", "cancel_requested"} {
 		status := status
 		registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Name: "builds_total", Help: "Build transitions by status", ConstLabels: prometheus.Labels{"status": status}}, func() float64 {
-			var n int64
+			var buildCount int64
 			kind := status
 			if status == "pending" {
 				kind = "queued"
 			}
-			a.DB.Model(&storage.BuildEvent{}).Where("event_type = ?", kind).Count(&n)
-			return float64(n)
+			serverAPI.DB.Model(&storage.BuildEvent{}).Where("event_type = ?", kind).Count(&buildCount)
+			return float64(buildCount)
 		}))
 	}
 	for name, status := range map[string]string{"queue_length": "pending", "active_workers": "running"} {
 		status := status
 		registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: name, Help: name}, func() float64 {
-			var n int64
-			a.DB.Model(&storage.Build{}).Where("status = ?", status).Count(&n)
-			return float64(n)
+			var buildCount int64
+			serverAPI.DB.Model(&storage.Build{}).Where("status = ?", status).Count(&buildCount)
+			return float64(buildCount)
 		}))
 	}
-	registry.MustRegister(&durationCollector{DB: a.DB})
-	r.GET("/metrics", gin.WrapH(promhttp.HandlerFor(registry, promhttp.HandlerOpts{})))
-	r.GET("/healthz", func(c *gin.Context) { c.JSON(200, gin.H{"status": "ok"}) })
-	r.GET("/readyz", func(c *gin.Context) {
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+	registry.MustRegister(&durationCollector{DB: serverAPI.DB})
+	router.GET("/metrics", gin.WrapH(promhttp.HandlerFor(registry, promhttp.HandlerOpts{})))
+	router.GET("/healthz", func(requestContext *gin.Context) { requestContext.JSON(200, gin.H{"status": "ok"}) })
+	router.GET("/readyz", func(requestContext *gin.Context) {
+		ctx, cancel := context.WithTimeout(requestContext.Request.Context(), 2*time.Second)
 		defer cancel()
-		db, e := a.DB.DB()
-		if e == nil {
-			e = db.PingContext(ctx)
+		db, operationErr := serverAPI.DB.DB()
+		if operationErr == nil {
+			operationErr = db.PingContext(ctx)
 		}
-		if e == nil && a.Ping != nil {
-			e = a.Ping(ctx)
+		if operationErr == nil && serverAPI.Ping != nil {
+			operationErr = serverAPI.Ping(ctx)
 		}
-		if e != nil {
-			fail(c, 503, "dependency unavailable")
+		if operationErr != nil {
+			fail(requestContext, 503, "dependency unavailable")
 			return
 		}
-		c.JSON(200, gin.H{"status": "ready"})
+		requestContext.JSON(200, gin.H{"status": "ready"})
 	})
-	r.POST("/api/auth/login", rateLimit(5), a.login)
-	r.POST("/api/auth/refresh", a.sameOrigin, a.refresh)
-	r.POST("/api/webhook/:project_id", rateLimit(10), a.webhook)
-	api := r.Group("/api", a.jwt)
-	api.POST("/auth/logout", a.logout)
-	api.GET("/me", func(c *gin.Context) { c.JSON(200, c.MustGet("user")) })
-	api.POST("/me/password", a.password)
-	api.GET("/users", role("admin"), a.users)
-	api.POST("/users", role("admin"), a.createUser)
-	api.PATCH("/users/:id", role("admin"), a.updateUser)
-	api.GET("/deploy-servers", a.deployServers)
-	api.POST("/deploy-servers", role("admin"), a.saveDeployServer)
-	api.PATCH("/deploy-servers/:id", role("admin"), a.saveDeployServer)
-	api.DELETE("/deploy-servers/:id", role("admin"), a.deleteDeployServer)
-	api.GET("/projects", a.projects)
-	api.POST("/projects", a.saveProject)
-	api.PATCH("/projects/:id", a.saveProject)
-	api.DELETE("/projects/:id", a.deleteProject)
-	api.GET("/builds", a.builds)
-	api.POST("/builds", a.trigger)
-	api.GET("/builds/stream", a.buildStream)
-	api.GET("/builds/:id", a.build)
-	api.POST("/builds/:id/cancel", a.cancel)
-	api.POST("/builds/:id/retry", a.retry)
-	api.GET("/builds/:id/steps/:step_id/logs", a.logs)
-	api.GET("/builds/:id/steps/:step_id/logs/stream", a.logStream)
-	api.GET("/queue", a.queueList)
-	api.DELETE("/queue", a.queueClear)
+	router.GET("/api/auth/providers", serverAPI.authProviders)
+	router.POST("/api/auth/zitadel/device", serverAPI.sameOrigin, serverAPI.authRateLimit(5, "zitadel"), serverAPI.deviceStart)
+	router.POST("/api/auth/zitadel/token", serverAPI.sameOrigin, serverAPI.authRateLimit(60, "zitadel"), serverAPI.devicePoll)
+	router.POST("/api/auth/login", serverAPI.authRateLimit(5, "password"), serverAPI.login)
+	router.POST("/api/auth/refresh", serverAPI.sameOrigin, serverAPI.refresh)
+	router.POST("/api/webhook/:project_id", rateLimit(10), serverAPI.webhook)
+	api := router.Group("/api", serverAPI.jwt)
+	api.POST("/auth/logout", serverAPI.logout)
+	api.GET("/me", func(requestContext *gin.Context) { requestContext.JSON(200, requestContext.MustGet("user")) })
+	api.POST("/me/password", serverAPI.password)
+	api.GET("/storage", role("admin"), serverAPI.storageUsage)
+	api.POST("/storage/cleanup", role("admin"), serverAPI.cleanupStorage)
+	api.PATCH("/releases/:id", serverAPI.pinRelease)
+	api.GET("/auth-events", role("admin"), serverAPI.authEvents)
+	api.GET("/users", role("admin"), serverAPI.users)
+	api.POST("/users", role("admin"), serverAPI.createUser)
+	api.PATCH("/users/:id", role("admin"), serverAPI.updateUser)
+	api.GET("/deploy-servers", serverAPI.deployServers)
+	api.POST("/deploy-servers", role("admin"), serverAPI.saveDeployServer)
+	api.PATCH("/deploy-servers/:id", role("admin"), serverAPI.saveDeployServer)
+	api.DELETE("/deploy-servers/:id", role("admin"), serverAPI.deleteDeployServer)
+	api.GET("/projects/:id/releases", serverAPI.releases)
+	api.POST("/releases/:id/rollback", serverAPI.rollbackRelease)
+	api.GET("/projects", serverAPI.projects)
+	api.POST("/projects", serverAPI.saveProject)
+	api.PATCH("/projects/:id", serverAPI.saveProject)
+	api.DELETE("/projects/:id", serverAPI.deleteProject)
+	api.GET("/builds", serverAPI.builds)
+	api.POST("/builds", serverAPI.trigger)
+	api.GET("/builds/stream", serverAPI.buildStream)
+	api.GET("/builds/:id", serverAPI.build)
+	api.POST("/builds/:id/cancel", serverAPI.cancel)
+	api.POST("/builds/:id/retry", serverAPI.retry)
+	api.GET("/builds/:id/steps/:step_id/logs", serverAPI.logs)
+	api.GET("/builds/:id/steps/:step_id/logs/stream", serverAPI.logStream)
+	api.GET("/queue", serverAPI.queueList)
+	api.DELETE("/queue", serverAPI.queueClear)
 	if web != nil {
 		server := http.FileServer(http.FS(web))
-		r.NoRoute(func(c *gin.Context) {
-			if strings.HasPrefix(c.Request.URL.Path, "/api/") {
-				fail(c, 404, "not found")
+		router.NoRoute(func(requestContext *gin.Context) {
+			if strings.HasPrefix(requestContext.Request.URL.Path, "/api/") {
+				fail(requestContext, 404, "not found")
 				return
 			}
-			if c.Request.Method != "GET" && c.Request.Method != "HEAD" {
-				fail(c, 405, "method not allowed")
+			if requestContext.Request.Method != "GET" && requestContext.Request.Method != "HEAD" {
+				fail(requestContext, 405, "method not allowed")
 				return
 			}
-			p := strings.TrimPrefix(c.Request.URL.Path, "/")
-			if p == "" {
-				p = "index.html"
+			assetPath := strings.TrimPrefix(requestContext.Request.URL.Path, "/")
+			if assetPath == "" {
+				assetPath = "index.html"
 			}
-			if _, e := fs.Stat(web, p); e != nil {
-				b, e := fs.ReadFile(web, "index.html")
-				if e != nil {
-					fail(c, 503, "build frontend first")
+			if _, operationErr := fs.Stat(web, assetPath); operationErr != nil {
+				indexHTML, operationErr := fs.ReadFile(web, "index.html")
+				if operationErr != nil {
+					fail(requestContext, 503, "build frontend first")
 					return
 				}
-				c.Data(200, "text/html; charset=utf-8", b)
+				requestContext.Data(200, "text/html; charset=utf-8", indexHTML)
 				return
 			}
-			server.ServeHTTP(c.Writer, c.Request)
+			server.ServeHTTP(requestContext.Writer, requestContext.Request)
 		})
 	}
-	return r
+	return router
 }
 
-func (a *API) allowedOrigin(c *gin.Context) bool {
-	o := c.GetHeader("Origin")
-	if o == "" {
+// allowedOrigin разрешает запросы без Origin, с текущего хоста или из списка CORS.
+func (serverAPI *API) allowedOrigin(requestContext *gin.Context) bool {
+	origin := requestContext.GetHeader("Origin")
+	if origin == "" {
 		return true
 	}
-	u, e := url.Parse(o)
-	if e == nil && u.Host == c.Request.Host {
+	originURL, err := url.Parse(origin)
+	if err == nil && originURL.Host == requestContext.Request.Host {
 		return true
 	}
-	for _, v := range a.Config.Server.CORSOrigins {
-		if o == v {
+	for _, allowedOrigin := range serverAPI.Config.Server.CORSOrigins {
+		if origin == allowedOrigin {
 			return true
 		}
 	}
 	return false
 }
 
-func (a *API) sameOrigin(c *gin.Context) {
-	if !a.allowedOrigin(c) {
-		fail(c, 403, "origin denied")
+// sameOrigin отклоняет запросы с недопустимым Origin.
+func (serverAPI *API) sameOrigin(requestContext *gin.Context) {
+	if !serverAPI.allowedOrigin(requestContext) {
+		fail(requestContext, 403, "origin denied")
 		return
 	}
-	c.Next()
+	requestContext.Next()
 }
 
-func (a *API) cors() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		o := c.GetHeader("Origin")
-		if o != "" && a.allowedOrigin(c) {
-			c.Header("Access-Control-Allow-Origin", o)
-			c.Header("Vary", "Origin")
-			c.Header("Access-Control-Allow-Credentials", "true")
-			c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-			c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+// cors добавляет CORS-заголовки для разрешённых источников и обрабатывает preflight.
+func (serverAPI *API) cors() gin.HandlerFunc {
+	return func(requestContext *gin.Context) {
+		origin := requestContext.GetHeader("Origin")
+		if origin != "" && serverAPI.allowedOrigin(requestContext) {
+			requestContext.Header("Access-Control-Allow-Origin", origin)
+			requestContext.Header("Vary", "Origin")
+			requestContext.Header("Access-Control-Allow-Credentials", "true")
+			requestContext.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			requestContext.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 		}
-		if c.Request.Method == "OPTIONS" {
-			c.AbortWithStatus(204)
+		if requestContext.Request.Method == "OPTIONS" {
+			requestContext.AbortWithStatus(204)
 			return
 		}
-		c.Next()
+		requestContext.Next()
 	}
 }
 
-func (a *API) jwt(c *gin.Context) {
-	raw := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
-	if raw == "" && strings.HasSuffix(c.Request.URL.Path, "/stream") {
-		raw = c.Query("token")
+// jwt проверяет access-токен и помещает пользователя и claims в контекст запроса.
+func (serverAPI *API) jwt(requestContext *gin.Context) {
+	raw := strings.TrimPrefix(requestContext.GetHeader("Authorization"), "Bearer ")
+	if raw == "" && strings.HasSuffix(requestContext.Request.URL.Path, "/stream") {
+		raw = requestContext.Query("token")
 	}
-	cl, e := a.Auth.Parse(raw, "access")
-	if e != nil {
-		fail(c, 401, "unauthorized")
+	claims, err := serverAPI.Auth.Parse(raw, "access")
+	if err != nil {
+		fail(requestContext, 401, "unauthorized")
 		return
 	}
 	var user storage.User
-	if a.DB.First(&user, cl.UserID).Error != nil {
-		fail(c, 401, "unknown user")
+	if serverAPI.DB.First(&user, claims.UserID).Error != nil {
+		fail(requestContext, 401, "unknown user")
 		return
 	}
-	c.Set("claims", cl)
-	c.Set("user", user)
-	c.Next()
+	requestContext.Set("claims", claims)
+	requestContext.Set("user", user)
+	requestContext.Next()
 }
 
+// role создаёт middleware проверки допустимых ролей пользователя.
 func role(roles ...string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		u := c.MustGet("user").(storage.User)
-		for _, r := range roles {
-			if u.Role == r {
-				c.Next()
+	return func(requestContext *gin.Context) {
+		user := requestContext.MustGet("user").(storage.User)
+		for _, allowedRole := range roles {
+			if user.Role == allowedRole {
+				requestContext.Next()
 				return
 			}
 		}
-		fail(c, 403, "insufficient role")
+		fail(requestContext, 403, "insufficient role")
 	}
 }
 
 type rateEntry struct {
-	at time.Time
-	n  int
+	windowStart  time.Time
+	requestCount int
 }
 
-func rateLimit(max int) gin.HandlerFunc {
+// rateLimit ограничивает число запросов с одного IP за минуту.
+func rateLimit(maxRequests int) gin.HandlerFunc {
 	var mu sync.Mutex
 	entries := map[string]rateEntry{}
-	return func(c *gin.Context) {
+	return func(requestContext *gin.Context) {
 		mu.Lock()
 		now := time.Now()
-		ip := c.ClientIP()
-		v := entries[ip]
-		if now.Sub(v.at) > time.Minute {
-			v = rateEntry{at: now}
+		ip := requestContext.ClientIP()
+		entry := entries[ip]
+		if now.Sub(entry.windowStart) > time.Minute {
+			entry = rateEntry{windowStart: now}
 		}
-		v.n++
-		entries[ip] = v
+		entry.requestCount++
+		entries[ip] = entry
 		if len(entries) > 10000 {
-			for k, v := range entries {
-				if now.Sub(v.at) > time.Minute {
-					delete(entries, k)
+			for clientIP, entry := range entries {
+				if now.Sub(entry.windowStart) > time.Minute {
+					delete(entries, clientIP)
 				}
 			}
 		}
 		mu.Unlock()
-		if v.n > max {
-			c.Header("Retry-After", "60")
-			fail(c, 429, "rate limit exceeded")
+		if entry.requestCount > maxRequests {
+			requestContext.Header("Retry-After", "60")
+			fail(requestContext, 429, "rate limit exceeded")
 			return
 		}
-		c.Next()
+		requestContext.Next()
 	}
 }
 
-func dbError(c *gin.Context, e error) {
-	if errors.Is(e, gorm.ErrRecordNotFound) {
-		fail(c, 404, "not found")
+// dbError возвращает безопасный HTTP-ответ для ошибки базы данных.
+func dbError(requestContext *gin.Context, err error) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		fail(requestContext, 404, "not found")
 	} else {
-		slog.Error("database operation failed", "error", e)
-		fail(c, 500, "database operation failed")
+		slog.Error("database operation failed", "error", err)
+		fail(requestContext, 500, "database operation failed")
 	}
 }
 
-func parseLimit(c *gin.Context, def, max int) int {
-	n, e := strconv.Atoi(c.Query("limit"))
-	if e != nil || n < 1 {
-		return def
+// parseLimit читает размер страницы, применяя значение по умолчанию и верхнюю границу.
+func parseLimit(requestContext *gin.Context, defaultLimit, maxLimit int) int {
+	limit, err := strconv.Atoi(requestContext.Query("limit"))
+	if err != nil || limit < 1 {
+		return defaultLimit
 	}
-	if n > max {
-		return max
+	if limit > maxLimit {
+		return maxLimit
 	}
-	return n
+	return limit
 }

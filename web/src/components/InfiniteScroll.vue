@@ -5,6 +5,7 @@
 	const el = ref<HTMLElement>();
 	let observer: IntersectionObserver;
 
+	// Наблюдаем за нижним маркером, чтобы запрашивать следующую страницу при прокрутке.
 	onMounted(() => {
 		observer = new IntersectionObserver(
 			(entries) => {

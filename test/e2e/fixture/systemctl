@@ -2,16 +2,24 @@
 # Process fixture for CI environments without systemd. Not installed in production.
 set -eu
 [ "$1" != '--user' ] || shift
-case "$1" in
+action="$1"
+# The final argument is the unit; this accepts --quiet/--no-pager/-- from systemctl.
+for arg do unit="$arg"; done
+case "$unit" in
+  myapp@3001.service) binary=/deploy/myapp-3001; pid=/tmp/app-3001.pid ;;
+  myapp@3002.service) binary=/deploy/myapp-3002; pid=/tmp/app-3002.pid ;;
+  *) binary=/deploy/myapp; pid=/tmp/app.pid ;;
+esac
+case "$action" in
   stop)
-    if [ -f /tmp/app.pid ]; then kill "$(cat /tmp/app.pid)" 2>/dev/null || true; rm -f /tmp/app.pid; fi
+    if [ -f "$pid" ]; then kill "$(cat "$pid")" 2>/dev/null || true; rm -f "$pid"; fi
     ;;
   start)
-    /deploy/myapp >/tmp/app.log 2>&1 </dev/null &
-    echo $! >/tmp/app.pid
+    "$binary" >/tmp/app.log 2>&1 </dev/null &
+    echo $! >"$pid"
     ;;
   is-active|status)
-    kill -0 "$(cat /tmp/app.pid)"
+    kill -0 "$(cat "$pid")"
     echo active
     ;;
   *) exit 1 ;;

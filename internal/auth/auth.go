@@ -32,98 +32,105 @@ type Tokens struct {
 	Refresh string `json:"refresh_token,omitempty"`
 }
 
+// Random возвращает криптографически случайную строку из 32 байт в hex-формате.
 func Random() string {
-	b := make([]byte, 32)
-	if _, e := rand.Read(b); e != nil {
-		panic(e)
+	randomBytes := make([]byte, 32)
+	if _, operationErr := rand.Read(randomBytes); operationErr != nil {
+		panic(operationErr)
 	}
-	return hex.EncodeToString(b)
+	return hex.EncodeToString(randomBytes)
 }
 
-func (s *Service) Bootstrap() error {
-	var n int64
-	if e := s.DB.Model(&storage.User{}).Count(&n).Error; e != nil {
-		return e
+// Bootstrap создаёт первого администратора, читая пароль из окружения или генерируя его.
+func (service *Service) Bootstrap() error {
+	var userCount int64
+	if operationErr := service.DB.Model(&storage.User{}).Count(&userCount).Error; operationErr != nil {
+		return operationErr
 	}
-	if n > 0 {
+	if userCount > 0 {
 		return nil
 	}
-	p := os.Getenv("ADMIN_PASSWORD")
-	if p == "" && os.Getenv("ADMIN_PASSWORD_FILE") != "" {
-		raw, e := os.ReadFile(os.Getenv("ADMIN_PASSWORD_FILE"))
-		if e != nil {
-			return e
+	password := os.Getenv("ADMIN_PASSWORD")
+	if password == "" && os.Getenv("ADMIN_PASSWORD_FILE") != "" {
+		raw, operationErr := os.ReadFile(os.Getenv("ADMIN_PASSWORD_FILE"))
+		if operationErr != nil {
+			return operationErr
 		}
-		p = strings.TrimSpace(string(raw))
+		password = strings.TrimSpace(string(raw))
 	}
-	if p == "" {
-		p = Random()[:24]
-		slog.Warn("initial administrator password: save it now", "password", p)
+	if password == "" {
+		password = Random()[:24]
+		slog.Warn("initial administrator password: save it now", "password", password)
 	}
-	return s.CreateUser("admin", p, "admin")
+	return service.CreateUser("admin", password, "admin")
 }
 
-func (s *Service) CreateUser(name, password, role string) error {
+// CreateUser проверяет роль и пароль, затем сохраняет пользователя с bcrypt-хешем.
+func (service *Service) CreateUser(name, password, role string) error {
 	if len(password) < 12 || name == "" {
 		return errors.New("username required; password must be at least 12 characters")
 	}
 	if role != "admin" && role != "operator" && role != "viewer" {
 		return errors.New("invalid role")
 	}
-	h, e := bcrypt.GenerateFromPassword([]byte(password), 12)
-	if e != nil {
-		return e
+	passwordHash, operationErr := bcrypt.GenerateFromPassword([]byte(password), 12)
+	if operationErr != nil {
+		return operationErr
 	}
-	return s.DB.Create(&storage.User{Username: name, PasswordHash: string(h), Role: role}).Error
+	return service.DB.Create(&storage.User{Username: name, PasswordHash: string(passwordHash), Role: role}).Error
 }
 
-func (s *Service) Issue(uid uint) (Tokens, error) {
+// Issue создаёт сессию и выдаёт связанную с ней пару JWT.
+func (service *Service) Issue(userID uint) (Tokens, error) {
 	id := Random()
-	sess := storage.Session{ID: id, UserID: uid, ExpiresAt: time.Now().Add(s.Config.Server.RefreshTTL)}
-	if e := s.DB.Create(&sess).Error; e != nil {
-		return Tokens{}, e
+	session := storage.Session{ID: id, UserID: userID, ExpiresAt: time.Now().Add(service.Config.Server.RefreshTTL)}
+	if operationErr := service.DB.Create(&session).Error; operationErr != nil {
+		return Tokens{}, operationErr
 	}
-	return s.sign(uid, id)
+	return service.sign(userID, id)
 }
 
-func (s *Service) sign(uid uint, sid string) (Tokens, error) {
+// sign подписывает access- и refresh-токены с разными сроками жизни.
+func (service *Service) sign(userID uint, sessionID string) (Tokens, error) {
 	out := Tokens{}
-	for _, k := range []string{"access", "refresh"} {
-		ttl := s.Config.Server.AccessTTL
-		if k == "refresh" {
-			ttl = s.Config.Server.RefreshTTL
+	for _, tokenKind := range []string{"access", "refresh"} {
+		ttl := service.Config.Server.AccessTTL
+		if tokenKind == "refresh" {
+			ttl = service.Config.Server.RefreshTTL
 		}
-		c := Claims{UserID: uid, Kind: k, SessionID: sid, RegisteredClaims: jwt.RegisteredClaims{ID: Random(), Issuer: "gitea-builder", IssuedAt: jwt.NewNumericDate(time.Now()), ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl))}}
-		v, e := jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString([]byte(s.Config.Server.JWTSecret))
-		if e != nil {
-			return out, e
+		claims := Claims{UserID: userID, Kind: tokenKind, SessionID: sessionID, RegisteredClaims: jwt.RegisteredClaims{ID: Random(), Issuer: "gitea-builder", IssuedAt: jwt.NewNumericDate(time.Now()), ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl))}}
+		signedToken, operationErr := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(service.Config.Server.JWTSecret))
+		if operationErr != nil {
+			return out, operationErr
 		}
-		if k == "access" {
-			out.Access = v
+		if tokenKind == "access" {
+			out.Access = signedToken
 		} else {
-			out.Refresh = v
+			out.Refresh = signedToken
 		}
 	}
 	return out, nil
 }
 
-func (s *Service) Parse(raw, kind string) (*Claims, error) {
-	c := new(Claims)
-	_, e := jwt.ParseWithClaims(raw, c, func(t *jwt.Token) (any, error) { return []byte(s.Config.Server.JWTSecret), nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("gitea-builder"), jwt.WithExpirationRequired())
-	if e != nil || c.Kind != kind {
+// Parse проверяет подпись, тип JWT и действительность связанной сессии.
+func (service *Service) Parse(raw, kind string) (*Claims, error) {
+	claims := new(Claims)
+	_, operationErr := jwt.ParseWithClaims(raw, claims, func(token *jwt.Token) (any, error) { return []byte(service.Config.Server.JWTSecret), nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("gitea-builder"), jwt.WithExpirationRequired())
+	if operationErr != nil || claims.Kind != kind {
 		return nil, errors.New("invalid token")
 	}
 	var session storage.Session
-	if e = s.DB.First(&session, "id = ? AND revoked = ? AND expires_at > ?", c.SessionID, false, time.Now()).Error; e != nil || session.UserID != c.UserID {
+	if operationErr = service.DB.First(&session, "id = ? AND revoked = ? AND expires_at > ?", claims.SessionID, false, time.Now()).Error; operationErr != nil || session.UserID != claims.UserID {
 		return nil, errors.New("session revoked")
 	}
-	return c, nil
+	return claims, nil
 }
 
-func (s *Service) Rotate(c *Claims) (Tokens, error) {
-	r := s.DB.Model(&storage.Session{}).Where("id = ? AND revoked = ?", c.SessionID, false).Update("revoked", true)
-	if r.Error != nil || r.RowsAffected != 1 {
+// Rotate однократно отзывает прежнюю сессию и выдаёт новую пару токенов.
+func (service *Service) Rotate(claims *Claims) (Tokens, error) {
+	result := service.DB.Model(&storage.Session{}).Where("id = ? AND revoked = ?", claims.SessionID, false).Update("revoked", true)
+	if result.Error != nil || result.RowsAffected != 1 {
 		return Tokens{}, errors.New("refresh already used")
 	}
-	return s.Issue(c.UserID)
+	return service.Issue(claims.UserID)
 }

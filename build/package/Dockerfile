@@ -7,7 +7,7 @@ RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm run build
 
-FROM golang:1.23-bookworm AS go
+FROM golang:1.27-bookworm AS go
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

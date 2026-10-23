@@ -16,45 +16,46 @@ import (
 
 var shaPattern = regexp.MustCompile(`^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$`)
 
-func (a *API) webhook(c *gin.Context) {
+// webhook проверяет HMAC push-события и ставит сборку целевой ветки в очередь.
+func (serverAPI *API) webhook(requestContext *gin.Context) {
 	result := "rejected"
 	defer func() {
-		if a.metrics != nil {
-			a.metrics.WithLabelValues(result).Inc()
+		if serverAPI.metrics != nil {
+			serverAPI.metrics.WithLabelValues(result).Inc()
 		}
 	}()
-	pid, ok := id(c, "project_id")
+	projectID, ok := id(requestContext, "project_id")
 	if !ok {
 		return
 	}
-	var p storage.Project
-	if e := a.DB.First(&p, pid).Error; e != nil {
-		dbError(c, e)
+	var project storage.Project
+	if err := serverAPI.DB.First(&project, projectID).Error; err != nil {
+		dbError(requestContext, err)
 		return
 	}
-	body, e := io.ReadAll(c.Request.Body)
-	if e != nil {
-		fail(c, 413, "payload too large")
+	body, err := io.ReadAll(requestContext.Request.Body)
+	if err != nil {
+		fail(requestContext, 413, "payload too large")
 		return
 	}
-	secret, e := storage.Decrypt(a.Config.SecretKey, p.WebhookSecret)
-	if e != nil {
-		fail(c, 500, "secret unavailable")
+	secret, err := storage.Decrypt(serverAPI.Config.SecretKey, project.WebhookSecret)
+	if err != nil {
+		fail(requestContext, 500, "secret unavailable")
 		return
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
-	sig, e := hex.DecodeString(c.GetHeader("X-Gitea-Signature"))
-	if e != nil || !hmac.Equal(sig, mac.Sum(nil)) {
-		fail(c, 401, "invalid signature")
+	signature, err := hex.DecodeString(requestContext.GetHeader("X-Gitea-Signature"))
+	if err != nil || !hmac.Equal(signature, mac.Sum(nil)) {
+		fail(requestContext, 401, "invalid signature")
 		return
 	}
-	if c.GetHeader("X-Gitea-Event") != "push" {
+	if requestContext.GetHeader("X-Gitea-Event") != "push" {
 		result = "ignored"
-		c.Status(204)
+		requestContext.Status(204)
 		return
 	}
-	var in struct {
+	var input struct {
 		Ref, After string
 		Deleted    bool
 		HeadCommit struct {
@@ -62,27 +63,27 @@ func (a *API) webhook(c *gin.Context) {
 			Author  struct{ Name string }
 		} `json:"head_commit"`
 	}
-	if json.Unmarshal(body, &in) != nil {
-		fail(c, 400, "invalid JSON")
+	if json.Unmarshal(body, &input) != nil {
+		fail(requestContext, 400, "invalid JSON")
 		return
 	}
-	if in.Deleted || strings.Trim(in.After, "0") == "" || in.Ref != "refs/heads/"+p.TargetBranch {
+	if input.Deleted || strings.Trim(input.After, "0") == "" || input.Ref != "refs/heads/"+project.TargetBranch {
 		result = "ignored"
-		c.Status(204)
+		requestContext.Status(204)
 		return
 	}
-	if !shaPattern.MatchString(in.After) {
-		fail(c, 400, "invalid commit SHA")
+	if !shaPattern.MatchString(input.After) {
+		fail(requestContext, 400, "invalid commit SHA")
 		return
 	}
-	b, duplicate, e := a.Queue.Enqueue(storage.Build{ProjectID: p.ID, CommitSHA: strings.ToLower(in.After), Ref: p.TargetBranch, CommitMessage: in.HeadCommit.Message, CommitAuthor: in.HeadCommit.Author.Name, TriggeredBy: "webhook", Priority: "normal"}, false)
-	if e != nil {
-		dbError(c, e)
+	build, duplicate, err := serverAPI.Queue.Enqueue(storage.Build{ProjectID: project.ID, CommitSHA: strings.ToLower(input.After), Ref: project.TargetBranch, CommitMessage: input.HeadCommit.Message, CommitAuthor: input.HeadCommit.Author.Name, TriggeredBy: "webhook", Priority: "normal"}, false)
+	if err != nil {
+		dbError(requestContext, err)
 		return
 	}
 	result = "accepted"
 	if duplicate {
 		result = "duplicate"
 	}
-	c.JSON(202, gin.H{"build_id": b.ID, "duplicate": duplicate})
+	requestContext.JSON(202, gin.H{"build_id": build.ID, "duplicate": duplicate})
 }

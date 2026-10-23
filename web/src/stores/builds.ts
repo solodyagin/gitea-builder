@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { http } from '../api';
 import type { Build } from '../types';
 
+/** Хранит список сборок с фильтрацией, пагинацией и защитой от устаревших ответов. */
 export const useBuildsStore = defineStore('builds', () => {
 	const items = ref<Build[]>([]);
 	const cursor = ref('');
@@ -11,6 +12,7 @@ export const useBuildsStore = defineStore('builds', () => {
 	let generation = 0;
 	let filters: Record<string, string> = {};
 
+	/** Сбрасывает список и загружает первую страницу с новыми фильтрами. */
 	async function reset(f: Record<string, string>) {
 		generation++;
 		busy.value = false;
@@ -21,6 +23,7 @@ export const useBuildsStore = defineStore('builds', () => {
 		await next();
 	}
 
+	/** Добавляет следующую страницу, игнорируя ответы от предыдущего набора фильтров. */
 	async function next() {
 		if (busy.value || !more.value) return;
 		const g = generation;
@@ -38,6 +41,7 @@ export const useBuildsStore = defineStore('builds', () => {
 		}
 	}
 
+	/** Обновляет список и статусы активных сборок, сохраняя уже загруженные страницы. */
 	async function update() {
 		const g = generation;
 		const { data } = await http.get('/builds', { params: { ...filters, limit: 20 } });
@@ -58,8 +62,10 @@ export const useBuildsStore = defineStore('builds', () => {
 	return { items, cursor, busy, more, reset, next, update };
 });
 
+/** Хранит подробные данные выбранной сборки. */
 export const useBuildDetailStore = defineStore('buildDetail', () => {
 	const build = ref<Build | null>(null);
+	/** Загружает сборку вместе с проектом и шагами. */
 	async function load(id: string) {
 		build.value = (await http.get(`/builds/${id}`)).data;
 	}

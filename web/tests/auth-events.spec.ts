@@ -1,0 +1,38 @@
+import { test, expect } from '@playwright/test';
+
+test('administrator searches authentication events and sees logout', async ({ page, request }) => {
+	const failed = await request.post('/api/auth/login', { data: { username: 'audit-unknown', password: 'incorrect-password' } });
+	expect(failed.status()).toBe(401);
+	await page.goto('/login');
+	await page.locator('input[autocomplete="username"]').fill('admin');
+	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
+	await page.getByRole('button', { name: 'Войти →', exact: true }).click();
+	await expect(page).toHaveURL(/builds/);
+	const token = await page.evaluate(() => localStorage.getItem('gb_access'));
+	await page.getByRole('link', { name: 'Журнал входов', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Журнал входов', exact: true })).toBeVisible();
+	const search = page.getByPlaceholder('Пользователь, IP или ID запроса');
+	await search.fill('audit-unknown');
+	await page.getByRole('button', { name: 'Найти', exact: true }).click();
+	await expect(page.getByRole('row').filter({ hasText: 'audit-unknown' })).toContainText('Неудачно');
+	await expect(page.getByRole('row').filter({ hasText: 'audit-unknown' })).toContainText('Пароль');
+	await search.fill('missing-user');
+	await page.getByRole('button', { name: 'Найти', exact: true }).click();
+	await expect(page.getByText('События не найдены', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
+	await expect(page.getByRole('row').filter({ hasText: 'admin' })).toContainText('Успешно');
+	await page.screenshot({ path: 'test-results/auth-events-desktop.png', fullPage: true });
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.screenshot({ path: 'test-results/auth-events-mobile.png', fullPage: true });
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.getByTitle('Выйти', { exact: true }).click();
+	await expect(page).toHaveURL(/login/);
+	const result = await request.get('/api/auth-events', { headers: { Authorization: `Bearer ${token}` } });
+	expect(result.status()).toBe(401);
+	const login = await request.post('/api/auth/login', { data: { username: 'admin', password: 'browser-test-password' } });
+	expect(login.status()).toBe(200);
+	const tokens = await login.json();
+	const events = await request.get('/api/auth-events?event=auth.logout', { headers: { Authorization: `Bearer ${tokens.access_token}` } });
+	expect(events.status()).toBe(200);
+	expect((await events.json()).items[0]).toMatchObject({ username: 'admin', event: 'auth.logout', outcome: 'success' });
+});

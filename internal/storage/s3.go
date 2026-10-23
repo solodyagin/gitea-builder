@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Prefixes are relative S3 keys, not filesystem paths.
+// ValidateS3Prefix проверяет относительный префикс S3-ключей без управляющих символов и dot-сегментов.
 func ValidateS3Prefix(prefix string) error {
 	if strings.HasPrefix(prefix, "/") || strings.ContainsAny(prefix, "\\\x00\r\n") {
 		return errors.New("S3 prefix must be relative without backslashes or control characters")

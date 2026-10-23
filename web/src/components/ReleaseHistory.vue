@@ -1,0 +1,200 @@
+<script setup lang="ts">
+	import { ref, watch } from 'vue';
+	import { useRouter } from 'vue-router';
+	import { ElMessageBox } from 'element-plus';
+	import type { Project, Release } from '../types';
+	import { http, errorText } from '../api';
+	import { useAuthStore } from '../stores/auth';
+	import { useLive } from '../live';
+
+	const props = defineProps<{ project: Project }>();
+	const router = useRouter();
+	const auth = useAuthStore();
+	const releases = ref<Release[]>([]);
+	const error = ref('');
+	const busy = ref(false);
+	const cursor = ref('');
+	let generation = 0;
+	const labels: Record<string, string> = {
+		pending: 'Ожидает',
+		deploying: 'Развёртывается',
+		success: 'Успешно',
+		failed: 'Ошибка',
+		cancelled: 'Отменён',
+		interrupted: 'Прерван',
+		rolled_back: 'Восстановлена прежняя версия',
+		rollback_failed: 'Ошибка восстановления',
+	};
+
+	/** Загружает историю видимого проекта и игнорирует ответы от предыдущего проекта. */
+	async function load(more = false) {
+		const current = ++generation;
+		try {
+			const { data } = await http.get(`/projects/${props.project.id}/releases`, { params: more ? { cursor: cursor.value } : undefined });
+			if (current !== generation) return;
+			releases.value = more ? [...releases.value, ...data.items] : data.items;
+			cursor.value = data.next_cursor;
+			error.value = '';
+		} catch (e) {
+			if (current === generation) error.value = errorText(e);
+		}
+	}
+
+	/** После подтверждения ставит развёртывание сохранённого релиза в очередь и открывает задание. */
+	async function rollback(release: Release) {
+		busy.value = true;
+		try {
+			await ElMessageBox.confirm(
+				`Развернуть сохранённые артефакты релиза #${release.id} (${release.commit_sha.slice(0, 12)})? Службы проекта будут обновлены через очередь.`,
+				'Откат релиза',
+				{ type: 'warning', confirmButtonText: 'Развернуть', cancelButtonText: 'Отмена' }
+			);
+			const { data } = await http.post(`/releases/${release.id}/rollback`);
+			await router.push(`/builds/${data.build_id}`);
+		} catch (e) {
+			if (e !== 'cancel' && e !== 'close') error.value = errorText(e);
+		} finally {
+			busy.value = false;
+		}
+	}
+
+	/** Закрепляет доступный релиз либо снимает закрепление, сохраняя защиту установленных версий на сервере. */
+	async function pin(release: Release) {
+		busy.value = true;
+		try {
+			await http.patch(`/releases/${release.id}`, { pinned: !release.pinned });
+			await load();
+		} catch (e) {
+			error.value = errorText(e);
+		} finally {
+			busy.value = false;
+		}
+	}
+
+	watch(
+		() => props.project.id,
+		() => {
+			releases.value = [];
+			cursor.value = '';
+			void load();
+		},
+		{ immediate: true }
+	);
+	useLive(() => load());
+</script>
+
+<template>
+	<section
+		class="steps-panel release-history"
+		aria-label="История релизов"
+	>
+		<h2>Релизы SSH</h2>
+		<ElAlert
+			v-if="error"
+			:title="error"
+			type="error"
+			:closable="false"
+		/>
+		<p
+			v-if="!releases.length && !error"
+			class="muted"
+		>
+			Релиз появится после запуска SSH-деплоя.
+		</p>
+		<div
+			v-for="release in releases"
+			:key="release.id"
+			class="release-card"
+		>
+			<p>
+				<strong>Релиз #{{ release.id }}</strong> · {{ labels[release.status] || release.status }} · <code>{{ release.commit_sha.slice(0, 12) }}</code> ·
+				<RouterLink :to="`/builds/${release.build_id}`">Задание #{{ release.build_id }}</RouterLink>
+			</p>
+			<p
+				v-if="release.pinned"
+				class="muted"
+			>
+				Закреплён: артефакты защищены от очистки
+			</p>
+			<p
+				v-if="release.artifacts_expired_at"
+				class="muted"
+			>
+				Артефакты удалены по политике хранения
+			</p>
+			<p
+				v-if="release.source_release_id"
+				class="muted"
+			>
+				Артефакты релиза #{{ release.source_release_id }}, без пересборки
+			</p>
+			<ul>
+				<li
+					v-for="(target, index) in release.targets"
+					:key="index"
+				>
+					{{ target.host }}:{{ target.deploy_path }} · {{ target.service_name }} — {{ labels[target.status] || target.status }}
+				</li>
+			</ul>
+			<details>
+				<summary>Артефакты и SHA-256</summary>
+				<ul>
+					<li
+						v-for="artifact in release.artifacts"
+						:key="artifact.path"
+					>
+						{{ artifact.path }} · {{ artifact.size }} байт · <code>{{ artifact.sha256 }}</code>
+					</li>
+				</ul>
+			</details>
+			<ElButton
+				v-if="auth.canManage(project) && release.status === 'success' && !release.artifacts_expired_at"
+				:disabled="busy"
+				@click="pin(release)"
+				>{{ release.pinned ? 'Снять закрепление' : 'Закрепить релиз' }}</ElButton
+			>
+			<ElButton
+				v-if="auth.canRun(project) && release.status === 'success' && !release.artifacts_expired_at"
+				:disabled="busy"
+				@click="rollback(release)"
+				>Откатить к этому релизу</ElButton
+			>
+		</div>
+		<ElButton
+			v-if="cursor"
+			@click="load(true)"
+			>Показать ещё</ElButton
+		>
+	</section>
+</template>
+
+<style scoped>
+	.release-history {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.release-card {
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		padding: 16px;
+		margin: 16px 0;
+	}
+	.release-card p:first-child {
+		margin-top: 0;
+	}
+	.release-card details {
+		margin: 12px 0;
+	}
+	.release-card summary {
+		cursor: pointer;
+	}
+	.release-card li {
+		margin: 6px 0;
+	}
+	.release-card .el-button {
+		max-width: 100%;
+		white-space: normal;
+		height: auto;
+		min-height: 32px;
+	}
+</style>

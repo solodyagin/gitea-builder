@@ -18,35 +18,35 @@ import (
 	"gitea-builder/internal/storage"
 )
 
-// UploadS3 overwrites matching keys, preserving other objects in the bucket.
-// Static credentials are explicit: never inherit the builder host's AWS identity.
-func (c *Client) UploadS3(ctx context.Context, p storage.Project, dir string, out io.Writer) error {
-	if p.S3Target == nil {
+// UploadS3 перезаписывает совпадающие ключи, сохраняя остальные объекты бакета.
+// Использует только явно заданные учётные данные, без AWS-окружения хоста сборщика.
+func (deployer *Client) UploadS3(ctx context.Context, project storage.Project, dir string, output io.Writer) error {
+	if project.S3Target == nil {
 		return errors.New("S3 destination required")
 	}
-	if err := storage.ValidateS3Prefix(p.DeployPath); err != nil {
+	if err := storage.ValidateS3Prefix(project.DeployPath); err != nil {
 		return err
 	}
-	target := p.S3Target
+	target := project.S3Target
 	values := make([]string, 3)
-	for i, ciphertext := range []string{target.S3AccessKey, target.S3SecretKey, target.S3SessionToken} {
+	for index, ciphertext := range []string{target.S3AccessKey, target.S3SecretKey, target.S3SessionToken} {
 		if ciphertext == "" {
 			continue
 		}
-		value, err := storage.Decrypt(c.Config.SecretKey, ciphertext)
+		value, err := storage.Decrypt(deployer.Config.SecretKey, ciphertext)
 		if err != nil {
 			return errors.New("cannot decrypt S3 credentials")
 		}
-		values[i] = value
+		values[index] = value
 	}
 	if values[0] == "" || values[1] == "" {
 		return errors.New("S3 credentials required")
 	}
 	cfg := aws.Config{Region: target.S3Region, Credentials: credentials.NewStaticCredentialsProvider(values[0], values[1], values[2]), RetryMaxAttempts: 3}
-	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
-		o.UsePathStyle = target.S3PathStyle
+	client := s3.NewFromConfig(cfg, func(options *s3.Options) {
+		options.UsePathStyle = target.S3PathStyle
 		if target.S3Endpoint != "" {
-			o.BaseEndpoint = aws.String(target.S3Endpoint)
+			options.BaseEndpoint = aws.String(target.S3Endpoint)
 		}
 	})
 	count := 0
@@ -67,7 +67,7 @@ func (c *Client) UploadS3(ctx context.Context, p storage.Project, dir string, ou
 		if err != nil {
 			return err
 		}
-		objectKey := path.Join(p.DeployPath, filepath.ToSlash(relative))
+		objectKey := path.Join(project.DeployPath, filepath.ToSlash(relative))
 		if len(objectKey) > 1024 {
 			return errors.New("S3 object key exceeds 1024 bytes")
 		}
@@ -89,7 +89,7 @@ func (c *Client) UploadS3(ctx context.Context, p storage.Project, dir string, ou
 			return errors.New("S3 upload failed; check destination, credentials and PutObject permission")
 		}
 		count++
-		_, err = fmt.Fprintf(out, "Uploaded %s\n", objectKey)
+		_, err = fmt.Fprintf(output, "Uploaded %s\n", objectKey)
 		return err
 	})
 	if err != nil {

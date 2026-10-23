@@ -39,7 +39,7 @@ func TestS3MigrationPreservesSSHAndSupportsRollback(t *testing.T) {
 	if err = db.Exec(`INSERT INTO projects (id,name,repo_url,webhook_secret,deploy_server_id) VALUES (1,'existing','https://example.org/repo','secret',1)`).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err = m.Up(); err != nil {
+	if err = m.Migrate(4); err != nil {
 		t.Fatal(err)
 	}
 	var s storage.DeployServer

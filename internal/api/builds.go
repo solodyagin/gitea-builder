@@ -12,175 +12,183 @@ import (
 	"gitea-builder/internal/storage"
 )
 
+// preload добавляет проект и упорядоченные шаги к запросу сборок.
 func preload(db *gorm.DB) *gorm.DB {
-	return db.Preload("Project").Preload("Steps", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") })
+	return db.Preload("Project").Preload("Steps", func(transaction *gorm.DB) *gorm.DB { return transaction.Order("position") })
 }
 
-func (a *API) builds(c *gin.Context) {
-	q := preload(a.visibleBuilds(currentUser(c)))
-	for param, col := range map[string]string{"project_id": "project_id", "status": "status", "branch": "ref"} {
-		if v := c.Query(param); v != "" {
-			q = q.Where(col+" = ?", v)
+// builds возвращает доступные сборки с фильтрами и курсорной пагинацией.
+func (serverAPI *API) builds(requestContext *gin.Context) {
+	query := preload(serverAPI.visibleBuilds(currentUser(requestContext)))
+	for parameter, column := range map[string]string{"project_id": "project_id", "status": "status", "branch": "ref"} {
+		if filterValue := requestContext.Query(parameter); filterValue != "" {
+			query = query.Where(column+" = ?", filterValue)
 		}
 	}
-	for param, op := range map[string]string{"from": ">=", "to": "<="} {
-		if v := c.Query(param); v != "" {
-			t, e := time.Parse(time.RFC3339, v)
-			if e != nil {
-				fail(c, 400, "dates must use RFC3339")
+	for parameter, operator := range map[string]string{"from": ">=", "to": "<="} {
+		if filterValue := requestContext.Query(parameter); filterValue != "" {
+			timestamp, err := time.Parse(time.RFC3339, filterValue)
+			if err != nil {
+				fail(requestContext, 400, "dates must use RFC3339")
 				return
 			}
-			q = q.Where("queued_at "+op+" ?", t)
+			query = query.Where("queued_at "+operator+" ?", timestamp)
 		}
 	}
-	if v := c.Query("cursor"); v != "" {
-		n, e := strconv.ParseUint(v, 10, 64)
-		if e != nil {
-			fail(c, 400, "invalid cursor")
+	if filterValue := requestContext.Query("cursor"); filterValue != "" {
+		cursorID, err := strconv.ParseUint(filterValue, 10, 64)
+		if err != nil {
+			fail(requestContext, 400, "invalid cursor")
 			return
 		}
-		q = q.Where("id < ?", n)
+		query = query.Where("id < ?", cursorID)
 	}
-	limit := parseLimit(c, 20, 100)
-	var bs []storage.Build
-	if e := q.Order("id DESC").Limit(limit + 1).Find(&bs).Error; e != nil {
-		dbError(c, e)
+	limit := parseLimit(requestContext, 20, 100)
+	var builds []storage.Build
+	if err := query.Order("id DESC").Limit(limit + 1).Find(&builds).Error; err != nil {
+		dbError(requestContext, err)
 		return
 	}
 	next := ""
-	if len(bs) > limit {
-		bs = bs[:limit]
-		next = strconv.Itoa(int(bs[len(bs)-1].ID))
+	if len(builds) > limit {
+		builds = builds[:limit]
+		next = strconv.Itoa(int(builds[len(builds)-1].ID))
 	}
-	c.JSON(200, gin.H{"items": bs, "next_cursor": next})
+	requestContext.JSON(200, gin.H{"items": builds, "next_cursor": next})
 }
 
-func (a *API) build(c *gin.Context) {
-	bid, ok := id(c, "id")
+// build возвращает сборку после проверки доступа к проекту.
+func (serverAPI *API) build(requestContext *gin.Context) {
+	buildID, ok := id(requestContext, "id")
 	if !ok {
 		return
 	}
-	b, ok := a.accessibleBuild(c, bid)
+	build, ok := serverAPI.accessibleBuild(requestContext, buildID)
 	if !ok {
 		return
 	}
-	c.JSON(200, b)
+	requestContext.JSON(200, build)
 }
 
-func (a *API) cancel(c *gin.Context) {
-	bid, ok := id(c, "id")
+// cancel запрашивает отмену сборки с учётом прав на её текущее состояние.
+func (serverAPI *API) cancel(requestContext *gin.Context) {
+	buildID, ok := id(requestContext, "id")
 	if !ok {
 		return
 	}
-	b, ok := a.accessibleBuild(c, bid)
+	build, ok := serverAPI.accessibleBuild(requestContext, buildID)
 	if !ok {
 		return
 	}
-	pending, running := cancellationRights(currentUser(c), b.Project)
-	if e := a.Queue.CancelWithPolicy(bid, "user request", pending, running); e != nil {
-		if errors.Is(e, queue.ErrCancelDenied) {
-			fail(c, 403, e.Error())
+	pending, running := cancellationRights(currentUser(requestContext), build.Project)
+	if err := serverAPI.Queue.CancelWithPolicy(buildID, "user request", pending, running); err != nil {
+		if errors.Is(err, queue.ErrCancelDenied) {
+			fail(requestContext, 403, err.Error())
 			return
 		}
-		fail(c, 409, e.Error())
+		fail(requestContext, 409, err.Error())
 		return
 	}
-	c.Status(202)
+	requestContext.Status(202)
 }
 
-func (a *API) retry(c *gin.Context) {
-	bid, ok := id(c, "id")
+// retry повторно ставит завершённую сборку в очередь при наличии прав на запуск.
+func (serverAPI *API) retry(requestContext *gin.Context) {
+	buildID, ok := id(requestContext, "id")
 	if !ok {
 		return
 	}
-	b, ok := a.accessibleBuild(c, bid)
+	build, ok := serverAPI.accessibleBuild(requestContext, buildID)
 	if !ok {
 		return
 	}
-	if !canRun(currentUser(c), b.Project) {
-		fail(c, 403, "build launch not permitted")
+	if !canRun(currentUser(requestContext), build.Project) {
+		fail(requestContext, 403, "build launch not permitted")
 		return
 	}
-	if !storage.Terminal(b.Status) {
-		fail(c, 409, "build is not finished")
+	if !storage.Terminal(build.Status) {
+		fail(requestContext, 409, "build is not finished")
 		return
 	}
-	b.TriggeredBy = "manual"
-	b, duplicate, e := a.Queue.Enqueue(b, true)
-	if e != nil {
-		dbError(c, e)
+	build.TriggeredBy = "manual"
+	build, duplicate, err := serverAPI.Queue.Enqueue(build, true)
+	if err != nil {
+		dbError(requestContext, err)
 		return
 	}
-	c.JSON(202, gin.H{"build_id": b.ID, "duplicate": duplicate})
+	requestContext.JSON(202, gin.H{"build_id": build.ID, "duplicate": duplicate})
 }
 
-func (a *API) trigger(c *gin.Context) {
-	var in struct {
+// trigger проверяет проект и ветку перед ручным запуском сборки.
+func (serverAPI *API) trigger(requestContext *gin.Context) {
+	var input struct {
 		ProjectID uint   `json:"project_id"`
 		Project   string `json:"project"`
 		Ref       string `json:"ref"`
 		CommitSHA string `json:"commit_sha"`
 		Priority  string `json:"priority"`
 	}
-	if c.ShouldBindJSON(&in) != nil {
-		fail(c, 400, "invalid request")
+	if requestContext.ShouldBindJSON(&input) != nil {
+		fail(requestContext, 400, "invalid request")
 		return
 	}
-	var p storage.Project
-	q := a.DB
-	if in.ProjectID > 0 {
-		q = q.Where("id = ?", in.ProjectID)
+	var project storage.Project
+	query := serverAPI.DB
+	if input.ProjectID > 0 {
+		query = query.Where("id = ?", input.ProjectID)
 	} else {
-		q = q.Where("name = ?", in.Project)
+		query = query.Where("name = ?", input.Project)
 	}
-	if e := q.First(&p).Error; e != nil {
-		dbError(c, e)
+	if err := query.First(&project).Error; err != nil {
+		dbError(requestContext, err)
 		return
 	}
-	if !canRun(currentUser(c), p) {
-		fail(c, 403, "build launch not permitted")
+	if !canRun(currentUser(requestContext), project) {
+		fail(requestContext, 403, "build launch not permitted")
 		return
 	}
-	if in.Ref == "" {
-		in.Ref = p.TargetBranch
+	if input.Ref == "" {
+		input.Ref = project.TargetBranch
 	}
-	if in.Ref != p.TargetBranch {
-		fail(c, 400, "only the configured target branch may be deployed")
+	if input.Ref != project.TargetBranch {
+		fail(requestContext, 400, "only the configured target branch may be deployed")
 		return
 	}
-	if in.CommitSHA != "" && !shaPattern.MatchString(in.CommitSHA) {
-		fail(c, 400, "invalid SHA")
+	if input.CommitSHA != "" && !shaPattern.MatchString(input.CommitSHA) {
+		fail(requestContext, 400, "invalid SHA")
 		return
 	}
-	b, dup, e := a.Queue.Enqueue(storage.Build{ProjectID: p.ID, Ref: in.Ref, CommitSHA: in.CommitSHA, Priority: in.Priority, TriggeredBy: "manual"}, true)
-	if e != nil {
-		fail(c, 400, e.Error())
+	build, duplicate, err := serverAPI.Queue.Enqueue(storage.Build{ProjectID: project.ID, Ref: input.Ref, CommitSHA: input.CommitSHA, Priority: input.Priority, TriggeredBy: "manual"}, true)
+	if err != nil {
+		fail(requestContext, 400, err.Error())
 		return
 	}
-	c.JSON(202, gin.H{"build_id": b.ID, "duplicate": dup})
+	requestContext.JSON(202, gin.H{"build_id": build.ID, "duplicate": duplicate})
 }
 
-func (a *API) queueList(c *gin.Context) {
-	var bs []storage.Build
-	if e := preload(a.visibleBuilds(currentUser(c))).Where("status IN ?", []string{"pending", "running", "cancel_requested"}).Order("id").Find(&bs).Error; e != nil {
-		dbError(c, e)
+// queueList возвращает доступные ожидающие и выполняющиеся сборки.
+func (serverAPI *API) queueList(requestContext *gin.Context) {
+	var builds []storage.Build
+	if err := preload(serverAPI.visibleBuilds(currentUser(requestContext))).Where("status IN ?", []string{"pending", "running", "cancel_requested"}).Order("id").Find(&builds).Error; err != nil {
+		dbError(requestContext, err)
 		return
 	}
-	c.JSON(200, gin.H{"items": bs})
+	requestContext.JSON(200, gin.H{"items": builds})
 }
 
-func (a *API) queueClear(c *gin.Context) {
-	var bs []storage.Build
-	if e := a.visibleBuilds(currentUser(c)).Preload("Project").Where("status = ?", "pending").Find(&bs).Error; e != nil {
-		dbError(c, e)
+// queueClear отменяет доступные ожидающие задачи, на отмену которых есть права.
+func (serverAPI *API) queueClear(requestContext *gin.Context) {
+	var builds []storage.Build
+	if err := serverAPI.visibleBuilds(currentUser(requestContext)).Preload("Project").Where("status = ?", "pending").Find(&builds).Error; err != nil {
+		dbError(requestContext, err)
 		return
 	}
-	n := 0
-	for _, b := range bs {
-		pending, _ := cancellationRights(currentUser(c), b.Project)
-		if pending && a.Queue.CancelWithPolicy(b.ID, "queue cleared", true, false) == nil {
-			n++
+	cancelledCount := 0
+	for _, build := range builds {
+		pending, _ := cancellationRights(currentUser(requestContext), build.Project)
+		if pending && serverAPI.Queue.CancelWithPolicy(build.ID, "queue cleared", true, false) == nil {
+			cancelledCount++
 		}
 	}
-	c.JSON(200, gin.H{"cancelled": n})
+	requestContext.JSON(200, gin.H{"cancelled": cancelledCount})
 }

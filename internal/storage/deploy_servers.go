@@ -6,27 +6,28 @@ import (
 	"gorm.io/gorm"
 )
 
-// Resolve once at build start so edits do not change the destination mid-deployment.
-func ResolveDeployServer(db *gorm.DB, p *Project) error {
-	if p.DeployServerID == nil {
+// ResolveDeployServer фиксирует настройки сервера в начале сборки,
+// чтобы редактирование каталога не меняло назначение текущего деплоя.
+func ResolveDeployServer(db *gorm.DB, project *Project) error {
+	if project.DeployServerID == nil {
 		return nil
 	}
-	var s DeployServer
-	if err := db.First(&s, *p.DeployServerID).Error; err != nil {
+	var server DeployServer
+	if err := db.First(&server, *project.DeployServerID).Error; err != nil {
 		return errors.New("deployment server unavailable")
 	}
-	if p.OwnerID != nil && !s.AllowPersonalProjects {
+	if project.OwnerID != nil && !server.AllowPersonalProjects {
 		return errors.New("deployment server is not available for personal projects")
 	}
-	if s.Kind == "s3" {
-		p.S3Target = &s
-		p.DeployHost = ""
+	if server.Kind == "s3" {
+		project.S3Target = &server
+		project.DeployHost = ""
 		return nil
 	}
-	p.DeployHost = s.Host
-	p.DeployPort = s.Port
-	p.DeployUser = s.User
-	p.SSHKey = s.SSHKey
-	p.ServerHostKey = s.HostKey
+	project.DeployHost = server.Host
+	project.DeployPort = server.Port
+	project.DeployUser = server.User
+	project.SSHKey = server.SSHKey
+	project.ServerHostKey = server.HostKey
 	return nil
 }

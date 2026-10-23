@@ -15,31 +15,32 @@ import (
 	"gorm.io/gorm/logger"
 )
 
+// Open открывает выбранную базу данных и задаёт режимы целостности и конкурентного доступа SQLite.
 func Open(driver, dsn string) (*gorm.DB, error) {
-	var dial gorm.Dialector
+	var dialector gorm.Dialector
 	switch driver {
 	case "sqlite":
 		if dsn != ":memory:" {
-			if e := os.MkdirAll(filepath.Dir(dsn), 0o700); e != nil {
-				return nil, e
+			if err := os.MkdirAll(filepath.Dir(dsn), 0o700); err != nil {
+				return nil, err
 			}
 		}
-		dial = sqlite.Open(dsn)
+		dialector = sqlite.Open(dsn)
 	case "postgres":
-		dial = postgres.Open(dsn)
+		dialector = postgres.Open(dsn)
 	default:
 		return nil, errors.New("unsupported database driver")
 	}
-	db, e := gorm.Open(dial, &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-	if e != nil {
-		return nil, e
+	db, err := gorm.Open(dialector, &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		return nil, err
 	}
-	sql, e := db.DB()
-	if e != nil {
-		return nil, e
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, err
 	}
 	if driver == "sqlite" {
-		sql.SetMaxOpenConns(1)
+		sqlDB.SetMaxOpenConns(1)
 		db.Exec("PRAGMA foreign_keys=ON")
 		db.Exec("PRAGMA journal_mode=WAL")
 		db.Exec("PRAGMA busy_timeout=5000")
@@ -47,35 +48,37 @@ func Open(driver, dsn string) (*gorm.DB, error) {
 	return db, nil
 }
 
-func Encrypt(key []byte, s string) (string, error) {
-	b, e := aes.NewCipher(key)
-	if e != nil {
-		return "", e
+// Encrypt шифрует строку AES-GCM со случайным nonce и кодирует результат в base64.
+func Encrypt(key []byte, plaintext string) (string, error) {
+	blockCipher, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
 	}
-	g, e := cipher.NewGCM(b)
-	if e != nil {
-		return "", e
+	gcm, err := cipher.NewGCM(blockCipher)
+	if err != nil {
+		return "", err
 	}
-	n := make([]byte, g.NonceSize())
-	if _, e = rand.Read(n); e != nil {
-		return "", e
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err = rand.Read(nonce); err != nil {
+		return "", err
 	}
-	return base64.StdEncoding.EncodeToString(g.Seal(n, n, []byte(s), nil)), nil
+	return base64.StdEncoding.EncodeToString(gcm.Seal(nonce, nonce, []byte(plaintext), nil)), nil
 }
 
-func Decrypt(key []byte, s string) (string, error) {
-	b, e := aes.NewCipher(key)
-	if e != nil {
-		return "", e
+// Decrypt декодирует base64 и проверяет подлинность AES-GCM перед возвратом исходной строки.
+func Decrypt(key []byte, encryptedValue string) (string, error) {
+	blockCipher, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
 	}
-	g, e := cipher.NewGCM(b)
-	if e != nil {
-		return "", e
+	gcm, err := cipher.NewGCM(blockCipher)
+	if err != nil {
+		return "", err
 	}
-	v, e := base64.StdEncoding.DecodeString(s)
-	if e != nil || len(v) < g.NonceSize() {
+	ciphertext, err := base64.StdEncoding.DecodeString(encryptedValue)
+	if err != nil || len(ciphertext) < gcm.NonceSize() {
 		return "", errors.New("invalid encrypted secret")
 	}
-	p, e := g.Open(nil, v[:g.NonceSize()], v[g.NonceSize():], nil)
-	return string(p), e
+	plaintext, err := gcm.Open(nil, ciphertext[:gcm.NonceSize()], ciphertext[gcm.NonceSize():], nil)
+	return string(plaintext), err
 }

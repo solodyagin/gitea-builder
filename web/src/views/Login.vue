@@ -3,6 +3,7 @@
 	import { useRouter } from 'vue-router';
 	import { useAuthStore } from '../stores/auth';
 	import { errorText } from '../api';
+	import { useDeviceLogin } from '../device';
 
 	const username = ref('admin');
 	const password = ref('');
@@ -10,8 +11,15 @@
 	const busy = ref(false);
 	const router = useRouter();
 	const auth = useAuthStore();
+	const device = useDeviceLogin(async (token) => {
+		await auth.completeDeviceLogin(token);
+		await router.push('/builds');
+	});
+	const { enabled: zitadelEnabled, authorization, error: deviceError, busy: deviceBusy } = device;
 
+	/** Выполняет вход и переводит пользователя к списку сборок. */
 	async function submit() {
+		device.cancel();
 		busy.value = true;
 		error.value = '';
 		try {
@@ -71,7 +79,50 @@
 					>Войти →</ElButton
 				>
 			</form>
+			<div
+				v-if="zitadelEnabled"
+				class="device-login"
+			>
+				<ElButton
+					:disabled="busy"
+					:loading="deviceBusy && !authorization"
+					@click="device.start"
+					>Войти через Zitadel</ElButton
+				>
+				<div
+					v-if="authorization"
+					role="status"
+				>
+					<p>Откройте Zitadel и подтвердите код:</p>
+					<p class="device-code">{{ authorization.user_code }}</p>
+					<a
+						:href="authorization.verification_uri_complete || authorization.verification_uri"
+						target="_blank"
+						rel="noopener noreferrer"
+						>Открыть Zitadel ↗</a
+					>
+					<p class="muted">Ожидаем подтверждения. Введите этот код только для начатого вами входа.</p>
+					<ElButton @click="device.cancel">Отменить вход</ElButton>
+				</div>
+				<ElAlert
+					v-if="deviceError"
+					:title="deviceError"
+					type="error"
+					:closable="false"
+				/>
+			</div>
 			<p class="hint">Учётная запись администратора создаётся при первом запуске сервера.</p>
 		</div>
 	</div>
 </template>
+
+<style scoped>
+	.device-login {
+		margin-top: 24px;
+	}
+	.device-code {
+		font-size: 24px;
+		font-weight: 700;
+		letter-spacing: 0.15em;
+	}
+</style>

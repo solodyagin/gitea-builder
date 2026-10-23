@@ -15,6 +15,7 @@
 		box = ref<HTMLElement>(),
 		loading = ref(false);
 	const searchInput = ref<InputInstance>();
+	/** Перехватывает сочетание поиска и переводит фокус в фильтр журнала. */
 	function searchShortcut(e: KeyboardEvent) {
 		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
 			e.preventDefault();
@@ -32,21 +33,26 @@
 		cursor = 0,
 		reconnect: ReturnType<typeof setTimeout> | undefined;
 
+	/** Возобновляет автоматическую прокрутку к последним строкам. */
 	function resumeScroll() {
 		follow.value = true;
 		void scroll();
 	}
 
+	/** Прокручивает журнал после обновления DOM, если включено слежение. */
 	async function scroll() {
 		await nextTick();
 		if (follow.value && box.value) box.value.scrollTop = box.value.scrollHeight;
 	}
 
+	/** Отключает слежение, когда пользователь отходит от конца журнала. */
 	function onScroll() {
 		if (box.value) follow.value = box.value.scrollHeight - box.value.scrollTop - box.value.clientHeight < 60;
 	}
 
+	/** Подключает SSE с последнего курсора, игнорируя события устаревшего поколения загрузки. */
 	async function connect(g: number) {
+		if (props.step.log_expired_at) return;
 		if (g !== generation) return;
 		source?.close();
 		try {
@@ -69,6 +75,11 @@
 			if (e.lastEventId) cursor = Number(e.lastEventId);
 			void scroll();
 		};
+		source.addEventListener('retention', () => {
+			source?.close();
+			live.value = false;
+			error.value = 'Логи удалены по политике хранения';
+		});
 		source.addEventListener('done', () => {
 			source?.close();
 			live.value = false;
@@ -88,7 +99,19 @@
 		};
 	}
 
+	/** Загружает историю журнала и подключает поток для незавершённого шага. */
 	async function load() {
+		if (props.step.log_expired_at) {
+			generation++;
+			clearTimeout(reconnect);
+			cursor = 0;
+			loading.value = false;
+			lines.value = [];
+			source?.close();
+			live.value = false;
+			error.value = '';
+			return;
+		}
 		const g = ++generation;
 		clearTimeout(reconnect);
 		source?.close();
@@ -118,7 +141,7 @@
 		}
 	}
 
-	watch(() => [props.buildId, props.step.id], load, { immediate: true });
+	watch(() => [props.buildId, props.step.id, props.step.log_expired_at], load, { immediate: true });
 
 	onUnmounted(() => {
 		generation++;
@@ -126,6 +149,7 @@
 		source?.close();
 	});
 
+	/** Копирует все загруженные строки журнала в буфер обмена. */
 	async function copy() {
 		try {
 			await navigator.clipboard.writeText(lines.value.map((l) => l.line).join('\n'));
@@ -134,6 +158,7 @@
 		}
 	}
 
+	/** Скачивает полный JSONL-журнал шага и освобождает временный URL. */
 	async function download() {
 		try {
 			const { data } = await http.get(`/builds/${props.buildId}/steps/${props.step.id}/logs?download=1`, { responseType: 'blob' });
@@ -196,7 +221,7 @@
 				v-if="!lines.length"
 				class="muted"
 			>
-				{{ loading ? 'Загрузка логов…' : 'Ожидание вывода шага…' }}
+				{{ props.step.log_expired_at ? 'Логи удалены по политике хранения' : loading ? 'Загрузка логов…' : 'Ожидание вывода шага…' }}
 			</p>
 			<div
 				v-for="(l, i) in filtered"

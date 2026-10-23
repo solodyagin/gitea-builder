@@ -10,6 +10,7 @@
 	import BuildStatusBadge from '../components/BuildStatusBadge.vue';
 	import StepTimeline from '../components/StepTimeline.vue';
 	import LogViewer from '../components/LogViewer.vue';
+	import ReleaseHistory from '../components/ReleaseHistory.vue';
 
 	const route = useRoute(),
 		router = useRouter(),
@@ -20,6 +21,7 @@
 
 	const step = computed(() => store.build?.steps.find((s) => s.id === active.value) || store.build?.steps.find((s) => s.status === 'running') || store.build?.steps[0]);
 
+	/** Загружает подробности сборки и отображает ошибку при сбое. */
 	async function load() {
 		try {
 			await store.load(String(route.params.id));
@@ -41,6 +43,7 @@
 		{ immediate: true }
 	);
 
+	/** Выполняет действие над сборкой и обновляет страницу либо открывает повторную сборку. */
 	async function action(kind: string) {
 		try {
 			const { data } = await http.post(`/builds/${store.build?.id}/${kind}`);
@@ -93,6 +96,12 @@
 					>
 				</div>
 			</div>
+			<p
+				v-if="store.build.source_release_id"
+				class="muted"
+			>
+				Откат к релизу #{{ store.build.source_release_id }} без пересборки
+			</p>
 			<ElAlert
 				v-if="store.build.cancel_reason"
 				:title="store.build.cancel_reason"
@@ -112,7 +121,9 @@
 					:key="`${store.build.id}-${step.id}`"
 					:build-id="store.build.id"
 					:step="step"
-				/></div
-		></template>
+				/>
+			</div>
+			<ReleaseHistory :project="store.build.project"
+		/></template>
 	</section>
 </template>

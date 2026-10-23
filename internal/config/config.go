@@ -3,6 +3,8 @@ package config
 import (
 	"encoding/hex"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -10,8 +12,16 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+type Zitadel struct {
+	Enabled  bool   `yaml:"enabled"`
+	Issuer   string `yaml:"issuer"`
+	ClientID string `yaml:"client_id"`
+}
+
 type Config struct {
-	Server struct {
+	Retention Retention `yaml:"retention"`
+	Zitadel   Zitadel   `yaml:"zitadel"`
+	Server    struct {
 		Host         string
 		Port         int
 		CORSOrigins  []string      `yaml:"cors_origins"`
@@ -49,57 +59,59 @@ type Config struct {
 	SecretKey []byte `yaml:"-"`
 }
 
+// Load загружает YAML, применяет значения окружения и проверяет секреты и рабочие ограничения.
 func Load(path string) (*Config, error) {
-	c := new(Config)
-	c.Server.Host = "0.0.0.0"
-	c.Server.Port = 8080
-	c.Server.AccessTTL = 15 * time.Minute
-	c.Server.RefreshTTL = 7 * 24 * time.Hour
-	c.Database.Driver = "sqlite"
-	c.Database.DSN = "./data/builder.db"
-	c.Queue.MaxConcurrent = 2
-	c.Queue.TaskTimeout = 30 * time.Minute
-	c.Queue.DedupeStrategy = "replace"
-	c.Builder.Image = "ubuntu:22.04"
-	c.Builder.DockerHost = "unix:///var/run/docker.sock"
-	c.Builder.ContainerUser = "root"
-	c.Builder.ArtifactsDir = "./data/artifacts"
-	c.Builder.Workdir = "./data/builds"
-	c.Builder.EnableCache = true
-	c.Deployer.StrictHostKey = true
-	c.Deployer.Transport = "scp"
-	c.Logging.Dir = "./data/logs"
-	c.Logging.Level = "info"
-	c.Logging.Format = "json"
-	b, e := os.ReadFile(path)
-	if e != nil {
-		return nil, e
+	configuration := new(Config)
+	configuration.Retention = Retention{Interval: time.Hour, ArtifactDays: 30, LogDays: 30, KeepArtifacts: 20, MinFreeBytes: 1024 * 1024 * 1024}
+	configuration.Server.Host = "0.0.0.0"
+	configuration.Server.Port = 8080
+	configuration.Server.AccessTTL = 15 * time.Minute
+	configuration.Server.RefreshTTL = 7 * 24 * time.Hour
+	configuration.Database.Driver = "sqlite"
+	configuration.Database.DSN = "./data/builder.db"
+	configuration.Queue.MaxConcurrent = 2
+	configuration.Queue.TaskTimeout = 30 * time.Minute
+	configuration.Queue.DedupeStrategy = "replace"
+	configuration.Builder.Image = "ubuntu:22.04"
+	configuration.Builder.DockerHost = "unix:///var/run/docker.sock"
+	configuration.Builder.ContainerUser = "root"
+	configuration.Builder.ArtifactsDir = "./data/artifacts"
+	configuration.Builder.Workdir = "./data/builds"
+	configuration.Builder.EnableCache = true
+	configuration.Deployer.StrictHostKey = true
+	configuration.Deployer.Transport = "scp"
+	configuration.Logging.Dir = "./data/logs"
+	configuration.Logging.Level = "info"
+	configuration.Logging.Format = "json"
+	configData, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
 	}
-	if e = yaml.Unmarshal(b, c); e != nil {
-		return nil, e
+	if err = yaml.Unmarshal(configData, configuration); err != nil {
+		return nil, err
 	}
 	for _, name := range []string{"JWT_SECRET", "SECRET_KEY"} {
 		if os.Getenv(name) == "" && os.Getenv(name+"_FILE") != "" {
-			value, e := os.ReadFile(os.Getenv(name + "_FILE"))
-			if e != nil {
-				return nil, e
+			value, err := os.ReadFile(os.Getenv(name + "_FILE"))
+			if err != nil {
+				return nil, err
 			}
-			if e = os.Setenv(name, strings.TrimSpace(string(value))); e != nil {
-				return nil, e
+			if err = os.Setenv(name, strings.TrimSpace(string(value))); err != nil {
+				return nil, err
 			}
 		}
 	}
-	if s := os.Getenv("JWT_SECRET"); s != "" {
-		c.Server.JWTSecret = s
+	if environmentValue := os.Getenv("JWT_SECRET"); environmentValue != "" {
+		configuration.Server.JWTSecret = environmentValue
 	}
-	if s := os.Getenv("DATABASE_DSN"); s != "" {
-		c.Database.DSN = s
+	if environmentValue := os.Getenv("DATABASE_DSN"); environmentValue != "" {
+		configuration.Database.DSN = environmentValue
 	}
-	if s := os.Getenv("BUILDER_NETWORK"); s != "" {
-		c.Builder.Network = s
+	if environmentValue := os.Getenv("BUILDER_NETWORK"); environmentValue != "" {
+		configuration.Builder.Network = environmentValue
 	}
-	if s := os.Getenv("DATABASE_DRIVER"); s != "" {
-		c.Database.Driver = s
+	if environmentValue := os.Getenv("DATABASE_DRIVER"); environmentValue != "" {
+		configuration.Database.Driver = environmentValue
 	}
 	if file := os.Getenv("DATABASE_PASSWORD_FILE"); file != "" {
 		value, err := os.ReadFile(file)
@@ -110,26 +122,64 @@ func Load(path string) (*Config, error) {
 		if strings.ContainsAny(password, "' \n\r\t") {
 			return nil, fmt.Errorf("database password file must contain a token without whitespace or quotes")
 		}
-		c.Database.DSN += " password=" + password
+		configuration.Database.DSN += " password=" + password
 	}
-	c.SecretKey, e = hex.DecodeString(os.Getenv("SECRET_KEY"))
-	if e != nil || len(c.SecretKey) != 32 {
+	configuration.SecretKey, err = hex.DecodeString(os.Getenv("SECRET_KEY"))
+	if err != nil || len(configuration.SecretKey) != 32 {
 		return nil, fmt.Errorf("SECRET_KEY must be 64 hex characters (32 bytes)")
 	}
-	if len(c.Server.JWTSecret) < 32 {
+	if len(configuration.Server.JWTSecret) < 32 {
 		return nil, fmt.Errorf("JWT_SECRET must contain at least 32 characters")
 	}
-	if c.Queue.MaxConcurrent < 1 || c.Queue.MaxConcurrent > 32 || c.Queue.TaskTimeout <= 0 {
+	if configuration.Queue.MaxConcurrent < 1 || configuration.Queue.MaxConcurrent > 32 || configuration.Queue.TaskTimeout <= 0 {
 		return nil, fmt.Errorf("invalid queue limits")
 	}
-	if c.Server.AccessTTL <= 0 || c.Server.RefreshTTL <= 0 {
+	if configuration.Server.AccessTTL <= 0 || configuration.Server.RefreshTTL <= 0 {
 		return nil, fmt.Errorf("invalid token TTL")
 	}
-	if c.Queue.DedupeStrategy != "replace" && c.Queue.DedupeStrategy != "skip" && c.Queue.DedupeStrategy != "parallel" {
+	if configuration.Queue.DedupeStrategy != "replace" && configuration.Queue.DedupeStrategy != "skip" && configuration.Queue.DedupeStrategy != "parallel" {
 		return nil, fmt.Errorf("invalid dedupe strategy")
 	}
-	if c.Deployer.Transport != "scp" && c.Deployer.Transport != "sftp" {
+	if configuration.Deployer.Transport != "scp" && configuration.Deployer.Transport != "sftp" {
 		return nil, fmt.Errorf("deployer.transport must be scp or sftp")
 	}
-	return c, nil
+	if err := configuration.Retention.Validate(); err != nil {
+		return nil, err
+	}
+	if err := configuration.Zitadel.Validate(); err != nil {
+		return nil, err
+	}
+	return configuration, nil
+}
+
+// Validate проверяет обязательные параметры публичного клиента Zitadel Device Flow.
+func (settings Zitadel) Validate() error {
+	if !settings.Enabled {
+		return nil
+	}
+	if settings.ClientID == "" || strings.TrimSpace(settings.ClientID) != settings.ClientID {
+		return fmt.Errorf("zitadel.client_id is required")
+	}
+	if err := ValidateZitadelURL(settings.Issuer); err != nil {
+		return err
+	}
+	issuer, _ := url.Parse(settings.Issuer)
+	if issuer.RawQuery != "" || strings.HasSuffix(settings.Issuer, "/") {
+		return fmt.Errorf("zitadel.issuer must not contain a query or trailing slash")
+	}
+	return nil
+}
+
+// ValidateZitadelURL разрешает HTTPS и локальный HTTP для разработки, исключая встроенные credentials.
+func ValidateZitadelURL(value string) error {
+	endpoint, err := url.Parse(value)
+	if err != nil || endpoint.Host == "" || endpoint.User != nil || endpoint.Fragment != "" {
+		return fmt.Errorf("invalid Zitadel URL")
+	}
+	address := net.ParseIP(endpoint.Hostname())
+	loopback := endpoint.Hostname() == "localhost" || (address != nil && address.IsLoopback())
+	if endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && loopback) {
+		return fmt.Errorf("Zitadel requires HTTPS (HTTP is allowed only on loopback)")
+	}
+	return nil
 }

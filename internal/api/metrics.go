@@ -11,10 +11,13 @@ var durationDesc = prometheus.NewDesc("build_duration_seconds", "Duration of com
 
 type durationCollector struct{ DB *gorm.DB }
 
-func (c *durationCollector) Describe(ch chan<- *prometheus.Desc) { ch <- durationDesc }
-func (c *durationCollector) Collect(ch chan<- prometheus.Metric) {
-	rows, e := c.DB.Model(&storage.Build{}).Select("started_at, finished_at").Where("started_at IS NOT NULL AND finished_at IS NOT NULL").Rows()
-	if e != nil {
+// Describe передаёт Prometheus описание гистограммы длительности сборок.
+func (collector *durationCollector) Describe(ch chan<- *prometheus.Desc) { ch <- durationDesc }
+
+// Collect вычисляет гистограмму по сборкам с известным временем начала и завершения.
+func (collector *durationCollector) Collect(ch chan<- prometheus.Metric) {
+	rows, err := collector.DB.Model(&storage.Build{}).Select("started_at, finished_at").Where("started_at IS NOT NULL AND finished_at IS NOT NULL").Rows()
+	if err != nil {
 		return
 	}
 	defer rows.Close()
@@ -22,18 +25,18 @@ func (c *durationCollector) Collect(ch chan<- prometheus.Metric) {
 	var count uint64
 	var sum float64
 	for rows.Next() {
-		var b storage.Build
-		if c.DB.ScanRows(rows, &b) != nil {
+		var build storage.Build
+		if collector.DB.ScanRows(rows, &build) != nil {
 			continue
 		}
-		v := b.FinishedAt.Sub(*b.StartedAt).Seconds()
-		if v < 0 {
-			v = 0
+		durationSeconds := build.FinishedAt.Sub(*build.StartedAt).Seconds()
+		if durationSeconds < 0 {
+			durationSeconds = 0
 		}
 		count++
-		sum += v
+		sum += durationSeconds
 		for bound := range buckets {
-			if v <= bound {
+			if durationSeconds <= bound {
 				buckets[bound]++
 			}
 		}

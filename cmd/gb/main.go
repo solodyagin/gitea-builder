@@ -38,6 +38,7 @@ var cli struct {
 		Up struct{} `cmd:""`
 	} `cmd:""`
 	Login struct {
+		Zitadel  bool   `help:"Sign in using Zitadel Device Flow"`
 		Username string `default:"admin"`
 		Password string `env:"GB_PASSWORD"`
 	} `cmd:""`
@@ -99,37 +100,40 @@ type session struct {
 
 var sess session
 
+// sessionPath возвращает путь к файлу локальной CLI-сессии.
 func sessionPath() string {
-	d, e := os.UserConfigDir()
-	if e != nil {
+	configDir, operationErr := os.UserConfigDir()
+	if operationErr != nil {
 		return ".gb-session.json"
 	}
-	return filepath.Join(d, "gitea-builder", "session.json")
+	return filepath.Join(configDir, "gitea-builder", "session.json")
 }
 
+// save сохраняет CLI-сессию в файл, доступный только владельцу.
 func save() error {
-	p := sessionPath()
-	if e := os.MkdirAll(filepath.Dir(p), 0o700); e != nil {
-		return e
+	filePath := sessionPath()
+	if operationErr := os.MkdirAll(filepath.Dir(filePath), 0o700); operationErr != nil {
+		return operationErr
 	}
-	b, _ := json.Marshal(sess)
-	return os.WriteFile(p, b, 0o600)
+	sessionData, _ := json.Marshal(sess)
+	return os.WriteFile(filePath, sessionData, 0o600)
 }
 
 var client = &http.Client{Timeout: 30 * time.Second}
 
+// request отправляет API-запрос и при необходимости один раз обновляет токены.
 func request(method, path string, body any, refresh bool) (*http.Response, error) {
 	var data []byte
-	var e error
+	var operationErr error
 	if body != nil {
-		data, e = json.Marshal(body)
-		if e != nil {
-			return nil, e
+		data, operationErr = json.Marshal(body)
+		if operationErr != nil {
+			return nil, operationErr
 		}
 	}
-	req, e := http.NewRequest(method, strings.TrimRight(cli.URL, "/")+"/api"+path, bytes.NewReader(data))
-	if e != nil {
-		return nil, e
+	req, operationErr := http.NewRequest(method, strings.TrimRight(cli.URL, "/")+"/api"+path, bytes.NewReader(data))
+	if operationErr != nil {
+		return nil, operationErr
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+sess.Access)
@@ -140,84 +144,89 @@ func request(method, path string, body any, refresh bool) (*http.Response, error
 	if strings.Contains(path, "/logs/stream") {
 		transport = &http.Client{}
 	}
-	r, e := transport.Do(req)
-	if e != nil {
-		return nil, e
+	response, operationErr := transport.Do(req)
+	if operationErr != nil {
+		return nil, operationErr
 	}
-	if r.StatusCode == 401 && refresh && sess.Refresh != "" {
-		r.Body.Close()
-		r, e = request("POST", "/auth/refresh", nil, false)
-		if e != nil {
-			return nil, e
+	if response.StatusCode == 401 && refresh && sess.Refresh != "" {
+		response.Body.Close()
+		response, operationErr = request("POST", "/auth/refresh", nil, false)
+		if operationErr != nil {
+			return nil, operationErr
 		}
-		if e = storeTokens(r); e != nil {
-			return nil, e
+		if operationErr = storeTokens(response); operationErr != nil {
+			return nil, operationErr
 		}
 		return request(method, path, body, false)
 	}
-	if r.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(r.Body, 8192))
-		r.Body.Close()
-		return nil, fmt.Errorf("HTTP %d: %s", r.StatusCode, b)
+	if response.StatusCode >= 300 {
+		errorBody, _ := io.ReadAll(io.LimitReader(response.Body, 8192))
+		response.Body.Close()
+		return nil, fmt.Errorf("HTTP %d: %s", response.StatusCode, errorBody)
 	}
-	return r, nil
+	return response, nil
 }
 
-func storeTokens(r *http.Response) error {
-	defer r.Body.Close()
-	if e := json.NewDecoder(r.Body).Decode(&sess); e != nil {
-		return e
+// storeTokens сохраняет access-токен и refresh-cookie из ответа входа или обновления.
+func storeTokens(response *http.Response) error {
+	defer response.Body.Close()
+	if operationErr := json.NewDecoder(response.Body).Decode(&sess); operationErr != nil {
+		return operationErr
 	}
-	for _, c := range r.Cookies() {
-		if c.Name == "gb_refresh" {
-			sess.Refresh = c.Value
+	for _, cookie := range response.Cookies() {
+		if cookie.Name == "gb_refresh" {
+			sess.Refresh = cookie.Value
 		}
 	}
 	sess.URL = cli.URL
 	return save()
 }
 
+// call выполняет JSON-запрос и декодирует ответ либо печатает его в stdout.
 func call(method, path string, body, out any) error {
-	r, e := request(method, path, body, true)
-	if e != nil {
-		return e
+	response, operationErr := request(method, path, body, true)
+	if operationErr != nil {
+		return operationErr
 	}
-	defer r.Body.Close()
-	if r.StatusCode == 204 {
+	defer response.Body.Close()
+	if response.StatusCode == 204 {
 		return nil
 	}
 	if out != nil {
-		return json.NewDecoder(r.Body).Decode(out)
+		return json.NewDecoder(response.Body).Decode(out)
 	}
-	var v any
-	if e = json.NewDecoder(r.Body).Decode(&v); e != nil {
-		return e
+	var value any
+	if operationErr = json.NewDecoder(response.Body).Decode(&value); operationErr != nil {
+		return operationErr
 	}
-	return printJSON(v)
+	return printJSON(value)
 }
 
-func printJSON(v any) error {
-	e := json.NewEncoder(os.Stdout)
-	e.SetIndent("", "  ")
-	return e.Encode(v)
+// printJSON печатает значение в читаемом JSON-формате.
+func printJSON(value any) error {
+	encoder := json.NewEncoder(os.Stdout)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(value)
 }
 
-func promptPassword(s string) (string, error) {
-	if s != "" {
-		return s, nil
+// promptPassword возвращает переданный пароль или запрашивает его без эха в терминале.
+func promptPassword(password string) (string, error) {
+	if password != "" {
+		return password, nil
 	}
 	fmt.Fprint(os.Stderr, "Password: ")
-	b, e := term.ReadPassword(int(os.Stdin.Fd()))
+	passwordBytes, operationErr := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
-	return string(b), e
+	return string(passwordBytes), operationErr
 }
 
+// list выводит сборки в виде таблицы или JSON.
 func list(path string) error {
 	var out struct {
 		Items []storage.Build `json:"items"`
 	}
-	if e := call("GET", path, nil, &out); e != nil {
-		return e
+	if operationErr := call("GET", path, nil, &out); operationErr != nil {
+		return operationErr
 	}
 	if cli.JSON {
 		return printJSON(out)
@@ -226,52 +235,53 @@ func list(path string) error {
 		Borders: tw.BorderNone,
 	}))
 	table.Header("ID", "PROJECT", "REF", "STATUS", "COMMIT")
-	for _, b := range out.Items {
-		sha := b.CommitSHA
+	for _, build := range out.Items {
+		sha := build.CommitSHA
 		if len(sha) > 10 {
 			sha = sha[:10]
 		}
-		status := b.Status
+		status := build.Status
 		if term.IsTerminal(int(os.Stdout.Fd())) {
 			attr := color.FgYellow
-			if b.Status == "success" {
+			if build.Status == "success" {
 				attr = color.FgGreen
 			}
-			if b.Status == "failed" {
+			if build.Status == "failed" {
 				attr = color.FgRed
 			}
 			status = color.New(attr).Sprint(status)
 		}
-		if err := table.Append([]string{fmt.Sprint(b.ID), b.Project.Name, b.Ref, status, sha}); err != nil {
+		if err := table.Append([]string{fmt.Sprint(build.ID), build.Project.Name, build.Ref, status, sha}); err != nil {
 			return err
 		}
 	}
 	return table.Render()
 }
 
+// logs читает SSE-журналы шагов до завершения сборки, сохраняя смещения при переподключении.
 func logs(id uint, step string) error {
 	seen := map[uint]bool{}
 	offsets := map[uint]string{}
 	for {
-		var b storage.Build
-		if e := call("GET", fmt.Sprintf("/builds/%d", id), nil, &b); e != nil {
-			return e
+		var build storage.Build
+		if operationErr := call("GET", fmt.Sprintf("/builds/%d", id), nil, &build); operationErr != nil {
+			return operationErr
 		}
-		for _, s := range b.Steps {
-			if seen[s.ID] || s.Status == "pending" || (step != "" && step != s.Name) {
+		for _, buildStep := range build.Steps {
+			if seen[buildStep.ID] || buildStep.Status == "pending" || (step != "" && step != buildStep.Name) {
 				continue
 			}
-			r, e := request("GET", fmt.Sprintf("/builds/%d/steps/%d/logs/stream?cursor=%s", id, s.ID, offsets[s.ID]), nil, true)
-			if e != nil {
-				return e
+			response, operationErr := request("GET", fmt.Sprintf("/builds/%d/steps/%d/logs/stream?cursor=%s", id, buildStep.ID, offsets[buildStep.ID]), nil, true)
+			if operationErr != nil {
+				return operationErr
 			}
-			scanner := bufio.NewScanner(r.Body)
+			scanner := bufio.NewScanner(response.Body)
 			scanner.Buffer(make([]byte, 65536), 1024*1024)
 			done := false
 			for scanner.Scan() {
 				line := scanner.Text()
 				if strings.HasPrefix(line, "id: ") {
-					offsets[s.ID] = strings.TrimPrefix(line, "id: ")
+					offsets[buildStep.ID] = strings.TrimPrefix(line, "id: ")
 				}
 				if line == "event: done" {
 					done = true
@@ -281,29 +291,29 @@ func logs(id uint, step string) error {
 					if cli.JSON {
 						fmt.Println(raw)
 					} else {
-						var l struct {
+						var logLine struct {
 							Line string `json:"line"`
 						}
-						if json.Unmarshal([]byte(raw), &l) == nil && l.Line != "" {
-							fmt.Println(l.Line)
+						if json.Unmarshal([]byte(raw), &logLine) == nil && logLine.Line != "" {
+							fmt.Println(logLine.Line)
 						}
 					}
 				}
 			}
-			e = scanner.Err()
-			r.Body.Close()
-			if e != nil {
-				return e
+			operationErr = scanner.Err()
+			response.Body.Close()
+			if operationErr != nil {
+				return operationErr
 			}
 			if done {
-				seen[s.ID] = true
+				seen[buildStep.ID] = true
 			}
 		}
-		if storage.Terminal(b.Status) {
+		if storage.Terminal(build.Status) {
 			if step != "" {
 				found := false
-				for _, s := range b.Steps {
-					found = found || s.Name == step
+				for _, buildStep := range build.Steps {
+					found = found || buildStep.Name == step
 				}
 				if !found {
 					return errors.New("unknown step")
@@ -315,9 +325,10 @@ func logs(id uint, step string) error {
 	}
 }
 
+// run загружает CLI-сессию и выполняет выбранную команду.
 func run(command string) error {
-	b, _ := os.ReadFile(sessionPath())
-	_ = json.Unmarshal(b, &sess)
+	sessionData, _ := os.ReadFile(sessionPath())
+	_ = json.Unmarshal(sessionData, &sess)
 	if sess.URL != cli.URL {
 		sess = session{}
 	}
@@ -326,77 +337,80 @@ func run(command string) error {
 	}
 	switch command {
 	case "health":
-		r, e := client.Get(strings.TrimRight(cli.URL, "/") + "/readyz")
-		if e != nil {
-			return e
+		response, operationErr := client.Get(strings.TrimRight(cli.URL, "/") + "/readyz")
+		if operationErr != nil {
+			return operationErr
 		}
-		defer r.Body.Close()
-		if r.StatusCode != 200 {
-			return fmt.Errorf("server not ready: HTTP %d", r.StatusCode)
+		defer response.Body.Close()
+		if response.StatusCode != 200 {
+			return fmt.Errorf("server not ready: HTTP %d", response.StatusCode)
 		}
 		fmt.Println("ready")
 		return nil
 	case "server":
 		return app.Run(cli.Config, cli.Server.Port)
 	case "migrate up":
-		_, db, e := app.Open(cli.Config)
+		_, db, operationErr := app.Open(cli.Config)
 		if db != nil {
-			s, _ := db.DB()
-			s.Close()
+			sqlDB, _ := db.DB()
+			sqlDB.Close()
 		}
-		return e
+		return operationErr
 	case "login":
-		p, e := promptPassword(cli.Login.Password)
-		if e != nil {
-			return e
+		if cli.Login.Zitadel {
+			return deviceLogin()
 		}
-		r, e := request("POST", "/auth/login", map[string]string{"username": cli.Login.Username, "password": p}, false)
-		if e != nil {
-			return e
+		password, operationErr := promptPassword(cli.Login.Password)
+		if operationErr != nil {
+			return operationErr
 		}
-		if e = storeTokens(r); e != nil {
-			return e
+		response, operationErr := request("POST", "/auth/login", map[string]string{"username": cli.Login.Username, "password": password}, false)
+		if operationErr != nil {
+			return operationErr
+		}
+		if operationErr = storeTokens(response); operationErr != nil {
+			return operationErr
 		}
 		fmt.Println("Logged in")
 		return nil
 	case "user create":
-		v := cli.User.Create
-		if v.Username == "" {
+		options := cli.User.Create
+		if options.Username == "" {
 			fmt.Fprint(os.Stderr, "Username: ")
-			fmt.Fscanln(os.Stdin, &v.Username)
+			fmt.Fscanln(os.Stdin, &options.Username)
 		}
-		p, e := promptPassword(v.Password)
-		if e != nil {
-			return e
+		password, operationErr := promptPassword(options.Password)
+		if operationErr != nil {
+			return operationErr
 		}
-		c, db, e := app.Open(cli.Config)
-		if e != nil {
-			return e
+		configuration, db, operationErr := app.Open(cli.Config)
+		if operationErr != nil {
+			return operationErr
 		}
-		sql, _ := db.DB()
-		defer sql.Close()
-		if v.Admin {
-			v.Role = "admin"
+		sqlDB, _ := db.DB()
+		defer sqlDB.Close()
+		if options.Admin {
+			options.Role = "admin"
 		}
-		return (&auth.Service{DB: db, Config: c}).CreateUser(v.Username, p, v.Role)
+		return (&auth.Service{DB: db, Config: configuration}).CreateUser(options.Username, password, options.Role)
 	case "project add":
-		p := cli.Project.Add
-		return call("POST", "/projects", map[string]any{"name": p.Name, "repo_url": p.RepoURL, "webhook_secret": p.WebhookSecret, "target_branch": p.TargetBranch, "deploy_host": p.DeployHost, "deploy_user": p.DeployUser, "deploy_path": p.DeployPath, "service_name": p.Service, "build_command": p.BuildCommand, "artifact_glob": p.ArtifactGlob}, nil)
+		project := cli.Project.Add
+		return call("POST", "/projects", map[string]any{"name": project.Name, "repo_url": project.RepoURL, "webhook_secret": project.WebhookSecret, "target_branch": project.TargetBranch, "deploy_host": project.DeployHost, "deploy_user": project.DeployUser, "deploy_path": project.DeployPath, "service_name": project.Service, "build_command": project.BuildCommand, "artifact_glob": project.ArtifactGlob}, nil)
 	case "build trigger":
-		v := cli.Build.Trigger
-		return call("POST", "/builds", map[string]string{"project": v.Project, "ref": v.Ref, "priority": v.Priority}, nil)
+		options := cli.Build.Trigger
+		return call("POST", "/builds", map[string]string{"project": options.Project, "ref": options.Ref, "priority": options.Priority}, nil)
 	case "build list":
-		v := cli.Build.List
-		q := url.Values{"status": {v.Status}, "limit": {fmt.Sprint(v.Limit)}}
-		if v.Project != "" {
+		options := cli.Build.List
+		query := url.Values{"status": {options.Status}, "limit": {fmt.Sprint(options.Limit)}}
+		if options.Project != "" {
 			var out struct{ Items []storage.Project }
-			if e := call("GET", "/projects", nil, &out); e != nil {
-				return e
+			if operationErr := call("GET", "/projects", nil, &out); operationErr != nil {
+				return operationErr
 			}
 			found := false
-			for _, p := range out.Items {
-				if p.Name == v.Project {
-					q.Set("project_id", fmt.Sprint(p.ID))
+			for _, project := range out.Items {
+				if project.Name == options.Project {
+					query.Set("project_id", fmt.Sprint(project.ID))
 					found = true
 				}
 			}
@@ -404,31 +418,31 @@ func run(command string) error {
 				return errors.New("project not found")
 			}
 		}
-		return list("/builds?" + q.Encode())
+		return list("/builds?" + query.Encode())
 	case "build cancel <id>":
 		return call("POST", fmt.Sprintf("/builds/%d/cancel", cli.Build.Cancel.ID), nil, nil)
 	case "build logs <id>", "build logs <id> <step>":
 		return logs(cli.Build.Logs.ID, cli.Build.Logs.Step)
 	case "build watch <id>":
 		for {
-			var b storage.Build
-			if e := call("GET", fmt.Sprintf("/builds/%d", cli.Build.Watch.ID), nil, &b); e != nil {
-				return e
+			var build storage.Build
+			if operationErr := call("GET", fmt.Sprintf("/builds/%d", cli.Build.Watch.ID), nil, &build); operationErr != nil {
+				return operationErr
 			}
 			if cli.JSON {
-				printJSON(b)
+				printJSON(build)
 			} else {
 				if term.IsTerminal(int(os.Stdout.Fd())) {
 					fmt.Print("\033[H\033[2J")
 				}
-				fmt.Printf("Build #%d %s — %s\n", b.ID, b.Project.Name, b.Status)
-				for _, s := range b.Steps {
-					fmt.Printf("  %-16s %s\n", s.Name, s.Status)
+				fmt.Printf("Build #%d %s — %s\n", build.ID, build.Project.Name, build.Status)
+				for _, step := range build.Steps {
+					fmt.Printf("  %-16s %s\n", step.Name, step.Status)
 				}
 			}
-			if storage.Terminal(b.Status) {
-				if b.Status != "success" {
-					return fmt.Errorf("build %s: %s", b.Status, b.CancelReason)
+			if storage.Terminal(build.Status) {
+				if build.Status != "success" {
+					return fmt.Errorf("build %s: %s", build.Status, build.CancelReason)
 				}
 				return nil
 			}
@@ -442,6 +456,7 @@ func run(command string) error {
 	return fmt.Errorf("unknown command: %s", command)
 }
 
+// main разбирает аргументы CLI и устанавливает обработку сигналов.
 func main() {
 	ctx := kong.Parse(&cli)
 	signals := make(chan os.Signal, 1)
@@ -449,8 +464,8 @@ func main() {
 	if ctx.Command() != "server" {
 		go func() { <-signals; os.Exit(130) }()
 	}
-	if e := run(ctx.Command()); e != nil {
-		fmt.Fprintln(os.Stderr, e)
+	if operationErr := run(ctx.Command()); operationErr != nil {
+		fmt.Fprintln(os.Stderr, operationErr)
 		os.Exit(1)
 	}
 }

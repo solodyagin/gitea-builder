@@ -15,41 +15,42 @@ import (
 //go:embed sqlite/*.sql postgres/*.sql
 var files embed.FS
 
+// Up применяет встроенные миграции выбранной СУБД, допуская отсутствие новых миграций.
 func Up(db *gorm.DB, driver string) error {
-	src, e := iofs.New(files, driver)
-	if e != nil {
-		return e
+	source, operationErr := iofs.New(files, driver)
+	if operationErr != nil {
+		return operationErr
 	}
-	sql, e := db.DB()
-	if e != nil {
-		return e
+	sqlDB, operationErr := db.DB()
+	if operationErr != nil {
+		return operationErr
 	}
-	var m *migrate.Migrate
+	var migrator *migrate.Migrate
 	switch driver {
 	case "sqlite":
-		d, e := sqlite.WithInstance(sql, &sqlite.Config{})
-		if e != nil {
-			return e
+		databaseDriver, operationErr := sqlite.WithInstance(sqlDB, &sqlite.Config{})
+		if operationErr != nil {
+			return operationErr
 		}
-		m, e = migrate.NewWithInstance("iofs", src, "sqlite", d)
-		if e != nil {
-			return e
+		migrator, operationErr = migrate.NewWithInstance("iofs", source, "sqlite", databaseDriver)
+		if operationErr != nil {
+			return operationErr
 		}
 	case "postgres":
-		d, e := postgres.WithInstance(sql, &postgres.Config{})
-		if e != nil {
-			return e
+		databaseDriver, operationErr := postgres.WithInstance(sqlDB, &postgres.Config{})
+		if operationErr != nil {
+			return operationErr
 		}
-		m, e = migrate.NewWithInstance("iofs", src, "postgres", d)
-		if e != nil {
-			return e
+		migrator, operationErr = migrate.NewWithInstance("iofs", source, "postgres", databaseDriver)
+		if operationErr != nil {
+			return operationErr
 		}
 	default:
 		return fmt.Errorf("unsupported driver %s", driver)
 	}
-	e = m.Up()
-	if errors.Is(e, migrate.ErrNoChange) {
+	operationErr = migrator.Up()
+	if errors.Is(operationErr, migrate.ErrNoChange) {
 		return nil
 	}
-	return e
+	return operationErr
 }

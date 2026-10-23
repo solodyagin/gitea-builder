@@ -10,9 +10,11 @@
 	const dialog = ref(false);
 	const busy = ref(false);
 	const error = ref('');
+	/** Создаёт начальные значения формы пользователя с ролью наблюдателя. */
 	const defaults = () => ({
 		id: 0,
 		username: '',
+		zitadel_subject: '',
 		password: '',
 		role: 'viewer' as User['role'],
 		can_create_projects: false,
@@ -21,6 +23,7 @@
 	});
 	const form = ref(defaults());
 
+	/** Загружает список пользователей для администратора. */
 	async function load() {
 		try {
 			users.value = (await http.get('/users')).data.items;
@@ -29,12 +32,14 @@
 		}
 	}
 
+	/** Открывает форму создания или редактирования пользователя. */
 	function edit(u?: User) {
 		form.value = { ...defaults(), ...u };
 		error.value = '';
 		dialog.value = true;
 	}
 
+	/** Сохраняет пользователя и повторно запрашивает вход при изменении собственной учётной записи. */
 	async function save() {
 		busy.value = true;
 		try {
@@ -138,9 +143,16 @@
 					v-model="form.password"
 					type="password"
 					show-password
-					:required="!form.id"
+					:required="!form.id && !form.zitadel_subject"
 					autocomplete="new-password"
 			/></label>
+			<label
+				>Zitadel User ID (subject)<ElInput
+					v-model="form.zitadel_subject"
+					maxlength="255"
+					autocomplete="off"
+			/></label>
+			<p class="muted">Точный User ID из Zitadel, а не email. Пустое поле отключает привязку. Для новой учётной записи с Zitadel локальный пароль необязателен.</p>
 			<ElCheckbox
 				:model-value="form.role === 'admin'"
 				@update:model-value="form.role = $event ? 'admin' : 'viewer'"

@@ -3,6 +3,8 @@ package storage
 import "time"
 
 type User struct {
+	ZitadelIssuer        string    `json:"zitadel_issuer,omitempty"`
+	ZitadelSubject       string    `json:"zitadel_subject,omitempty"`
 	CanCreateProjects    bool      `json:"can_create_projects"`
 	CanStopSharedBuilds  bool      `json:"can_stop_shared_builds"`
 	CanCancelSharedTasks bool      `json:"can_cancel_shared_tasks"`
@@ -33,59 +35,85 @@ type DeployServer struct {
 	CreatedAt             time.Time `json:"created_at"`
 }
 
+// DeployTarget is one ordered rolling deployment. Paths name files, not directories.
+type DeployTarget struct {
+	HealthCheck *HealthCheck   `json:"health_check,omitempty"`
+	ServerID    uint           `json:"server_id"`
+	Artifact    string         `json:"artifact"`
+	DeployPath  string         `json:"deploy_path"`
+	ServiceName string         `json:"service_name"`
+	Rootless    bool           `json:"rootless"`
+	HAProxy     *HAProxyTarget `json:"haproxy,omitempty"`
+}
+
+type HAProxyTarget struct {
+	ServerID    uint   `json:"server_id"`
+	Socket      string `json:"socket"`
+	Backend     string `json:"backend"`
+	Server      string `json:"server"`
+	WaitSeconds int    `json:"wait_seconds"`
+}
+
 type Project struct {
-	S3Target       *DeployServer `json:"-" gorm:"-"`
-	DeployServerID *uint         `json:"deploy_server_id"`
-	ServerHostKey  string        `json:"-" gorm:"-"`
-	OwnerID        *uint         `json:"owner_id" gorm:"index"`
-	ID             uint          `json:"id" gorm:"primaryKey"`
-	Name           string        `json:"name" gorm:"uniqueIndex;not null"`
-	RepoURL        string        `json:"repo_url"`
-	WebhookSecret  string        `json:"-"`
-	TargetBranch   string        `json:"target_branch"`
-	DeployHost     string        `json:"deploy_host"`
-	DeployPort     int           `json:"deploy_port"`
-	DeployUser     string        `json:"deploy_user"`
-	DeployPath     string        `json:"deploy_path"`
-	ServiceName    string        `json:"service_name"`
-	BuildCommand   string        `json:"build_command"`
-	ArtifactGlob   string        `json:"artifact_glob"`
-	SSHKey         string        `json:"-"`
-	Rootless       bool          `json:"rootless"`
-	CreatedAt      time.Time     `json:"created_at"`
+	HealthCheck    *HealthCheck   `json:"health_check" gorm:"serializer:json"`
+	AutoRollback   bool           `json:"auto_rollback"`
+	DeployTargets  []DeployTarget `json:"deploy_targets" gorm:"serializer:json;default:'[]'"`
+	S3Target       *DeployServer  `json:"-" gorm:"-"`
+	DeployServerID *uint          `json:"deploy_server_id"`
+	ServerHostKey  string         `json:"-" gorm:"-"`
+	OwnerID        *uint          `json:"owner_id" gorm:"index"`
+	ID             uint           `json:"id" gorm:"primaryKey"`
+	Name           string         `json:"name" gorm:"uniqueIndex;not null"`
+	RepoURL        string         `json:"repo_url"`
+	WebhookSecret  string         `json:"-"`
+	TargetBranch   string         `json:"target_branch"`
+	DeployHost     string         `json:"deploy_host"`
+	DeployPort     int            `json:"deploy_port"`
+	DeployUser     string         `json:"deploy_user"`
+	DeployPath     string         `json:"deploy_path"`
+	ServiceName    string         `json:"service_name"`
+	BuildCommand   string         `json:"build_command"`
+	ArtifactGlob   string         `json:"artifact_glob"`
+	SSHKey         string         `json:"-"`
+	Rootless       bool           `json:"rootless"`
+	CreatedAt      time.Time      `json:"created_at"`
 }
 
 type Build struct {
-	ID            uint       `json:"id" gorm:"primaryKey"`
-	ProjectID     uint       `json:"project_id" gorm:"index;not null"`
-	Project       Project    `json:"project" gorm:"constraint:OnDelete:RESTRICT"`
-	CommitSHA     string     `json:"commit_sha" gorm:"index"`
-	CommitMessage string     `json:"commit_message"`
-	CommitAuthor  string     `json:"commit_author"`
-	Ref           string     `json:"ref"`
-	Status        string     `json:"status" gorm:"index"`
-	Priority      string     `json:"priority"`
-	TriggeredBy   string     `json:"triggered_by"`
-	QueuedAt      time.Time  `json:"queued_at"`
-	StartedAt     *time.Time `json:"started_at"`
-	FinishedAt    *time.Time `json:"finished_at"`
-	CancelReason  string     `json:"cancel_reason"`
-	Steps         []Step     `json:"steps,omitempty"`
+	ArtifactsExpiredAt *time.Time `json:"artifacts_expired_at"`
+	LogsExpiredAt      *time.Time `json:"logs_expired_at"`
+	SourceReleaseID    *uint      `json:"source_release_id"`
+	ID                 uint       `json:"id" gorm:"primaryKey"`
+	ProjectID          uint       `json:"project_id" gorm:"index;not null"`
+	Project            Project    `json:"project" gorm:"constraint:OnDelete:RESTRICT"`
+	CommitSHA          string     `json:"commit_sha" gorm:"index"`
+	CommitMessage      string     `json:"commit_message"`
+	CommitAuthor       string     `json:"commit_author"`
+	Ref                string     `json:"ref"`
+	Status             string     `json:"status" gorm:"index"`
+	Priority           string     `json:"priority"`
+	TriggeredBy        string     `json:"triggered_by"`
+	QueuedAt           time.Time  `json:"queued_at"`
+	StartedAt          *time.Time `json:"started_at"`
+	FinishedAt         *time.Time `json:"finished_at"`
+	CancelReason       string     `json:"cancel_reason"`
+	Steps              []Step     `json:"steps,omitempty"`
 }
 
 type Step struct {
-	ID          uint       `json:"id" gorm:"primaryKey"`
-	BuildID     uint       `json:"build_id" gorm:"index"`
-	Name        string     `json:"name"`
-	Position    int        `json:"position"`
-	Status      string     `json:"status"`
-	ExitCode    *int       `json:"exit_code"`
-	StartedAt   *time.Time `json:"started_at"`
-	FinishedAt  *time.Time `json:"finished_at"`
-	LogFilePath string     `json:"-"`
-	LogSize     int64      `json:"log_size"`
-	Truncated   bool       `json:"truncated"`
-	Tail        string     `json:"-"`
+	LogExpiredAt *time.Time `json:"log_expired_at"`
+	ID           uint       `json:"id" gorm:"primaryKey"`
+	BuildID      uint       `json:"build_id" gorm:"index"`
+	Name         string     `json:"name"`
+	Position     int        `json:"position"`
+	Status       string     `json:"status"`
+	ExitCode     *int       `json:"exit_code"`
+	StartedAt    *time.Time `json:"started_at"`
+	FinishedAt   *time.Time `json:"finished_at"`
+	LogFilePath  string     `json:"-"`
+	LogSize      int64      `json:"log_size"`
+	Truncated    bool       `json:"truncated"`
+	Tail         string     `json:"-"`
 }
 
 type BuildEvent struct {
@@ -105,6 +133,20 @@ type Session struct {
 
 var StepNames = []string{"clone", "prepare", "build", "collect", "stop_service", "deploy", "start_service", "healthcheck"}
 
-func Terminal(s string) bool {
-	return s == "success" || s == "failed" || s == "cancelled" || s == "skipped"
+// Terminal проверяет, что статус сборки или шага является конечным.
+func Terminal(status string) bool {
+	return status == "success" || status == "failed" || status == "cancelled" || status == "skipped"
+}
+
+// AuthEvent хранит снимок события авторизации независимо от последующих изменений пользователя.
+type AuthEvent struct {
+	ID         uint      `json:"id" gorm:"primaryKey"`
+	UserID     *uint     `json:"user_id"`
+	Username   string    `json:"username"`
+	Event      string    `json:"event"`
+	Outcome    string    `json:"outcome"`
+	AuthMethod string    `json:"auth_method"`
+	IP         string    `json:"ip"`
+	RequestID  string    `json:"request_id"`
+	CreatedAt  time.Time `json:"created_at"`
 }

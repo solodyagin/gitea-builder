@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,8 +26,10 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/moby/moby/client"
 	"github.com/testcontainers/testcontainers-go"
+	tcexec "github.com/testcontainers/testcontainers-go/exec"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"golang.org/x/crypto/ssh"
+	"gorm.io/gorm"
 
 	"gitea-builder/internal/api"
 	"gitea-builder/internal/builder"
@@ -68,7 +71,20 @@ func TestWebhookDockerSSH(t *testing.T) {
 	run("init", "-b", "main")
 	run("config", "user.email", "test@example.com")
 	run("config", "user.name", "E2E")
-	os.WriteFile(filepath.Join(src, "main.c"), []byte("#include <unistd.h>\nint main(void){for(;;)sleep(1);}\n"), 0o644)
+	os.WriteFile(filepath.Join(src, "main.c"), []byte(`#include <unistd.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+int main(int argc, char **argv) {
+    int port = strstr(argv[0], "3001") ? 3001 : strstr(argv[0], "3002") ? 3002 : 0;
+    if (!port) { for (;;) sleep(1); }
+    int fd = socket(AF_INET, SOCK_STREAM, 0), yes = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+    struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) || listen(fd, 16)) return 1;
+    for (;;) { int conn = accept(fd, 0, 0); if (conn >= 0) close(conn); }
+}
+`), 0o644)
 	os.WriteFile(filepath.Join(src, "Makefile"), []byte("all:\n\tgcc main.c -o myapp\nclean:\n\trm -f myapp\n"), 0o644)
 	run("add", ".")
 	run("commit", "-m", "E2E pipeline")
@@ -165,6 +181,133 @@ func TestWebhookDockerSSH(t *testing.T) {
 	if _, e = os.Stat(filepath.Join(c.Builder.ArtifactsDir, fmt.Sprint(result.ID), "myapp")); e != nil {
 		t.Fatal(e)
 	}
+	// Deploy the same build to two independently named executables with real HAProxy CLI calls.
+	code, hostKeyReader, err := container.Exec(ctx, []string{"cat", "/etc/ssh/ssh_host_ed25519_key.pub"}, tcexec.Multiplexed())
+	if err != nil || code != 0 {
+		t.Fatal("read SSH host key", err)
+	}
+	hostKey, err := io.ReadAll(hostKeyReader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encrypted, err := storage.Encrypt(c.SecretKey, string(pem.EncodeToMemory(block)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := storage.DeployServer{Name: "rolling", Kind: "ssh", Host: host, Port: int(port.Num()), User: "root", SSHKey: encrypted, HostKey: strings.TrimSpace(string(hostKey))}
+	if err = db.Create(&server).Error; err != nil {
+		t.Fatal(err)
+	}
+	targets := []storage.DeployTarget{}
+	for i, name := range []string{"one", "two"} {
+		targets = append(targets, storage.DeployTarget{ServerID: server.ID, Artifact: "myapp", DeployPath: fmt.Sprintf("/deploy/myapp-%d", 3001+i), ServiceName: fmt.Sprintf("myapp@%d.service", 3001+i), Rootless: true, HAProxy: &storage.HAProxyTarget{ServerID: server.ID, Socket: "/run/haproxy/admin.sock", Backend: "apps", Server: name}})
+	}
+	p.DeployTargets = targets
+	if err = db.Save(&p).Error; err != nil {
+		t.Fatal(err)
+	}
+	rolling, _, err := q.Enqueue(storage.Build{ProjectID: p.ID, CommitSHA: sha, Ref: "main", TriggeredBy: "rolling-e2e"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		var current storage.Build
+		db.First(&current, rolling.ID)
+		if storage.Terminal(current.Status) {
+			if current.Status != "success" {
+				var steps []storage.Step
+				db.Where("build_id = ?", rolling.ID).Find(&steps)
+				for _, step := range steps {
+					if raw, err := os.ReadFile(step.LogFilePath); err == nil {
+						t.Logf("%s: %s", step.Name, raw)
+					}
+				}
+				t.Fatalf("rolling pipeline: %s %s", current.Status, current.CancelReason)
+			}
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+	code, _, err = container.Exec(ctx, []string{"sh", "-ec", "cmp /deploy/myapp /deploy/myapp-3001 && cmp /deploy/myapp /deploy/myapp-3002 && kill -0 $(cat /tmp/app-3001.pid) && kill -0 $(cat /tmp/app-3002.pid)"})
+	if err != nil || code != 0 {
+		t.Fatal("rolling executables or services missing", code, err)
+	}
+	var deployStep storage.Step
+	db.Where("build_id = ? AND name = ?", rolling.ID, "deploy").First(&deployStep)
+	logData, err := os.ReadFile(deployStep.LogFilePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ordered := []string{"Target 1/2", "apps/one → maint", "apps/one → ready", "Target 2/2", "apps/two → maint", "apps/two → ready"}
+	remaining := string(logData)
+	for _, part := range ordered {
+		index := strings.Index(remaining, part)
+		if index < 0 {
+			t.Fatalf("missing ordered event %q: %s", part, logData)
+		}
+		remaining = remaining[index+len(part):]
+	}
+	// Откат использует готовые артефакты: намеренно неработающая команда сборки не должна запускаться.
+	var successfulRelease storage.Release
+	if err := db.Where("build_id = ?", rolling.ID).First(&successfulRelease).Error; err != nil {
+		t.Fatal(err)
+	}
+	p.BuildCommand = "exit 77"
+	if err := db.Save(&p).Error; err != nil {
+		t.Fatal(err)
+	}
+	rollback, _, err := q.Enqueue(storage.Build{ProjectID: p.ID, CommitSHA: sha, Ref: "main", SourceReleaseID: &successfulRelease.ID, TriggeredBy: "rollback"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitReleaseBuild(t, ctx, db, rollback.ID, "success")
+	var skipped int64
+	db.Model(&storage.Step{}).Where("build_id = ? AND status = ?", rollback.ID, "skipped").Count(&skipped)
+	if skipped != 7 {
+		t.Fatal("rollback did not skip compilation", skipped)
+	}
+
+	// Реальная HTTP-проверка отвергает новый файл и принимает прежний после восстановления через SFTP.
+	code, _, err = container.Exec(ctx, []string{"cp", "/deploy/myapp-3001", "/tmp/previous-release"})
+	if err != nil || code != 0 {
+		t.Fatal("save previous binary", err, code)
+	}
+	healthServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		code, _, err := container.Exec(request.Context(), []string{"cmp", "/deploy/myapp-3001", "/tmp/previous-release"})
+		if err != nil || code != 0 {
+			writer.WriteHeader(503)
+			return
+		}
+		writer.WriteHeader(200)
+	}))
+	defer healthServer.Close()
+	p.AutoRollback = true
+	p.BuildCommand = "make clean && make all && printf release-v2 >> myapp"
+	p.DeployTargets[0].HealthCheck = &storage.HealthCheck{URL: healthServer.URL, ExpectedStatus: 200, TimeoutSeconds: 2, Successes: 1}
+	if err := db.Save(&p).Error; err != nil {
+		t.Fatal(err)
+	}
+	rejected, _, err := q.Enqueue(storage.Build{ProjectID: p.ID, CommitSHA: sha, Ref: "main", TriggeredBy: "rollback-health-e2e"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitReleaseBuild(t, ctx, db, rejected.ID, "failed")
+	var failedRelease storage.Release
+	if err := db.Where("build_id = ?", rejected.ID).First(&failedRelease).Error; err != nil {
+		t.Fatal(err)
+	}
+	if failedRelease.Status != "failed" || failedRelease.Targets[0].Status != "rolled_back" || failedRelease.Targets[1].Status != "pending" {
+		t.Fatal("incorrect rollback state", failedRelease)
+	}
+	code, _, err = container.Exec(ctx, []string{"sh", "-ec", "cmp /deploy/myapp-3001 /tmp/previous-release && cmp /deploy/myapp-3002 /tmp/previous-release && kill -0 $(cat /tmp/app-3001.pid)"})
+	if err != nil || code != 0 {
+		t.Fatal("previous binary or running service was not restored", code, err)
+	}
+
 	// A real running build must remove its containers when cancelled.
 	if e = db.Model(&p).Update("build_command", "echo cancellation-test; sleep 600").Error; e != nil {
 		t.Fatal(e)
@@ -215,6 +358,35 @@ func TestWebhookDockerSSH(t *testing.T) {
 	for _, v := range active.Items {
 		if _, e = docker.ContainerInspect(ctx, v.ID, client.ContainerInspectOptions{}); !errdefs.IsNotFound(e) {
 			t.Fatalf("cancelled container still exists: %s (%v)", v.ID, e)
+		}
+	}
+}
+
+// waitReleaseBuild ожидает результат изолированной E2E-сборки и показывает логи при неожиданном статусе.
+func waitReleaseBuild(t *testing.T, ctx context.Context, db *gorm.DB, buildID uint, expected string) {
+	t.Helper()
+	for {
+		var build storage.Build
+		if err := db.First(&build, buildID).Error; err != nil {
+			t.Fatal(err)
+		}
+		if storage.Terminal(build.Status) {
+			if build.Status != expected {
+				var steps []storage.Step
+				db.Where("build_id = ?", buildID).Find(&steps)
+				for _, step := range steps {
+					if raw, err := os.ReadFile(step.LogFilePath); err == nil {
+						t.Logf("%s: %s", step.Name, raw)
+					}
+				}
+				t.Fatalf("build %d: expected %s, got %s: %s", buildID, expected, build.Status, build.CancelReason)
+			}
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(200 * time.Millisecond):
 		}
 	}
 }

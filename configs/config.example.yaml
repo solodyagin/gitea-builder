@@ -11,10 +11,12 @@ server:
 database:
   driver: sqlite # sqlite | postgres; DATABASE_DRIVER overrides this
   dsn: ./data/builder.db # DATABASE_DSN overrides this
+
 queue:
   max_concurrent: 2
   dedupe_strategy: replace # replace | skip | parallel
   task_timeout: 30m
+
 builder:
   docker_host: unix:///var/run/docker.sock
   image: ubuntu:22.04
@@ -29,9 +31,28 @@ deployer:
   strict_host_key: true # Never disable for production
   transport: scp # scp | sftp, both use the native SSH connection
   rsync: false # Compatibility field; SCP is used instead of external rsync
+
 logging:
   level: info
   format: json
   dir: ./data/logs
+
 webhook:
   dedupe_window: 10m # SHA deduplication is retained for the full build history
+
+# Optional: create a Native / Device Code application in Zitadel with authentication method none.
+# Only users linked by an administrator through their exact Zitadel User ID may sign in.
+zitadel:
+  enabled: false
+  issuer: "" # e.g. https://identity.example.com (without a trailing slash)
+  client_id: "" # Public Device Code application; no client secret required
+
+# Local files only; build/release history in the database is preserved.
+retention:
+  enabled: false # Explicit opt-in; manual admin preview/cleanup is available regardless
+  interval: 1h
+  artifact_days: 30 # Expire older sets outside keep_artifacts; 0 disables age expiry
+  log_days: 30 # 0 disables age expiry; active builds are always protected
+  keep_artifacts: 20 # Minimum most recent completed artifact sets per project
+  max_bytes: 0 # Soft total limit for artifacts + logs + recovery backups; 0 means unlimited
+  min_free_bytes: 1073741824 # Soft minimum free disk space (1 GiB); 0 disables this check

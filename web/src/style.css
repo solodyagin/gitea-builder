@@ -791,6 +791,7 @@ form label > .el-textarea {
 	}
 	nav {
 		flex-direction: row;
+		flex-wrap: wrap;
 		margin-top: 14px;
 	}
 	nav a {

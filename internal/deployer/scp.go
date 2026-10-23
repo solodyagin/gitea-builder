@@ -12,70 +12,71 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// copySCP sends a regular file through the SCP sink protocol. Cancellation of the
-// owning SSH connection interrupts both payload writes and acknowledgement reads.
-func copySCP(cl *ssh.Client, remote string, src io.Reader, size int64) error {
+// copySCP передаёт обычный файл по SCP; закрытие SSH-соединения при отмене
+// прерывает как передачу данных, так и ожидание подтверждения.
+func copySCP(sshClient *ssh.Client, remote string, source io.Reader, size int64) error {
 	name := path.Base(remote)
 	if strings.ContainsAny(name, "\r\n\x00") {
 		return errors.New("SCP filename contains a control character")
 	}
-	s, e := cl.NewSession()
-	if e != nil {
-		return e
+	session, err := sshClient.NewSession()
+	if err != nil {
+		return err
 	}
-	defer s.Close()
-	in, e := s.StdinPipe()
-	if e != nil {
-		return e
+	defer session.Close()
+	stdin, err := session.StdinPipe()
+	if err != nil {
+		return err
 	}
-	out, e := s.StdoutPipe()
-	if e != nil {
-		return e
+	stdout, err := session.StdoutPipe()
+	if err != nil {
+		return err
 	}
 	var stderr bytes.Buffer
-	s.Stderr = &stderr
-	if e = s.Start("scp -t -- " + Quote(remote)); e != nil {
-		return e
+	session.Stderr = &stderr
+	if err = session.Start("scp -t -- " + Quote(remote)); err != nil {
+		return err
 	}
-	r := bufio.NewReader(out)
-	if e = scpAck(r); e != nil {
-		return e
+	reader := bufio.NewReader(stdout)
+	if err = scpAck(reader); err != nil {
+		return err
 	}
-	if _, e = fmt.Fprintf(in, "C0755 %d %s\n", size, name); e != nil {
-		return e
+	if _, err = fmt.Fprintf(stdin, "C0755 %d %s\n", size, name); err != nil {
+		return err
 	}
-	if e = scpAck(r); e != nil {
-		return e
+	if err = scpAck(reader); err != nil {
+		return err
 	}
-	if _, e = io.CopyN(in, src, size); e != nil {
-		return e
+	if _, err = io.CopyN(stdin, source, size); err != nil {
+		return err
 	}
-	if _, e = in.Write([]byte{0}); e != nil {
-		return e
+	if _, err = stdin.Write([]byte{0}); err != nil {
+		return err
 	}
-	if e = scpAck(r); e != nil {
-		return e
+	if err = scpAck(reader); err != nil {
+		return err
 	}
-	if e = in.Close(); e != nil {
-		return e
+	if err = stdin.Close(); err != nil {
+		return err
 	}
-	if e = s.Wait(); e != nil {
-		return fmt.Errorf("scp: %w: %s", e, stderr.String())
+	if err = session.Wait(); err != nil {
+		return fmt.Errorf("scp: %w: %s", err, stderr.String())
 	}
 	return nil
 }
 
-func scpAck(r *bufio.Reader) error {
-	code, e := r.ReadByte()
-	if e != nil {
-		return e
+// scpAck читает ответ SCP и возвращает ошибку при отрицательном подтверждении.
+func scpAck(reader *bufio.Reader) error {
+	code, err := reader.ReadByte()
+	if err != nil {
+		return err
 	}
 	if code == 0 {
 		return nil
 	}
-	message, e := r.ReadString('\n')
-	if e != nil {
-		return e
+	message, err := reader.ReadString('\n')
+	if err != nil {
+		return err
 	}
 	return fmt.Errorf("scp acknowledgement %d: %s", code, strings.TrimSpace(message))
 }

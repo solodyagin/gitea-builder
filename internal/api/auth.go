@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -12,91 +14,133 @@ import (
 	"gitea-builder/internal/storage"
 )
 
-func (a *API) cookie(c *gin.Context, value string, age int) {
-	http.SetCookie(c.Writer, &http.Cookie{Name: "gb_refresh", Value: value, Path: "/api/auth", MaxAge: age, HttpOnly: true, Secure: a.Config.Server.SecureCookie, SameSite: http.SameSiteStrictMode})
+// cookie устанавливает защищённую cookie refresh-токена с заданным сроком жизни.
+func (serverAPI *API) cookie(requestContext *gin.Context, value string, age int) {
+	http.SetCookie(requestContext.Writer, &http.Cookie{Name: "gb_refresh", Value: value, Path: "/api/auth", MaxAge: age, HttpOnly: true, Secure: serverAPI.Config.Server.SecureCookie, SameSite: http.SameSiteStrictMode})
 }
 
-func (a *API) tokens(c *gin.Context, t auth.Tokens) {
-	a.cookie(c, t.Refresh, int(a.Config.Server.RefreshTTL/time.Second))
-	t.Refresh = ""
-	c.Header("Cache-Control", "no-store")
-	c.JSON(200, t)
+// tokens отдаёт access-токен в JSON, а refresh-токен — только в HttpOnly cookie.
+func (serverAPI *API) tokens(requestContext *gin.Context, tokens auth.Tokens) {
+	serverAPI.cookie(requestContext, tokens.Refresh, int(serverAPI.Config.Server.RefreshTTL/time.Second))
+	tokens.Refresh = ""
+	requestContext.Header("Cache-Control", "no-store")
+	requestContext.JSON(200, tokens)
 }
 
-func (a *API) login(c *gin.Context) {
-	var in struct{ Username, Password string }
-	if c.ShouldBindJSON(&in) != nil {
-		fail(c, 400, "invalid body")
-		return
+// logAuthEvent сохраняет результат в журнале и БД без секретов; ошибка аудита не меняет результат авторизации.
+func (serverAPI *API) logAuthEvent(requestContext *gin.Context, event, outcome, method string, user storage.User) {
+	attributes := []any{"event", event, "outcome", outcome, "request_id", requestContext.Writer.Header().Get("X-Request-ID"), "ip", requestContext.ClientIP()}
+	if method != "" {
+		attributes = append(attributes, "auth_method", method)
 	}
-	var u storage.User
-	e := a.DB.Where("username = ?", in.Username).First(&u).Error
-	if e != nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
-		fail(c, 401, "invalid credentials")
-		return
+	if user.ID != 0 {
+		attributes = append(attributes, "user_id", user.ID)
 	}
-	t, e := a.Auth.Issue(u.ID)
-	if e != nil {
-		dbError(c, e)
-		return
+	if user.Username != "" {
+		attributes = append(attributes, "username", user.Username)
 	}
-	a.tokens(c, t)
+	level := slog.LevelInfo
+	if outcome == "failure" {
+		level = slog.LevelWarn
+	}
+	slog.Log(requestContext.Request.Context(), level, "user authentication", attributes...)
+	// Запись аудита должна завершиться и при разрыве соединения клиентом.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(requestContext.Request.Context()), 2*time.Second)
+	defer cancel()
+	record := storage.AuthEvent{Event: event, Outcome: outcome, AuthMethod: method, Username: user.Username, IP: requestContext.ClientIP(), RequestID: requestContext.Writer.Header().Get("X-Request-ID")}
+	if user.ID != 0 {
+		record.UserID = &user.ID
+	}
+	if err := serverAPI.DB.WithContext(ctx).Create(&record).Error; err != nil {
+		slog.ErrorContext(ctx, "authentication audit persistence failed", "request_id", record.RequestID)
+	}
 }
 
-func (a *API) refresh(c *gin.Context) {
-	raw, _ := c.Cookie("gb_refresh")
-	cl, e := a.Auth.Parse(raw, "refresh")
-	if e != nil {
-		fail(c, 401, "invalid refresh token")
+// login проверяет пароль, создаёт сессию и записывает результат входа без секретов.
+func (serverAPI *API) login(requestContext *gin.Context) {
+	var input struct{ Username, Password string }
+	if requestContext.ShouldBindJSON(&input) != nil {
+		serverAPI.logAuthEvent(requestContext, "auth.login", "failure", "password", storage.User{})
+		fail(requestContext, 400, "invalid body")
 		return
 	}
-	t, e := a.Auth.Rotate(cl)
-	if e != nil {
-		fail(c, 401, "refresh rejected")
+	var user storage.User
+	err := serverAPI.DB.Where("username = ?", input.Username).First(&user).Error
+	if err != nil || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)) != nil {
+		serverAPI.logAuthEvent(requestContext, "auth.login", "failure", "password", storage.User{Username: input.Username})
+		fail(requestContext, 401, "invalid credentials")
 		return
 	}
-	a.tokens(c, t)
+	tokens, err := serverAPI.Auth.Issue(user.ID)
+	if err != nil {
+		serverAPI.logAuthEvent(requestContext, "auth.login", "failure", "password", user)
+		dbError(requestContext, err)
+		return
+	}
+	serverAPI.tokens(requestContext, tokens)
+	serverAPI.logAuthEvent(requestContext, "auth.login", "success", "password", user)
 }
 
-func (a *API) logout(c *gin.Context) {
-	cl := c.MustGet("claims").(*auth.Claims)
-	if e := a.DB.Model(&storage.Session{}).Where("id = ?", cl.SessionID).Update("revoked", true).Error; e != nil {
-		dbError(c, e)
+// refresh заменяет использованный refresh-токен новой парой токенов.
+func (serverAPI *API) refresh(requestContext *gin.Context) {
+	raw, _ := requestContext.Cookie("gb_refresh")
+	claims, err := serverAPI.Auth.Parse(raw, "refresh")
+	if err != nil {
+		fail(requestContext, 401, "invalid refresh token")
 		return
 	}
-	a.cookie(c, "", -1)
-	c.Status(204)
+	tokens, err := serverAPI.Auth.Rotate(claims)
+	if err != nil {
+		fail(requestContext, 401, "refresh rejected")
+		return
+	}
+	serverAPI.tokens(requestContext, tokens)
 }
 
-func (a *API) password(c *gin.Context) {
-	var in struct {
+// logout отзывает текущую сессию, удаляет refresh-cookie и записывает результат выхода.
+func (serverAPI *API) logout(requestContext *gin.Context) {
+	claims := requestContext.MustGet("claims").(*auth.Claims)
+	user := requestContext.MustGet("user").(storage.User)
+	if err := serverAPI.DB.Model(&storage.Session{}).Where("id = ?", claims.SessionID).Update("revoked", true).Error; err != nil {
+		serverAPI.logAuthEvent(requestContext, "auth.logout", "failure", "", user)
+		dbError(requestContext, err)
+		return
+	}
+	serverAPI.cookie(requestContext, "", -1)
+	requestContext.Status(204)
+	serverAPI.logAuthEvent(requestContext, "auth.logout", "success", "", user)
+}
+
+// password меняет пароль и отзывает все сессии пользователя в одной транзакции.
+func (serverAPI *API) password(requestContext *gin.Context) {
+	var input struct {
 		Current string `json:"current_password"`
 		New     string `json:"new_password"`
 	}
-	if c.ShouldBindJSON(&in) != nil || len(in.New) < 12 {
-		fail(c, 400, "new password must be at least 12 characters")
+	if requestContext.ShouldBindJSON(&input) != nil || len(input.New) < 12 {
+		fail(requestContext, 400, "new password must be at least 12 characters")
 		return
 	}
-	u := c.MustGet("user").(storage.User)
-	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Current)) != nil {
-		fail(c, 403, "incorrect current password")
+	user := requestContext.MustGet("user").(storage.User)
+	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Current)) != nil {
+		fail(requestContext, 403, "incorrect current password")
 		return
 	}
-	h, e := bcrypt.GenerateFromPassword([]byte(in.New), 12)
-	if e != nil {
-		fail(c, 400, e.Error())
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(input.New), 12)
+	if err != nil {
+		fail(requestContext, 400, err.Error())
 		return
 	}
-	e = a.DB.Transaction(func(tx *gorm.DB) error {
-		if e := tx.Model(&u).Update("password_hash", string(h)).Error; e != nil {
-			return e
+	err = serverAPI.DB.Transaction(func(transaction *gorm.DB) error {
+		if err := transaction.Model(&user).Update("password_hash", string(passwordHash)).Error; err != nil {
+			return err
 		}
-		return tx.Model(&storage.Session{}).Where("user_id = ?", u.ID).Update("revoked", true).Error
+		return transaction.Model(&storage.Session{}).Where("user_id = ?", user.ID).Update("revoked", true).Error
 	})
-	if e != nil {
-		dbError(c, e)
+	if err != nil {
+		dbError(requestContext, err)
 		return
 	}
-	a.cookie(c, "", -1)
-	c.Status(204)
+	serverAPI.cookie(requestContext, "", -1)
+	requestContext.Status(204)
 }

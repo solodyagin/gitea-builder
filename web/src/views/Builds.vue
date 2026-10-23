@@ -23,6 +23,7 @@
 	const runnableProjects = computed(() => projects.value.filter(auth.canRun));
 	const running = computed(() => store.items.filter((b) => b.status === 'running').length);
 
+	/** Убирает пустые фильтры и переводит даты в ISO-формат для API. */
 	function params() {
 		return Object.fromEntries(
 			Object.entries(filters)
@@ -31,6 +32,7 @@
 		);
 	}
 
+	/** Загружает первую страницу сборок с текущими фильтрами. */
 	async function load() {
 		try {
 			error.value = '';
@@ -40,6 +42,7 @@
 		}
 	}
 
+	/** Загружает следующую страницу и отображает ошибку при сбое. */
 	async function next() {
 		try {
 			await store.next();
@@ -48,6 +51,7 @@
 		}
 	}
 
+	/** Отменяет или повторяет сборку, обновляя список либо открывая новую сборку. */
 	async function action(b: Build, kind: string) {
 		try {
 			const { data } = await http.post(`/builds/${b.id}/${kind}`);
@@ -58,6 +62,7 @@
 		}
 	}
 
+	/** Запускает сборку выбранного проекта и открывает её страницу. */
 	async function start() {
 		if (!triggerProject.value) return;
 		triggering.value = true;

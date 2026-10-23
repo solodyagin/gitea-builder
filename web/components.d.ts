@@ -22,10 +22,13 @@ declare module 'vue' {
     ElTable: typeof import('element-plus/es')['ElTable']
     ElTableColumn: typeof import('element-plus/es')['ElTableColumn']
     ElTag: typeof import('element-plus/es')['ElTag']
+    HealthCheckEditor: typeof import('./src/components/HealthCheckEditor.vue')['default']
     InfiniteScroll: typeof import('./src/components/InfiniteScroll.vue')['default']
     LogViewer: typeof import('./src/components/LogViewer.vue')['default']
+    ReleaseHistory: typeof import('./src/components/ReleaseHistory.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     StepTimeline: typeof import('./src/components/StepTimeline.vue')['default']
+    StorageSettings: typeof import('./src/components/StorageSettings.vue')['default']
   }
 }

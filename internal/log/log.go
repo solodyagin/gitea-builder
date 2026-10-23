@@ -5,13 +5,14 @@ import (
 	"os"
 )
 
+// Setup устанавливает глобальный slog-логгер с заданными уровнем и форматом.
 func Setup(level, format string) {
-	l := slog.LevelInfo
-	_ = l.UnmarshalText([]byte(level))
-	opts := &slog.HandlerOptions{Level: l}
-	var h slog.Handler = slog.NewJSONHandler(os.Stdout, opts)
+	logLevel := slog.LevelInfo
+	_ = logLevel.UnmarshalText([]byte(level))
+	options := &slog.HandlerOptions{Level: logLevel}
+	var handler slog.Handler = slog.NewJSONHandler(os.Stdout, options)
 	if format == "text" {
-		h = slog.NewTextHandler(os.Stdout, opts)
+		handler = slog.NewTextHandler(os.Stdout, options)
 	}
-	slog.SetDefault(slog.New(h))
+	slog.SetDefault(slog.New(handler))
 }

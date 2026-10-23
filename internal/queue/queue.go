@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"sync"
 	"time"
 
@@ -17,6 +18,7 @@ type Runner interface {
 	Run(context.Context, storage.Build) error
 }
 type Queue struct {
+	Assets   *storage.AssetGuard
 	DB       *gorm.DB
 	Runner   Runner
 	Strategy string
@@ -32,142 +34,162 @@ type Queue struct {
 	OnChange func(uint)
 }
 
-func New(db *gorm.DB, r Runner, max int, timeout time.Duration, strategy string) *Queue {
-	return &Queue{DB: db, Runner: r, Max: max, Timeout: timeout, Strategy: strategy, active: map[uint]context.CancelFunc{}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+// New создаёт очередь с заданными исполнителем, параллелизмом и стратегией дедупликации.
+func New(db *gorm.DB, runner Runner, max int, timeout time.Duration, strategy string) *Queue {
+	return &Queue{Assets: &storage.AssetGuard{}, DB: db, Runner: runner, Max: max, Timeout: timeout, Strategy: strategy, active: map[uint]context.CancelFunc{}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
 }
 
-func (q *Queue) notify(id uint) {
-	if q.OnChange != nil {
-		q.OnChange(id)
+// notify уведомляет подписчиков и будит планировщик без блокировки.
+func (queue *Queue) notify(id uint) {
+	if queue.OnChange != nil {
+		queue.OnChange(id)
 	}
 	select {
-	case q.wake <- struct{}{}:
+	case queue.wake <- struct{}{}:
 	default:
 	}
 }
 
-func event(tx *gorm.DB, id uint, kind, reason string) error {
-	return tx.Create(&storage.BuildEvent{BuildID: id, EventType: kind, Payload: fmt.Sprintf("%q", reason)}).Error
+// event сохраняет событие изменения состояния сборки.
+func event(transaction *gorm.DB, id uint, kind, reason string) error {
+	return transaction.Create(&storage.BuildEvent{BuildID: id, EventType: kind, Payload: fmt.Sprintf("%q", reason)}).Error
 }
 
-// Enqueue serializes deduplication and claiming with cancellation. Run one scheduler per database.
-func (q *Queue) Enqueue(b storage.Build, retry bool) (storage.Build, bool, error) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if q.stopped {
-		return b, false, errors.New("server is shutting down")
+// Enqueue добавляет сборку с дедупликацией и атомарной защитой исходных артефактов отката от очистки.
+// Права отмены и смена статуса по-прежнему синхронизируются отдельной блокировкой очереди.
+// Для одной базы данных должен работать только один планировщик.
+func (queue *Queue) Enqueue(build storage.Build, retry bool) (storage.Build, bool, error) {
+	queue.Assets.Lock()
+	defer queue.Assets.Unlock()
+	queue.mu.Lock()
+	defer queue.mu.Unlock()
+	if queue.stopped {
+		return build, false, errors.New("server is shutting down")
 	}
-	if b.Priority == "" {
-		b.Priority = "normal"
+	if build.Priority == "" {
+		build.Priority = "normal"
 	}
-	if b.Priority != "low" && b.Priority != "normal" && b.Priority != "high" {
-		return b, false, errors.New("invalid priority")
+	if build.Priority != "low" && build.Priority != "normal" && build.Priority != "high" {
+		return build, false, errors.New("invalid priority")
 	}
 	duplicate := false
-	err := q.DB.Transaction(func(tx *gorm.DB) error {
-		var p storage.Project
-		if e := tx.First(&p, b.ProjectID).Error; e != nil {
-			return e
+	err := queue.DB.Transaction(func(transaction *gorm.DB) error {
+		if build.SourceReleaseID != nil {
+			var source storage.Release
+			if err := transaction.Where("id = ? AND project_id = ? AND status = ? AND artifacts_expired_at IS NULL", *build.SourceReleaseID, build.ProjectID, "success").First(&source).Error; err != nil {
+				return errors.New("source release is unavailable or expired")
+			}
 		}
-		if b.Ref == "" {
-			b.Ref = p.TargetBranch
+		var project storage.Project
+		if operationErr := transaction.First(&project, build.ProjectID).Error; operationErr != nil {
+			return operationErr
+		}
+		if build.Ref == "" {
+			build.Ref = project.TargetBranch
 		}
 		var old storage.Build
-		check := tx.Where("project_id = ? AND commit_sha = ? AND ref = ?", b.ProjectID, b.CommitSHA, b.Ref)
+		check := transaction.Where("project_id = ? AND commit_sha = ? AND ref = ?", build.ProjectID, build.CommitSHA, build.Ref)
 		if retry {
 			check = check.Where("status IN ?", []string{"pending", "running", "cancel_requested"})
 		}
-		e := check.Order("id DESC").First(&old).Error
-		if e == nil {
-			b = old
+		operationErr := check.Order("id DESC").First(&old).Error
+		if operationErr == nil {
+			if retry && !reflect.DeepEqual(build.SourceReleaseID, old.SourceReleaseID) {
+				return errors.New("another operation for this commit is already queued or running")
+			}
+			build = old
 			duplicate = true
 			return nil
 		}
-		if !errors.Is(e, gorm.ErrRecordNotFound) {
-			return e
+		if !errors.Is(operationErr, gorm.ErrRecordNotFound) {
+			return operationErr
 		}
-		if q.Strategy == "skip" {
-			e = tx.Where("project_id = ? AND ref = ? AND status = ?", b.ProjectID, b.Ref, "pending").First(&old).Error
-			if e == nil {
-				b = old
+		if queue.Strategy == "skip" && build.SourceReleaseID == nil {
+			operationErr = transaction.Where("project_id = ? AND ref = ? AND status = ? AND source_release_id IS NULL", build.ProjectID, build.Ref, "pending").First(&old).Error
+			if operationErr == nil {
+				build = old
 				duplicate = true
 				return nil
 			}
-			if !errors.Is(e, gorm.ErrRecordNotFound) {
-				return e
+			if !errors.Is(operationErr, gorm.ErrRecordNotFound) {
+				return operationErr
 			}
 		}
-		if q.Strategy == "replace" {
+		if queue.Strategy == "replace" && build.SourceReleaseID == nil {
 			var pending []storage.Build
-			if e := tx.Where("project_id = ? AND ref = ? AND status = ?", b.ProjectID, b.Ref, "pending").Find(&pending).Error; e != nil {
-				return e
+			if operationErr := transaction.Where("project_id = ? AND ref = ? AND status = ? AND source_release_id IS NULL", build.ProjectID, build.Ref, "pending").Find(&pending).Error; operationErr != nil {
+				return operationErr
 			}
-			for _, v := range pending {
-				if e := tx.Model(&v).Updates(map[string]any{"status": "cancelled", "finished_at": time.Now(), "cancel_reason": "superseded"}).Error; e != nil {
-					return e
+			for _, pendingBuild := range pending {
+				if operationErr := transaction.Model(&pendingBuild).Updates(map[string]any{"status": "cancelled", "finished_at": time.Now(), "cancel_reason": "superseded"}).Error; operationErr != nil {
+					return operationErr
 				}
-				if e := tx.Model(&storage.Step{}).Where("build_id = ?", v.ID).Update("status", "skipped").Error; e != nil {
-					return e
+				if operationErr := transaction.Model(&storage.Step{}).Where("build_id = ?", pendingBuild.ID).Update("status", "skipped").Error; operationErr != nil {
+					return operationErr
 				}
-				if e := event(tx, v.ID, "cancelled", "superseded"); e != nil {
-					return e
+				if operationErr := event(transaction, pendingBuild.ID, "cancelled", "superseded"); operationErr != nil {
+					return operationErr
 				}
-			}
-		}
-		b.ID = 0
-		b.Project = storage.Project{}
-		b.Steps = nil
-		b.Status = "pending"
-		b.QueuedAt = time.Now()
-		b.StartedAt = nil
-		b.FinishedAt = nil
-		b.CancelReason = ""
-		if e := tx.Omit("Project", "Steps").Create(&b).Error; e != nil {
-			return e
-		}
-		for i, name := range storage.StepNames {
-			if e := tx.Create(&storage.Step{BuildID: b.ID, Name: name, Position: i, Status: "pending"}).Error; e != nil {
-				return e
 			}
 		}
-		return event(tx, b.ID, "queued", b.TriggeredBy)
+		build.ID = 0
+		build.Project = storage.Project{}
+		build.Steps = nil
+		build.Status = "pending"
+		build.QueuedAt = time.Now()
+		build.StartedAt = nil
+		build.FinishedAt = nil
+		build.CancelReason = ""
+		build.ArtifactsExpiredAt = nil
+		build.LogsExpiredAt = nil
+		if operationErr := transaction.Omit("Project", "Steps").Create(&build).Error; operationErr != nil {
+			return operationErr
+		}
+		for position, name := range storage.StepNames {
+			if operationErr := transaction.Create(&storage.Step{BuildID: build.ID, Name: name, Position: position, Status: "pending"}).Error; operationErr != nil {
+				return operationErr
+			}
+		}
+		return event(transaction, build.ID, "queued", build.TriggeredBy)
 	})
 	if err == nil {
-		q.notify(b.ID)
+		queue.notify(build.ID)
 	}
-	return b, duplicate, err
+	return build, duplicate, err
 }
 
 var ErrCancelDenied = errors.New("cancellation not permitted for current build status")
 
-func (q *Queue) Cancel(id uint, reason string) error {
-	return q.CancelWithPolicy(id, reason, true, true)
+// Cancel запрашивает отмену ожидающей или выполняющейся сборки.
+func (queue *Queue) Cancel(id uint, reason string) error {
+	return queue.CancelWithPolicy(id, reason, true, true)
 }
 
-// Check status under the scheduler lock so a pending-only user cannot stop a newly running build.
-func (q *Queue) CancelWithPolicy(id uint, reason string, pending, running bool) error {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	err := q.DB.Transaction(func(tx *gorm.DB) error {
-		var b storage.Build
-		if e := tx.First(&b, id).Error; e != nil {
-			return e
+// CancelWithPolicy проверяет статус и права под блокировкой планировщика,
+// чтобы право отмены ожидающей задачи не позволяло остановить уже начавшуюся сборку.
+func (queue *Queue) CancelWithPolicy(id uint, reason string, pending, running bool) error {
+	queue.mu.Lock()
+	defer queue.mu.Unlock()
+	err := queue.DB.Transaction(func(transaction *gorm.DB) error {
+		var build storage.Build
+		if operationErr := transaction.First(&build, id).Error; operationErr != nil {
+			return operationErr
 		}
-		if (b.Status == "pending" && !pending) || ((b.Status == "running" || b.Status == "cancel_requested") && !running) {
+		if (build.Status == "pending" && !pending) || ((build.Status == "running" || build.Status == "cancel_requested") && !running) {
 			return ErrCancelDenied
 		}
-		previousStatus := b.Status
-		switch b.Status {
+		previousStatus := build.Status
+		switch build.Status {
 		case "pending":
-			if e := tx.Model(&b).Updates(map[string]any{"status": "cancelled", "finished_at": time.Now(), "cancel_reason": reason}).Error; e != nil {
-				return e
+			if operationErr := transaction.Model(&build).Updates(map[string]any{"status": "cancelled", "finished_at": time.Now(), "cancel_reason": reason}).Error; operationErr != nil {
+				return operationErr
 			}
-			if e := tx.Model(&storage.Step{}).Where("build_id = ?", id).Update("status", "skipped").Error; e != nil {
-				return e
+			if operationErr := transaction.Model(&storage.Step{}).Where("build_id = ?", id).Update("status", "skipped").Error; operationErr != nil {
+				return operationErr
 			}
 		case "running":
-			if e := tx.Model(&b).Updates(map[string]any{"status": "cancel_requested", "cancel_reason": reason}).Error; e != nil {
-				return e
+			if operationErr := transaction.Model(&build).Updates(map[string]any{"status": "cancel_requested", "cancel_reason": reason}).Error; operationErr != nil {
+				return operationErr
 			}
 		case "cancel_requested":
 			return nil
@@ -178,104 +200,111 @@ func (q *Queue) CancelWithPolicy(id uint, reason string, pending, running bool) 
 		if previousStatus == "pending" {
 			kind = "cancelled"
 		}
-		return event(tx, id, kind, reason)
+		return event(transaction, id, kind, reason)
 	})
 	if err == nil {
-		if cancel := q.active[id]; cancel != nil {
+		if cancel := queue.active[id]; cancel != nil {
 			cancel()
 		}
-		q.notify(id)
+		queue.notify(id)
 	}
 	return err
 }
 
-func (q *Queue) Recover() error {
-	return q.DB.Transaction(func(tx *gorm.DB) error {
+// Recover помечает прерванные при остановке сервера сборки и их шаги.
+func (queue *Queue) Recover() error {
+	return queue.DB.Transaction(func(transaction *gorm.DB) error {
 		var builds []storage.Build
-		if e := tx.Where("status IN ?", []string{"running", "cancel_requested"}).Find(&builds).Error; e != nil {
-			return e
+		if operationErr := transaction.Where("status IN ?", []string{"running", "cancel_requested"}).Find(&builds).Error; operationErr != nil {
+			return operationErr
 		}
-		for _, b := range builds {
-			if e := tx.Model(&b).Updates(map[string]any{"status": "failed", "cancel_reason": "interrupted", "finished_at": time.Now()}).Error; e != nil {
-				return e
+		for _, build := range builds {
+			if operationErr := interruptRelease(transaction, build.ID); operationErr != nil {
+				return operationErr
 			}
-			if e := tx.Model(&storage.Step{}).Where("build_id = ? AND status = ?", b.ID, "running").Updates(map[string]any{"status": "failed", "finished_at": time.Now(), "exit_code": -1}).Error; e != nil {
-				return e
+			if operationErr := transaction.Model(&build).Updates(map[string]any{"status": "failed", "cancel_reason": "interrupted", "finished_at": time.Now()}).Error; operationErr != nil {
+				return operationErr
 			}
-			if e := tx.Model(&storage.Step{}).Where("build_id = ? AND status = ?", b.ID, "pending").Update("status", "skipped").Error; e != nil {
-				return e
+			if operationErr := transaction.Model(&storage.Step{}).Where("build_id = ? AND status = ?", build.ID, "running").Updates(map[string]any{"status": "failed", "finished_at": time.Now(), "exit_code": -1}).Error; operationErr != nil {
+				return operationErr
 			}
-			if e := event(tx, b.ID, "failed", "interrupted"); e != nil {
-				return e
+			if operationErr := transaction.Model(&storage.Step{}).Where("build_id = ? AND status = ?", build.ID, "pending").Update("status", "skipped").Error; operationErr != nil {
+				return operationErr
+			}
+			if operationErr := event(transaction, build.ID, "failed", "interrupted"); operationErr != nil {
+				return operationErr
 			}
 		}
 		return nil
 	})
 }
 
-func (q *Queue) Start() {
+// Start запускает фоновый планировщик очереди.
+func (queue *Queue) Start() {
 	go func() {
-		defer close(q.done)
-		t := time.NewTicker(250 * time.Millisecond)
-		defer t.Stop()
+		defer close(queue.done)
+		dispatchTicker := time.NewTicker(250 * time.Millisecond)
+		defer dispatchTicker.Stop()
 		for {
 			select {
-			case <-q.stop:
+			case <-queue.stop:
 				return
-			case <-t.C:
-			case <-q.wake:
+			case <-dispatchTicker.C:
+			case <-queue.wake:
 			}
-			q.dispatch()
+			queue.dispatch()
 		}
 	}()
 }
 
-func (q *Queue) dispatch() {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if q.stopped {
+// dispatch занимает свободные слоты, исключая одновременный деплой одного проекта.
+func (queue *Queue) dispatch() {
+	queue.mu.Lock()
+	defer queue.mu.Unlock()
+	if queue.stopped {
 		return
 	}
-	for len(q.active) < q.Max {
-		var b storage.Build
+	for len(queue.active) < queue.Max {
+		var build storage.Build
 		// Deployments for a project must never overlap even when global parallelism > 1.
-		e := q.DB.Preload("Project").Where("status = ? AND project_id NOT IN (?)", "pending", q.DB.Model(&storage.Build{}).Select("project_id").Where("status IN ?", []string{"running", "cancel_requested"})).Order("CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, id ASC").First(&b).Error
-		if e != nil {
+		operationErr := queue.DB.Preload("Project").Where("status = ? AND project_id NOT IN (?)", "pending", queue.DB.Model(&storage.Build{}).Select("project_id").Where("status IN ?", []string{"running", "cancel_requested"})).Order("CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, id ASC").First(&build).Error
+		if operationErr != nil {
 			return
 		}
 		now := time.Now()
-		r := q.DB.Model(&b).Where("status = ?", "pending").Updates(map[string]any{"status": "running", "started_at": now})
-		if r.Error != nil || r.RowsAffected != 1 {
+		result := queue.DB.Model(&build).Where("status = ?", "pending").Updates(map[string]any{"status": "running", "started_at": now})
+		if result.Error != nil || result.RowsAffected != 1 {
 			return
 		}
-		event(q.DB, b.ID, "running", "")
-		slog.Info("build started", "build_id", b.ID, "project_id", b.ProjectID)
-		b.Status = "running"
-		b.StartedAt = &now
-		ctx, cancel := context.WithTimeout(context.Background(), q.Timeout)
-		q.active[b.ID] = cancel
-		q.wg.Add(1)
-		q.notify(b.ID)
-		go q.run(ctx, cancel, b)
+		event(queue.DB, build.ID, "running", "")
+		slog.Info("build started", "build_id", build.ID, "project_id", build.ProjectID)
+		build.Status = "running"
+		build.StartedAt = &now
+		ctx, cancel := context.WithTimeout(context.Background(), queue.Timeout)
+		queue.active[build.ID] = cancel
+		queue.wg.Add(1)
+		queue.notify(build.ID)
+		go queue.run(ctx, cancel, build)
 	}
 }
 
-func (q *Queue) run(ctx context.Context, cancel context.CancelFunc, b storage.Build) {
-	defer q.wg.Done()
+// run выполняет сборку и сохраняет итог с учётом отмены, таймаута и паники.
+func (queue *Queue) run(ctx context.Context, cancel context.CancelFunc, build storage.Build) {
+	defer queue.wg.Done()
 	defer cancel()
 	err := func() (err error) {
 		defer func() {
-			if v := recover(); v != nil {
-				err = fmt.Errorf("runner panic: %v", v)
+			if panicValue := recover(); panicValue != nil {
+				err = fmt.Errorf("runner panic: %v", panicValue)
 			}
 		}()
-		return q.Runner.Run(ctx, b)
+		return queue.Runner.Run(ctx, build)
 	}()
-	q.mu.Lock()
-	defer q.mu.Unlock()
+	queue.mu.Lock()
+	defer queue.mu.Unlock()
 	status, reason := "success", ""
 	var current storage.Build
-	q.DB.First(&current, b.ID)
+	queue.DB.First(&current, build.ID)
 	if err != nil {
 		status = "failed"
 		reason = err.Error()
@@ -292,45 +321,71 @@ func (q *Queue) run(ctx context.Context, cancel context.CancelFunc, b storage.Bu
 		status = "failed"
 		reason = "shutdown"
 	}
-	q.DB.Transaction(func(tx *gorm.DB) error {
-		if e := tx.Model(&b).Updates(map[string]any{"status": status, "cancel_reason": reason, "finished_at": time.Now()}).Error; e != nil {
-			return e
+	queue.DB.Transaction(func(transaction *gorm.DB) error {
+		if operationErr := interruptRelease(transaction, build.ID); operationErr != nil {
+			return operationErr
 		}
-		if e := tx.Model(&storage.Step{}).Where("build_id = ? AND status = ?", b.ID, "pending").Update("status", "skipped").Error; e != nil {
-			return e
+		if operationErr := transaction.Model(&build).Updates(map[string]any{"status": status, "cancel_reason": reason, "finished_at": time.Now()}).Error; operationErr != nil {
+			return operationErr
 		}
-		return event(tx, b.ID, status, reason)
+		if operationErr := transaction.Model(&storage.Step{}).Where("build_id = ? AND status = ?", build.ID, "pending").Update("status", "skipped").Error; operationErr != nil {
+			return operationErr
+		}
+		return event(transaction, build.ID, status, reason)
 	})
-	q.DB.Model(&storage.Step{}).Where("build_id = ? AND status = ?", b.ID, "running").Updates(map[string]any{"status": "failed", "finished_at": time.Now(), "exit_code": -1})
-	slog.Info("build finished", "build_id", b.ID, "status", status, "reason", reason)
-	delete(q.active, b.ID)
-	q.notify(b.ID)
+	queue.DB.Model(&storage.Step{}).Where("build_id = ? AND status = ?", build.ID, "running").Updates(map[string]any{"status": "failed", "finished_at": time.Now(), "exit_code": -1})
+	slog.Info("build finished", "build_id", build.ID, "status", status, "reason", reason)
+	delete(queue.active, build.ID)
+	queue.notify(build.ID)
 }
 
-func (q *Queue) Shutdown(ctx context.Context) error {
-	q.mu.Lock()
-	if !q.stopped {
-		q.stopped = true
-		close(q.stop)
+// Shutdown останавливает планировщик и ожидает сборки, отменяя их по истечении контекста.
+func (queue *Queue) Shutdown(ctx context.Context) error {
+	queue.mu.Lock()
+	if !queue.stopped {
+		queue.stopped = true
+		close(queue.stop)
 	}
-	q.mu.Unlock()
-	<-q.done
+	queue.mu.Unlock()
+	<-queue.done
 	finished := make(chan struct{})
-	go func() { q.wg.Wait(); close(finished) }()
+	go func() { queue.wg.Wait(); close(finished) }()
 	select {
 	case <-finished:
 		return nil
 	case <-ctx.Done():
-		q.mu.Lock()
-		for id, cancel := range q.active {
-			q.DB.Model(&storage.Build{}).Where("id = ?", id).Update("cancel_reason", "shutdown")
+		queue.mu.Lock()
+		for id, cancel := range queue.active {
+			queue.DB.Model(&storage.Build{}).Where("id = ?", id).Update("cancel_reason", "shutdown")
 			cancel()
 		}
-		q.mu.Unlock()
+		queue.mu.Unlock()
 		select {
 		case <-finished:
 		case <-time.After(10 * time.Second):
 		}
 		return ctx.Err()
 	}
+}
+
+// interruptRelease помечает незавершённый деплой и его активную цель после сбоя исполнителя или рестарта.
+func interruptRelease(db *gorm.DB, buildID uint) error {
+	var releases []storage.Release
+	if err := db.Where("build_id = ? AND status = ?", buildID, "deploying").Find(&releases).Error; err != nil {
+		return err
+	}
+	for _, release := range releases {
+		for index := range release.Targets {
+			if release.Targets[index].Status == "deploying" {
+				release.Targets[index].Status = "interrupted"
+			}
+		}
+		finished := time.Now()
+		release.Status = "interrupted"
+		release.FinishedAt = &finished
+		if err := db.Model(&release).Select("Status", "Targets", "FinishedAt").Updates(&release).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }

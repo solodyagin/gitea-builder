@@ -3,6 +3,7 @@ export const http = axios.create({ baseURL: '/api', withCredentials: true });
 
 let refreshPromise: Promise<string> | null = null;
 
+/** Обновляет access-токен, объединяя одновременные запросы обновления. */
 export async function refreshToken() {
 	if (!refreshPromise) {
 		refreshPromise = axios
@@ -18,12 +19,14 @@ export async function refreshToken() {
 	return refreshPromise;
 }
 
+// Добавляем актуальный access-токен к каждому API-запросу.
 http.interceptors.request.use((c) => {
 	const token = localStorage.getItem('gb_access');
 	if (token) c.headers.Authorization = `Bearer ${token}`;
 	return c;
 });
 
+// После 401 один раз обновляем токен; при отказе обновления переводим пользователя на вход.
 http.interceptors.response.use(
 	(r) => r,
 	async (e) => {
@@ -42,8 +45,10 @@ http.interceptors.response.use(
 	}
 );
 
+/** Извлекает сообщение API или текст неизвестной ошибки. */
 export const errorText = (e: unknown) => (axios.isAxiosError(e) ? e.response?.data?.error || e.message : String(e));
 
+/** Возвращает токен с запасом срока жизни в 30 секунд либо обновляет его. */
 export async function accessToken() {
 	const token = localStorage.getItem('gb_access');
 	if (token) {

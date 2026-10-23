@@ -1,0 +1,82 @@
+package builder
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"gitea-builder/internal/config"
+	"gitea-builder/internal/storage"
+	"gitea-builder/internal/testutil"
+)
+
+type blockingDeployment struct {
+	releaseFake
+	entered      chan struct{}
+	proceed      chan struct{}
+	serviceCalls atomic.Int32
+}
+
+func (fake *blockingDeployment) Service(context.Context, storage.Project, string, io.Writer, io.Writer) error {
+	fake.serviceCalls.Add(1)
+	return nil
+}
+
+func (fake *blockingDeployment) Upload(ctx context.Context, _ storage.Project, _ string, _ io.Writer) error {
+	close(fake.entered)
+	select {
+	case <-fake.proceed:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestDifferentProjectsShareDestinationLockUntilDeploymentCompletes(t *testing.T) {
+	db := testutil.DB(t)
+	project := testutil.Project(t, db)
+	settings := new(config.Config)
+	fake := &blockingDeployment{entered: make(chan struct{}), proceed: make(chan struct{})}
+	runner := &Docker{DB: db, Config: settings, Deployer: fake}
+	project.DeployHost = "app.example"
+	project.DeployPort = 22
+	project.DeployUser = "deploy"
+	project.DeployPath = "/opt/app"
+	project.ServiceName = "app.service"
+	target := releaseTargets(project, nil)
+	build := storage.Build{ProjectID: project.ID, Ref: "main", CommitSHA: "a", Status: "running", Priority: "normal"}
+	db.Create(&build)
+	otherProject := project
+	otherProject.ID = 0
+	otherProject.Name = "other"
+	db.Create(&otherProject)
+	other := storage.Build{ProjectID: otherProject.ID, Ref: "main", CommitSHA: "b", Status: "running", Priority: "normal"}
+	db.Create(&other)
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "app"), []byte("binary"), 0o755)
+	done := make(chan error, 1)
+	go func() {
+		done <- runner.deployRelease(context.Background(), build, project, target, dir, nil, io.Discard, io.Discard)
+	}()
+	<-fake.entered
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	err := runner.deployRelease(ctx, other, otherProject, target, dir, nil, io.Discard, io.Discard)
+	if !errors.Is(err, context.DeadlineExceeded) || fake.serviceCalls.Load() != 1 {
+		close(fake.proceed)
+		<-done
+		t.Fatal("second project touched shared service", err, fake.serviceCalls.Load())
+	}
+	close(fake.proceed)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if fake.serviceCalls.Load() != 3 {
+		t.Fatal("first lifecycle not completed", fake.serviceCalls.Load())
+	}
+}

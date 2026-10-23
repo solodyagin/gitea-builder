@@ -1,0 +1,42 @@
+package storage
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestReleaseArtifactIntegrity(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "app")
+	os.WriteFile(file, []byte("binary"), 0o755)
+	manifest, err := ArtifactManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(manifest) != 1 || len(manifest[0].SHA256) != 64 || manifest[0].Size != 6 {
+		t.Fatal(manifest)
+	}
+	if err := VerifyArtifacts(dir, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateReleaseArtifacts(manifest, []ResolvedTarget{{Target: DeployTarget{Artifact: "missing"}}}); err == nil {
+		t.Fatal("missing artifact accepted")
+	}
+	os.WriteFile(file, []byte("changed"), 0o755)
+	if VerifyArtifacts(dir, manifest) == nil {
+		t.Fatal("changed content accepted")
+	}
+	os.Remove(file)
+	os.Symlink("outside", file)
+	if _, err := ArtifactManifest(dir); err == nil {
+		t.Fatal("symlink accepted")
+	}
+	os.Remove(file)
+	if _, err := ArtifactManifest(dir); err == nil {
+		t.Fatal("empty release accepted")
+	}
+	if err := ValidateHealthCheck(&HealthCheck{URL: "http://localhost/health?secret=x", ExpectedStatus: 200, TimeoutSeconds: 10, Successes: 1}); err == nil {
+		t.Fatal("query accepted")
+	}
+}

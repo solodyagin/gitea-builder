@@ -1,45 +1,106 @@
-# Repository Guidelines
+# Правила работы с репозиторием
 
-## Project Structure & Module Organization
+## Назначение и границы изменений
 
-Follow the applicable [Standard Go Project Layout](https://github.com/golang-standards/project-layout) patterns; add directories only when needed. Update this map when moving files.
+Gitea Builder принимает события Gitea, выполняет сборки в Docker и развёртывает
+артефакты по SSH или в S3. Бэкенд и CLI написаны на Go, интерфейс — на Vue 3 и TypeScript.
 
-- `cmd/server` and `cmd/gb`: Go server and `gb` CLI entry points.
-- `internal/`: API/auth, persistent queue, Docker builder, SSH/S3 deployer, storage, configuration, and logging. Keep authorization checks in the API and execution logic in queue/builder/deployer packages.
-- `web/src`: Vue 3/TypeScript views, components, and Pinia stores. `web/dist` is embedded into Go binaries; rebuild the frontend before compiling changed UI assets.
-- `internal/migrations/sqlite` and `internal/migrations/postgres`: numbered SQL migration pairs. Add matching migrations for both databases; preserve existing data.
-- `test/e2e`, `web/tests`, `examples`, and `scripts`: integration fixtures, browser scenarios, sample application/service, and validation helpers.
+- Перед изменениями изучи ближайший код, тесты и конфигурацию инструментов.
+- Сохраняй существующее поведение, API и данные, если задача не требует их менять.
+- Ограничивай изменения задачей. Не включай посторонний рефакторинг, обновления
+  зависимостей или переформатирование всего репозитория.
+- Не перезаписывай чужие незакоммиченные изменения. При конфликте с задачей уточни намерение.
+- Не редактируй сгенерированные файлы вручную; меняй исходники и запускай генератор.
+- При изменении структуры или команд обновляй этот файл и соответствующую документацию.
 
-- `build/package/Dockerfile`: container packaging; use the repository root as build context.
-- `deployments/`: Compose services; root `docker-compose.yml` includes them with root-relative paths. Requires Compose 2.20+.
-- `docs/`: validation results and work status. Keep `web/embed.go` beside `web/dist` for Go embedding; no public `pkg/` API is maintained.
+## Карта проекта
 
-## Build, Test, and Development Commands
+- `cmd/server`, `cmd/gb` — точки входа сервера и CLI.
+- `internal/api`, `internal/auth` — HTTP API, аутентификация и проверка прав.
+  SSH-релизы хранятся в `releases`; запуск отката через `/api/releases/:id/rollback`
+  использует общую очередь и сохранённые артефакты. Описание: `docs/releases.md`.
+  Журнал авторизации хранится в `auth_events`; `/api/auth-events` и страница
+  `/auth-events` доступны только администраторам.
+- `internal/queue`, `internal/builder`, `internal/deployer` — очередь, сборка и деплой.
+  Проверки прав остаются в API, исполнение — в профильных пакетах; отмена в очереди
+  также должна атомарно учитывать права на текущее состояние задачи.
+- `internal/retention` — защищённая очистка локальных артефактов/логов и учёт диска.
+  Очистка, закрепление релиза и постановка отката синхронизированы через `storage.AssetGuard`.
+  Общие назначения блокируются в `internal/deployer/locks.go`; описание: `docs/storage.md`.
+- `internal/storage`, `internal/config`, `internal/log` — модели, хранение, конфигурация и логирование.
+- `internal/migrations/{sqlite,postgres}` — встроенные SQL-миграции для обеих СУБД.
+- `web/src` — компоненты, страницы и Pinia stores; `web/dist` — результат сборки SPA.
+  `web/embed.go` должен оставаться рядом с `dist` для встраивания интерфейса в Go-бинарники.
+- `internal/testutil`, `test/e2e`, `web/tests` — тестовые помощники и интеграционные сценарии.
+- `build/package/Dockerfile` — образ приложения; контекст сборки — корень репозитория.
+- `deployments` — Compose-сервисы; корневой `docker-compose.yml` подключает их
+  с путями относительно корня. Требуется Docker Compose 2.20+.
+- `scripts`, `examples`, `docs` — вспомогательные команды, примеры и документация проверок.
 
-Prerequisites: Go 1.23+, a C compiler for SQLite/CGO, Node.js 22+, pnpm, and Docker for container tests.
+Новые каталоги добавляй по необходимости. Публичного Go API в `pkg` нет.
 
-- `make init`: generate local configuration and secrets without overwriting existing files. Load `.env` before local execution.
-- `make build`: build the SPA and `bin/server`/`bin/gb`.
-- `make run`: run the backend with Air reload; `pnpm --dir web dev` starts Vite.
-- `make test`: Go race tests and required coverage checks.
-- `make test-web`: Vitest tests.
-- `make test-e2e`: Docker/testcontainers integration and Playwright tests. Install Chromium with `pnpm --dir web exec playwright install chromium` first.
-- `make fmt`: run `go fmt` for normal and E2E Go packages.
-- `make lint`: golangci-lint v2, ESLint, and Prettier checks.
-- `docker compose up --build -d`: build and start the application with PostgreSQL.
+## Окружение и команды
 
-## Coding Style & Naming Conventions
+Версию Go бери из `go.mod` (сейчас 1.27). Нужны C-компилятор для SQLite/CGO,
+Node.js 22+, pnpm; для контейнерных проверок — Docker.
 
-Run `goimports -w -local "gitea-builder" .` and `gofumpt -w .` (tabs); use lowercase package names and descriptive exported identifiers. Follow existing Vue composition API patterns, two-space indentation, and PascalCase component filenames. Prettier specifies single quotes, no semicolons, and a 100-column print width. Use snake_case JSON fields consistently across API and frontend types.
+- `make init` — создать локальные настройки и секреты, не перезаписывая существующие файлы.
+  Перед локальным запуском загрузи `.env` в окружение.
+- `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,gb}`.
+- `make run` — запустить бэкенд с Air; `pnpm --dir web dev` — Vite для интерфейса.
+- `make test` — Go-тесты с race detector и проверкой покрытия.
+- `make test-web` — Vitest.
+- `make test-e2e` — Go-интеграционные тесты и Playwright. Заранее установи браузер:
+  `pnpm --dir web exec playwright install chromium`.
+- `make fmt` — форматирование Go, включая E2E-пакет.
+- `make lint` — golangci-lint v2, ESLint и проверка Prettier.
+- `docker compose up --build -d` — собрать и запустить приложение с PostgreSQL.
 
-## Testing Guidelines
+После изменения frontend-исходников пересобери SPA перед сборкой Go-бинарников.
 
-Use Go `*_test.go` files alongside packages, Vitest `*.test.ts` alongside frontend code, and Playwright `*.spec.ts` under `web/tests`. Maintain at least 70% coverage in queue, builder, and deployer. Test permission boundaries, migration compatibility, cancellation races, and secret handling when affected. Use isolated databases and fixtures rather than production data.
+## Читаемость и стиль
 
-## Commit & Pull Request Guidelines
+- Используй осмысленные имена по роли значения: `project`, `build`, `requestContext`,
+  `query`, `reader`, `bytesWritten`. Избегай однобуквенных имён в рабочем Go-коде,
+  включая получателей методов. Общепринятые `err`, `ctx`, `db`, `ID`, `URL`
+  допустимы; `t` в Go-тестах и `T` как параметр типа также допустимы.
+- В рабочем коде перед объявлением именованной функции или метода добавляй краткое описание на русском.
+  В Go начинай комментарий с имени функции; во фронтенде используй JSDoc.
+  Укажи назначение и значимые условия: права, побочные эффекты, отмену, повторы,
+  порядок действий или владение ресурсами. Не пересказывай каждую строку реализации.
+- Комментарии к нетривиальным замыканиям объясняют причину или ограничение.
+  Простые callbacks `map`, `filter` и очевидные обработчики не требуют отдельных описаний.
+- При изменении поведения обновляй описание вместе с кодом.
+- Go: имена пакетов — в нижнем регистре, экспортируемые идентификаторы — описательные.
+  Форматируй изменённые файлы через `goimports -w -local "gitea-builder"` и `gofumpt -w`.
+- Vue: Composition API, `<script setup lang="ts">`, компоненты в PascalCase.
+  Следуй `web/.prettierrc.json`: табуляция, одинарные кавычки, точки с запятой,
+  ширина строки 180. Не поддерживай форматирование вручную вопреки конфигурации.
+- JSON-поля API и frontend-типов называй в `snake_case`; сохраняй совместимость контрактов.
+- Закрывай файлы и соединения, освобождай таймеры и подписки; передавай контекст
+  в операции ввода-вывода. Не скрывай ошибки без понятного обоснования.
 
-Existing commit subjects are numeric (`1`, `2`, `3`); no descriptive convention is established. Prefer concise imperative subjects describing the change. PRs should explain behavior, reference relevant issues, list validation performed, document migrations, and include screenshots for UI changes.
+## Миграции и безопасность
 
-## Security & Configuration
+- Добавляй согласованные нумерованные пары `up`/`down` для SQLite и PostgreSQL.
+  Не переписывай уже применённые миграции; сохраняй существующие данные.
+- Права проверяются на сервере. Ограничения интерфейса не заменяют авторизацию API.
+- Сохраняй AES-GCM для секретов, проверку SSH host key и защиту от подмены путей артефактов.
+- Не включай в коммиты `.env`, ключи, базы данных, логи, бинарники и результаты сборки.
+- Не раскрывай пароли, токены, приватные ключи и расшифрованные секреты в API,
+  ошибках, логах, документации и тестовых артефактах.
 
-Never commit `.env`, private keys, databases, or generated artifacts. Preserve AES-GCM encryption, server-side authorization, and SSH host-key verification. Do not expose credentials in API responses or logs.
+## Проверки и завершение работы
+
+- Go-тесты размещай рядом с кодом в `*_test.go`, Vitest — в `*.test.ts`,
+  Playwright — в `web/tests/*.spec.ts`.
+- Для queue, builder и deployer поддерживай покрытие не ниже 70%.
+- При изменении соответствующей логики проверяй границы прав, совместимость миграций,
+  гонки отмены, обработку секретов и очистку ресурсов. Используй изолированные БД и фикстуры.
+- Для рефакторинга запускай существующие тесты затронутых пакетов. Для изменений
+  поведения добавляй проверки результата и граничных случаев, а не деталей реализации.
+- Перед завершением проверь diff, форматирование и применимые тесты/линтеры.
+  Если проверку нельзя запустить, укажи причину; не сообщай об успехе без результата.
+- В отчёте кратко перечисли изменения, выполненные проверки и оставшиеся ограничения.
+- Коммиты называй кратко и по сути изменения. В PR опиши проблему и результат,
+  укажи связанные задачи, проверки и миграции; для визуальных изменений приложи скриншоты.

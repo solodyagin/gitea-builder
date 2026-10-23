@@ -25,11 +25,14 @@ type Hub struct {
 	subs map[chan uint]struct{}
 }
 
+// NewHub создаёт реестр подписчиков на изменения сборок.
 func NewHub() *Hub { return &Hub{subs: map[chan uint]struct{}{}} }
-func (h *Hub) Publish(id uint) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for ch := range h.subs {
+
+// Publish уведомляет подписчиков, пропуская сообщения при переполнении их буферов.
+func (hub *Hub) Publish(id uint) {
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	for ch := range hub.subs {
 		select {
 		case ch <- id:
 		default:
@@ -37,23 +40,25 @@ func (h *Hub) Publish(id uint) {
 	}
 }
 
-func (h *Hub) subscribe() (chan uint, func()) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
+// subscribe регистрирует подписчика и возвращает функцию отписки.
+func (hub *Hub) subscribe() (chan uint, func()) {
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
 	ch := make(chan uint, 16)
-	h.subs[ch] = struct{}{}
-	return ch, func() { h.mu.Lock(); delete(h.subs, ch); h.mu.Unlock() }
+	hub.subs[ch] = struct{}{}
+	return ch, func() { hub.mu.Lock(); delete(hub.subs, ch); hub.mu.Unlock() }
 }
 
-func (a *API) buildStream(c *gin.Context) {
-	up := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return a.allowedOrigin(c) }}
-	conn, e := up.Upgrade(c.Writer, c.Request, nil)
-	if e != nil {
+// buildStream передаёт WebSocket-уведомления о видимых сборках, пока сессия действительна.
+func (serverAPI *API) buildStream(requestContext *gin.Context) {
+	upgrader := websocket.Upgrader{CheckOrigin: func(request *http.Request) bool { return serverAPI.allowedOrigin(requestContext) }}
+	conn, err := upgrader.Upgrade(requestContext.Writer, requestContext.Request, nil)
+	if err != nil {
 		return
 	}
 	defer conn.Close()
-	ch, unsub := a.Hub.subscribe()
-	defer unsub()
+	ch, unsubscribe := serverAPI.Hub.subscribe()
+	defer unsubscribe()
 	done := make(chan struct{})
 	conn.SetReadLimit(1024)
 	conn.SetReadDeadline(time.Now().Add(45 * time.Second))
@@ -61,34 +66,34 @@ func (a *API) buildStream(c *gin.Context) {
 	go func() {
 		defer close(done)
 		for {
-			if _, _, e := conn.ReadMessage(); e != nil {
+			if _, _, err := conn.ReadMessage(); err != nil {
 				return
 			}
 		}
 	}()
-	t := time.NewTicker(15 * time.Second)
-	defer t.Stop()
-	cl := c.MustGet("claims").(*auth.Claims)
+	pingTicker := time.NewTicker(15 * time.Second)
+	defer pingTicker.Stop()
+	claims := requestContext.MustGet("claims").(*auth.Claims)
 	for {
 		select {
 		case <-done:
 			return
-		case <-c.Request.Context().Done():
+		case <-requestContext.Request.Context().Done():
 			return
 		case id := <-ch:
-			if !a.sessionValid(cl) {
+			if !serverAPI.sessionValid(claims) {
 				return
 			}
 			var count int64
-			if err := a.visibleBuilds(currentUser(c)).Model(&storage.Build{}).Where("id = ?", id).Count(&count).Error; err != nil || count == 0 {
+			if err := serverAPI.visibleBuilds(currentUser(requestContext)).Model(&storage.Build{}).Where("id = ?", id).Count(&count).Error; err != nil || count == 0 {
 				continue
 			}
 			conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 			if conn.WriteJSON(gin.H{"type": "invalidate", "build_id": id}) != nil {
 				return
 			}
-		case <-t.C:
-			if !a.sessionValid(cl) {
+		case <-pingTicker.C:
+			if !serverAPI.sessionValid(claims) {
 				return
 			}
 			if conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second)) != nil {
@@ -98,179 +103,198 @@ func (a *API) buildStream(c *gin.Context) {
 	}
 }
 
-func (a *API) sessionValid(cl *auth.Claims) bool {
-	if time.Now().After(cl.ExpiresAt.Time) {
+// sessionValid проверяет срок access-токена и отсутствие отзыва сессии.
+func (serverAPI *API) sessionValid(claims *auth.Claims) bool {
+	if time.Now().After(claims.ExpiresAt.Time) {
 		return false
 	}
-	var n int64
-	return a.DB.Model(&storage.Session{}).Where("id = ? AND revoked = ?", cl.SessionID, false).Count(&n).Error == nil && n == 1
+	var sessionCount int64
+	return serverAPI.DB.Model(&storage.Session{}).Where("id = ? AND revoked = ?", claims.SessionID, false).Count(&sessionCount).Error == nil && sessionCount == 1
 }
 
-func (a *API) step(c *gin.Context) (storage.Step, bool) {
-	var s storage.Step
-	bid, ok := id(c, "id")
+// step загружает шаг после проверки принадлежности сборке и доступа пользователя.
+func (serverAPI *API) step(requestContext *gin.Context) (storage.Step, bool) {
+	var step storage.Step
+	buildID, ok := id(requestContext, "id")
 	if !ok {
-		return s, false
+		return step, false
 	}
-	if _, allowed := a.accessibleBuild(c, bid); !allowed {
-		return s, false
+	if _, allowed := serverAPI.accessibleBuild(requestContext, buildID); !allowed {
+		return step, false
 	}
-	sid, ok := id(c, "step_id")
+	stepID, ok := id(requestContext, "step_id")
 	if !ok {
-		return s, false
+		return step, false
 	}
-	if e := a.DB.Where("id = ? AND build_id = ?", sid, bid).First(&s).Error; e != nil {
-		dbError(c, e)
-		return s, false
+	if err := serverAPI.DB.Where("id = ? AND build_id = ?", stepID, buildID).First(&step).Error; err != nil {
+		dbError(requestContext, err)
+		return step, false
 	}
-	return s, true
+	return step, true
 }
 
-func cursor(c *gin.Context) (int64, bool) {
-	raw := c.Query("cursor")
-	if v := c.GetHeader("Last-Event-ID"); v != "" {
-		raw = v
+// cursor читает смещение журнала, отдавая приоритет заголовку Last-Event-ID.
+func cursor(requestContext *gin.Context) (int64, bool) {
+	raw := requestContext.Query("cursor")
+	if cursorValue := requestContext.GetHeader("Last-Event-ID"); cursorValue != "" {
+		raw = cursorValue
 	}
 	if raw == "" {
 		return 0, true
 	}
-	v, e := strconv.ParseInt(raw, 10, 64)
-	if e != nil || v < 0 || v > builder.MaxLogSize {
-		fail(c, 400, "invalid log cursor")
+	cursorValue, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || cursorValue < 0 || cursorValue > builder.MaxLogSize {
+		fail(requestContext, 400, "invalid log cursor")
 		return 0, false
 	}
-	return v, true
+	return cursorValue, true
 }
 
-func readLines(p string, offset int64, limit int) ([]builder.LogLine, int64, error) {
+// readLines читает полные JSONL-строки и возвращает смещение после последней строки.
+func readLines(logPath string, offset int64, limit int) ([]builder.LogLine, int64, error) {
 	lines := []builder.LogLine{}
-	if p == "" {
+	if logPath == "" {
 		return lines, offset, nil
 	}
-	f, e := os.Open(p)
-	if os.IsNotExist(e) {
+	logFile, err := os.Open(logPath)
+	if os.IsNotExist(err) {
 		return lines, offset, nil
 	}
-	if e != nil {
-		return nil, offset, e
+	if err != nil {
+		return nil, offset, err
 	}
-	defer f.Close()
-	if _, e = f.Seek(offset, io.SeekStart); e != nil {
-		return nil, offset, e
+	defer logFile.Close()
+	if _, err = logFile.Seek(offset, io.SeekStart); err != nil {
+		return nil, offset, err
 	}
-	r := bufio.NewReader(f)
+	reader := bufio.NewReader(logFile)
 	for len(lines) < limit {
-		b, e := r.ReadBytes('\n')
-		if e == io.EOF {
+		encodedLine, err := reader.ReadBytes('\n')
+		if err == io.EOF {
 			break
 		}
-		if e != nil {
-			return nil, offset, e
+		if err != nil {
+			return nil, offset, err
 		}
-		offset += int64(len(b))
-		var l builder.LogLine
-		if e = json.Unmarshal(b, &l); e != nil {
-			return nil, offset, e
+		offset += int64(len(encodedLine))
+		var logLine builder.LogLine
+		if err = json.Unmarshal(encodedLine, &logLine); err != nil {
+			return nil, offset, err
 		}
-		l.Cursor = offset
-		lines = append(lines, l)
+		logLine.Cursor = offset
+		lines = append(lines, logLine)
 	}
 	return lines, offset, nil
 }
 
-func (a *API) logs(c *gin.Context) {
-	s, ok := a.step(c)
+// logs возвращает порцию журнала или файл; удалённые по политике хранения логи дают HTTP 410.
+func (serverAPI *API) logs(requestContext *gin.Context) {
+	step, ok := serverAPI.step(requestContext)
 	if !ok {
 		return
 	}
-	off, ok := cursor(c)
+	if step.LogExpiredAt != nil {
+		fail(requestContext, 410, "logs expired under retention policy")
+		return
+	}
+	offset, ok := cursor(requestContext)
 	if !ok {
 		return
 	}
-	if c.Query("download") == "1" {
-		if s.LogFilePath == "" {
-			c.Data(200, "text/plain", nil)
+	if requestContext.Query("download") == "1" {
+		if step.LogFilePath == "" {
+			requestContext.Data(200, "text/plain", nil)
 			return
 		}
-		c.FileAttachment(s.LogFilePath, fmt.Sprintf("build-%d-%s.jsonl", s.BuildID, s.Name))
+		requestContext.FileAttachment(step.LogFilePath, fmt.Sprintf("build-%d-%s.jsonl", step.BuildID, step.Name))
 		return
 	}
-	lines, next, e := readLines(s.LogFilePath, off, parseLimit(c, 500, 2000))
-	if e != nil {
-		fail(c, 500, "unable to read logs")
+	lines, next, err := readLines(step.LogFilePath, offset, parseLimit(requestContext, 500, 2000))
+	if err != nil {
+		fail(requestContext, 500, "unable to read logs")
 		return
 	}
-	c.JSON(200, gin.H{"items": lines, "next_cursor": next, "done": storage.Terminal(s.Status), "truncated": s.Truncated})
+	requestContext.JSON(200, gin.H{"items": lines, "next_cursor": next, "done": storage.Terminal(step.Status), "truncated": step.Truncated})
 }
 
-func (a *API) logStream(c *gin.Context) {
-	s, ok := a.step(c)
+// logStream передаёт SSE с проверкой сессии и лимитом подключений, завершая поток при удалении логов.
+func (serverAPI *API) logStream(requestContext *gin.Context) {
+	step, ok := serverAPI.step(requestContext)
 	if !ok {
 		return
 	}
-	off, ok := cursor(c)
+	if step.LogExpiredAt != nil {
+		fail(requestContext, 410, "logs expired under retention policy")
+		return
+	}
+	offset, ok := cursor(requestContext)
 	if !ok {
 		return
 	}
-	v, _ := a.streams.LoadOrStore(s.BuildID, &atomic.Int32{})
-	counter := v.(*atomic.Int32)
+	streamEntry, _ := serverAPI.streams.LoadOrStore(step.BuildID, &atomic.Int32{})
+	counter := streamEntry.(*atomic.Int32)
 	if counter.Add(1) > 10 {
 		counter.Add(-1)
-		fail(c, 429, "at most 10 log streams per build")
+		fail(requestContext, 429, "at most 10 log streams per build")
 		return
 	}
 	defer counter.Add(-1)
-	c.Header("Content-Type", "text/event-stream")
-	c.Header("Cache-Control", "no-cache")
-	c.Header("X-Accel-Buffering", "no")
-	c.Writer.Flush()
-	tick := time.NewTicker(150 * time.Millisecond)
-	defer tick.Stop()
+	requestContext.Header("Content-Type", "text/event-stream")
+	requestContext.Header("Cache-Control", "no-cache")
+	requestContext.Header("X-Accel-Buffering", "no")
+	requestContext.Writer.Flush()
+	pollTicker := time.NewTicker(150 * time.Millisecond)
+	defer pollTicker.Stop()
 	ping := time.NewTicker(15 * time.Second)
 	defer ping.Stop()
-	cl := c.MustGet("claims").(*auth.Claims)
+	claims := requestContext.MustGet("claims").(*auth.Claims)
 	truncated := false
 	for {
-		if !a.sessionValid(cl) {
+		if !serverAPI.sessionValid(claims) {
 			return
 		}
-		if e := a.DB.First(&s, s.ID).Error; e != nil {
+		if err := serverAPI.DB.First(&step, step.ID).Error; err != nil {
 			return
 		}
-		lines, next, e := readLines(s.LogFilePath, off, 2000)
-		if e != nil {
+		if step.LogExpiredAt != nil {
+			requestContext.SSEvent("retention", gin.H{"error": "logs expired under retention policy"})
+			requestContext.Writer.Flush()
 			return
 		}
-		for _, l := range lines {
-			b, _ := json.Marshal(l)
-			fmt.Fprintf(c.Writer, "id: %d\n", l.Cursor)
-			if _, e = fmt.Fprintf(c.Writer, "data: %s\n\n", b); e != nil {
+		lines, next, err := readLines(step.LogFilePath, offset, 2000)
+		if err != nil {
+			return
+		}
+		for _, logLine := range lines {
+			encodedLine, _ := json.Marshal(logLine)
+			fmt.Fprintf(requestContext.Writer, "id: %d\n", logLine.Cursor)
+			if _, err = fmt.Fprintf(requestContext.Writer, "data: %s\n\n", encodedLine); err != nil {
 				return
 			}
 		}
-		off = next
-		if s.Truncated && !truncated {
-			fmt.Fprint(c.Writer, "event: truncated\ndata: {}\n\n")
+		offset = next
+		if step.Truncated && !truncated {
+			fmt.Fprint(requestContext.Writer, "event: truncated\ndata: {}\n\n")
 			truncated = true
 		}
-		if storage.Terminal(s.Status) && len(lines) < 2000 {
-			fmt.Fprint(c.Writer, "event: done\ndata: {}\n\n")
-			c.Writer.Flush()
+		if storage.Terminal(step.Status) && len(lines) < 2000 {
+			fmt.Fprint(requestContext.Writer, "event: done\ndata: {}\n\n")
+			requestContext.Writer.Flush()
 			return
 		}
-		c.Writer.Flush()
+		requestContext.Writer.Flush()
 		select {
-		case <-c.Request.Context().Done():
+		case <-requestContext.Request.Context().Done():
 			return
-		case <-tick.C:
+		case <-pollTicker.C:
 		case <-ping.C:
-			if !a.sessionValid(cl) {
-				fmt.Fprint(c.Writer, "event: expired\ndata: {}\n\n")
-				c.Writer.Flush()
+			if !serverAPI.sessionValid(claims) {
+				fmt.Fprint(requestContext.Writer, "event: expired\ndata: {}\n\n")
+				requestContext.Writer.Flush()
 				return
 			}
-			fmt.Fprint(c.Writer, ": ping\n\n")
-			c.Writer.Flush()
+			fmt.Fprint(requestContext.Writer, ": ping\n\n")
+			requestContext.Writer.Flush()
 		}
 	}
 }

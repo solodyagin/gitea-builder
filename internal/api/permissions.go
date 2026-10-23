@@ -7,42 +7,59 @@ import (
 	"gitea-builder/internal/storage"
 )
 
-func currentUser(c *gin.Context) storage.User { return c.MustGet("user").(storage.User) }
-func visibleProjects(db *gorm.DB, u storage.User) *gorm.DB {
-	if u.Role == "admin" {
+// currentUser извлекает пользователя, установленного middleware аутентификации.
+func currentUser(requestContext *gin.Context) storage.User {
+	return requestContext.MustGet("user").(storage.User)
+}
+
+// visibleProjects ограничивает запрос общими проектами и проектами пользователя.
+func visibleProjects(db *gorm.DB, user storage.User) *gorm.DB {
+	if user.Role == "admin" {
 		return db
 	}
-	return db.Where("owner_id IS NULL OR owner_id = ?", u.ID)
+	return db.Where("owner_id IS NULL OR owner_id = ?", user.ID)
 }
 
-func (a *API) visibleBuilds(u storage.User) *gorm.DB {
-	if u.Role == "admin" {
-		return a.DB
+// visibleBuilds ограничивает запрос сборками видимых пользователю проектов.
+func (serverAPI *API) visibleBuilds(user storage.User) *gorm.DB {
+	if user.Role == "admin" {
+		return serverAPI.DB
 	}
-	return a.DB.Where("project_id IN (?)", visibleProjects(a.DB.Model(&storage.Project{}), u).Select("id"))
+	return serverAPI.DB.Where("project_id IN (?)", visibleProjects(serverAPI.DB.Model(&storage.Project{}), user).Select("id"))
 }
 
-func owns(u storage.User, p storage.Project) bool    { return p.OwnerID != nil && *p.OwnerID == u.ID }
-func manages(u storage.User, p storage.Project) bool { return u.Role == "admin" || owns(u, p) }
-func canRun(u storage.User, p storage.Project) bool {
-	return manages(u, p) || (p.OwnerID == nil && u.Role == "operator")
+// owns проверяет принадлежность личного проекта пользователю.
+func owns(user storage.User, project storage.Project) bool {
+	return project.OwnerID != nil && *project.OwnerID == user.ID
 }
 
-func cancellationRights(u storage.User, p storage.Project) (bool, bool) {
-	if manages(u, p) {
+// manages проверяет права администратора или владельца проекта.
+func manages(user storage.User, project storage.Project) bool {
+	return user.Role == "admin" || owns(user, project)
+}
+
+// canRun проверяет право запуска сборок личного или общего проекта.
+func canRun(user storage.User, project storage.Project) bool {
+	return manages(user, project) || (project.OwnerID == nil && user.Role == "operator")
+}
+
+// cancellationRights возвращает права на отмену ожидающих и остановку выполняющихся сборок.
+func cancellationRights(user storage.User, project storage.Project) (bool, bool) {
+	if manages(user, project) {
 		return true, true
 	}
-	if p.OwnerID != nil {
+	if project.OwnerID != nil {
 		return false, false
 	}
-	return u.CanCancelSharedTasks || u.Role == "operator", u.CanStopSharedBuilds || u.Role == "operator"
+	return user.CanCancelSharedTasks || user.Role == "operator", user.CanStopSharedBuilds || user.Role == "operator"
 }
 
-func (a *API) accessibleBuild(c *gin.Context, bid uint) (storage.Build, bool) {
-	var b storage.Build
-	if err := preload(a.visibleBuilds(currentUser(c))).First(&b, bid).Error; err != nil {
-		dbError(c, err)
-		return b, false
+// accessibleBuild загружает сборку с проектом и шагами в пределах видимости пользователя.
+func (serverAPI *API) accessibleBuild(requestContext *gin.Context, buildID uint) (storage.Build, bool) {
+	var build storage.Build
+	if err := preload(serverAPI.visibleBuilds(currentUser(requestContext))).First(&build, buildID).Error; err != nil {
+		dbError(requestContext, err)
+		return build, false
 	}
-	return b, true
+	return build, true
 }

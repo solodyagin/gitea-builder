@@ -4,6 +4,7 @@
 	import { http, errorText } from '../api';
 	import { useAuthStore } from '../stores/auth';
 	import DeployServers from '../components/DeployServers.vue';
+	import StorageSettings from '../components/StorageSettings.vue';
 
 	const auth = useAuthStore();
 	const dark = ref(localStorage.getItem('gb_theme') !== 'light');
@@ -13,11 +14,13 @@
 	const busy = ref(false);
 	const router = useRouter();
 
+	/** Применяет выбранную тему и сохраняет её в браузере. */
 	function theme() {
 		document.documentElement.classList.toggle('dark', dark.value);
 		localStorage.setItem('gb_theme', dark.value ? 'dark' : 'light');
 	}
 
+	/** Меняет пароль и переводит пользователя на вход после отзыва сессий. */
 	async function save() {
 		busy.value = true;
 		try {
@@ -40,6 +43,7 @@
 		<div class="eyebrow">WORKSPACE / ПРЕДПОЧТЕНИЯ</div>
 		<h1>Настройки</h1>
 		<DeployServers v-if="auth.isAdmin" />
+		<StorageSettings v-if="auth.isAdmin" />
 		<div class="settings-card">
 			<h2>Внешний вид</h2>
 			<ElSwitch

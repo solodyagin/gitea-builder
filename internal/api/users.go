@@ -13,6 +13,7 @@ import (
 )
 
 type userInput struct {
+	ZitadelSubject       string `json:"zitadel_subject"`
 	Username             string `json:"username"`
 	Password             string `json:"password"`
 	Role                 string `json:"role"`
@@ -21,84 +22,100 @@ type userInput struct {
 	CanCancelSharedTasks bool   `json:"can_cancel_shared_tasks"`
 }
 
-func (a *API) users(c *gin.Context) {
+// users возвращает список пользователей без хешей паролей.
+func (serverAPI *API) users(requestContext *gin.Context) {
 	var users []storage.User
-	if err := a.DB.Order("username").Find(&users).Error; err != nil {
-		dbError(c, err)
+	if err := serverAPI.DB.Order("username").Find(&users).Error; err != nil {
+		dbError(requestContext, err)
 		return
 	}
-	c.JSON(200, gin.H{"items": users})
+	requestContext.JSON(200, gin.H{"items": users})
 }
-func (a *API) createUser(c *gin.Context) { a.saveUser(c, true) }
-func (a *API) updateUser(c *gin.Context) { a.saveUser(c, false) }
-func (a *API) saveUser(c *gin.Context, create bool) {
-	var in userInput
+
+// createUser создаёт пользователя через общий обработчик сохранения.
+func (serverAPI *API) createUser(requestContext *gin.Context) {
+	serverAPI.saveUser(requestContext, true)
+}
+
+// updateUser обновляет пользователя через общий обработчик сохранения.
+func (serverAPI *API) updateUser(requestContext *gin.Context) {
+	serverAPI.saveUser(requestContext, false)
+}
+
+// saveUser сохраняет пользователя, защищает последнего администратора и отзывает сессии при изменении.
+func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
+	var input userInput
 	var fields map[string]json.RawMessage
-	if c.ShouldBindJSON(&fields) != nil {
-		fail(c, 400, "invalid user")
+	if requestContext.ShouldBindJSON(&fields) != nil {
+		fail(requestContext, 400, "invalid user")
 		return
 	}
 	raw, _ := json.Marshal(fields)
-	if json.Unmarshal(raw, &in) != nil {
-		fail(c, 400, "invalid user")
+	if json.Unmarshal(raw, &input) != nil {
+		fail(requestContext, 400, "invalid user")
 		return
 	}
-	in.Username = strings.TrimSpace(in.Username)
-	if in.Role == "" {
-		in.Role = "viewer"
+	input.Username = strings.TrimSpace(input.Username)
+	if input.Role == "" {
+		input.Role = "viewer"
 	}
-	if in.Role != "admin" && in.Role != "viewer" && in.Role != "operator" {
-		fail(c, 400, "invalid role")
+	if input.Role != "admin" && input.Role != "viewer" && input.Role != "operator" {
+		fail(requestContext, 400, "invalid role")
 		return
 	}
-	if create && (len(in.Username) < 1 || len(in.Username) > 100) {
-		fail(c, 400, "username must contain 1–100 characters")
+	if create && (len(input.Username) < 1 || len(input.Username) > 100) {
+		fail(requestContext, 400, "username must contain 1–100 characters")
+		return
+	}
+	if len(input.ZitadelSubject) > 255 || strings.TrimSpace(input.ZitadelSubject) != input.ZitadelSubject {
+		fail(requestContext, 400, "invalid Zitadel subject")
 		return
 	}
 	var hash []byte
-	if create || in.Password != "" {
-		if len(in.Password) < 12 || len(in.Password) > 72 {
-			fail(c, 400, "password must contain 12–72 bytes")
+	if (create && input.ZitadelSubject == "") || input.Password != "" {
+		if len(input.Password) < 12 || len(input.Password) > 72 {
+			fail(requestContext, 400, "password must contain 12–72 bytes")
 			return
 		}
 		var err error
-		hash, err = bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+		hash, err = bcrypt.GenerateFromPassword([]byte(input.Password), 12)
 		if err != nil {
-			fail(c, 400, "invalid password")
+			fail(requestContext, 400, "invalid password")
 			return
 		}
 	}
-	var uid uint
+	var userID uint
 	if !create {
 		var ok bool
-		uid, ok = id(c, "id")
+		userID, ok = id(requestContext, "id")
 		if !ok {
 			return
 		}
 	}
-	a.usersMu.Lock()
-	defer a.usersMu.Unlock()
-	var u storage.User
+	serverAPI.usersMu.Lock()
+	defer serverAPI.usersMu.Unlock()
+	var user storage.User
 	forbidden := errors.New("last administrator cannot be demoted")
-	err := a.DB.Transaction(func(tx *gorm.DB) error {
+	bindingUnavailable := errors.New("configure Zitadel before linking users")
+	err := serverAPI.DB.Transaction(func(transaction *gorm.DB) error {
 		// Recheck the caller after acquiring the lock: another administrator may have demoted them.
 		var caller storage.User
-		if err := tx.First(&caller, currentUser(c).ID).Error; err != nil {
+		if err := transaction.First(&caller, currentUser(requestContext).ID).Error; err != nil {
 			return err
 		}
 		if caller.Role != "admin" {
 			return forbidden
 		}
 		if !create {
-			if err := tx.First(&u, uid).Error; err != nil {
+			if err := transaction.First(&user, userID).Error; err != nil {
 				return err
 			}
 			if _, present := fields["role"]; !present {
-				in.Role = u.Role
+				input.Role = user.Role
 			}
-			if u.Role == "admin" && in.Role != "admin" {
+			if user.Role == "admin" && input.Role != "admin" {
 				var count int64
-				if err := tx.Model(&storage.User{}).Where("role = ?", "admin").Count(&count).Error; err != nil {
+				if err := transaction.Model(&storage.User{}).Where("role = ?", "admin").Count(&count).Error; err != nil {
 					return err
 				}
 				if count <= 1 {
@@ -106,44 +123,59 @@ func (a *API) saveUser(c *gin.Context, create bool) {
 				}
 			}
 		} else {
-			u.Username = in.Username
+			user.Username = input.Username
 		}
-		u.Role = in.Role
+		if _, present := fields["zitadel_subject"]; create || present {
+			if input.ZitadelSubject == "" {
+				user.ZitadelIssuer = ""
+			} else if input.ZitadelSubject != user.ZitadelSubject || user.ZitadelIssuer == "" {
+				if !serverAPI.Config.Zitadel.Enabled {
+					return bindingUnavailable
+				}
+				user.ZitadelIssuer = serverAPI.Config.Zitadel.Issuer
+			}
+			user.ZitadelSubject = input.ZitadelSubject
+		}
+		user.Role = input.Role
 		if _, present := fields["can_create_projects"]; create || present {
-			u.CanCreateProjects = in.CanCreateProjects
+			user.CanCreateProjects = input.CanCreateProjects
 		}
 		if _, present := fields["can_stop_shared_builds"]; create || present {
-			u.CanStopSharedBuilds = in.CanStopSharedBuilds
+			user.CanStopSharedBuilds = input.CanStopSharedBuilds
 		}
 		if _, present := fields["can_cancel_shared_tasks"]; create || present {
-			u.CanCancelSharedTasks = in.CanCancelSharedTasks
+			user.CanCancelSharedTasks = input.CanCancelSharedTasks
 		}
 		if hash != nil {
-			u.PasswordHash = string(hash)
+			user.PasswordHash = string(hash)
 		}
-		if err := tx.Save(&u).Error; err != nil {
+		if err := transaction.Save(&user).Error; err != nil {
 			return err
 		}
 		if !create {
-			return tx.Model(&storage.Session{}).Where("user_id = ?", u.ID).Update("revoked", true).Error
+			return transaction.Model(&storage.Session{}).Where("user_id = ?", user.ID).Update("revoked", true).Error
 		}
 		return nil
 	})
+	if errors.Is(err, bindingUnavailable) {
+		fail(requestContext, 400, err.Error())
+		return
+	}
 	if errors.Is(err, forbidden) {
-		fail(c, 409, err.Error())
+		fail(requestContext, 409, err.Error())
 		return
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		dbError(c, err)
+		dbError(requestContext, err)
 		return
 	}
 	if err != nil {
-		fail(c, 409, "user could not be saved (check unique username)")
+		fail(requestContext, 409, "user could not be saved (check unique username and Zitadel identity)")
 		return
 	}
 	code := 200
 	if create {
 		code = 201
 	}
-	c.JSON(code, u)
+	requestContext.JSON(code, user)
 }
