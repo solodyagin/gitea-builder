@@ -80,13 +80,13 @@
 
 ```json
 {
-  "auto_rollback": true,
-  "health_check": {
-    "url": "http://app.internal:3001/health",
-    "expected_status": 200,
-    "timeout_seconds": 30,
-    "successes": 2
-  }
+	"auto_rollback": true,
+	"health_check": {
+		"url": "http://app.internal:3001/health",
+		"expected_status": 200,
+		"timeout_seconds": 30,
+		"successes": 2
+	}
 }
 ```
 
@@ -106,3 +106,6 @@ Down удаляет историю релизов и новые настройк
 Закрепление релиза и метки истечения артефактов добавлены миграцией 000009.
 Текущие версии и исходные артефакты активных/ожидающих откатов защищены от очистки.
 После удаления файлов по политике хранения история остаётся, но откат недоступен.
+
+Окружения staging/production, права production и продвижение готовых артефактов
+описаны в [environments.md](environments.md). Откат остаётся в исходном окружении.

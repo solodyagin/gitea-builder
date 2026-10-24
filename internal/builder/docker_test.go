@@ -119,11 +119,13 @@ func TestDockerMessages(t *testing.T) {
 }
 
 func TestPipelineWithDockerAPI(t *testing.T) {
-	for _, scenario := range []string{"success", "failure", "s3"} {
-		failExec := scenario == "failure"
+	for _, scenario := range []string{"success", "failure", "s3", "private", "private-failure"} {
+		failExec := scenario == "failure" || scenario == "private-failure"
+		private := strings.HasPrefix(scenario, "private")
 		useS3 := scenario == "s3"
 		t.Run(scenario, func(t *testing.T) {
 			var removed atomic.Int32
+			var credentialsInstalled atomic.Bool
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				p := r.URL.Path
 				if !strings.HasSuffix(p, "/_ping") && !strings.HasPrefix(p, "/v1.47/") {
@@ -155,6 +157,17 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					}
 					fmt.Fprint(w, `{"Id":"container"}`)
 				case strings.HasSuffix(p, "/exec") && r.Method == "POST":
+					body, _ := io.ReadAll(r.Body)
+					if strings.Contains(string(body), "private-test-token") || strings.Contains(string(body), "private-test-user") {
+						t.Error("credentials leaked in exec command")
+					}
+					if strings.Contains(string(body), "tar -x -f - -C /tmp") {
+						fmt.Fprint(w, `{"Id":"exec-install"}`)
+						return
+					}
+					if private && (!credentialsInstalled.Load() || !strings.Contains(string(body), "GIT_ASKPASS")) && removed.Load() == 0 {
+						t.Error("private checkout started before credentials were installed")
+					}
 					fmt.Fprint(w, `{"Id":"exec"}`)
 				case strings.Contains(p, "/exec/") && strings.HasSuffix(p, "/start"):
 					io.Copy(io.Discard, r.Body)
@@ -165,7 +178,35 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					}
 					defer conn.Close()
 					fmt.Fprint(rw, "HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
+					if strings.Contains(p, "exec-install") {
+						rw.Flush()
+						reader := tar.NewReader(rw)
+						found := map[string]string{}
+						for {
+							header, err := reader.Next()
+							if err == io.EOF {
+								break
+							}
+							if err != nil {
+								t.Error(err)
+								break
+							}
+							content, _ := io.ReadAll(reader)
+							found[header.Name] = string(content)
+							if header.Mode&0o077 != 0 {
+								t.Error("credential files readable by other users")
+							}
+						}
+						if found["gb-git/username"] != "private-test-user\n" || found["gb-git/token"] != "private-test-token\n" || found["gb-git/helper"] != gitCredentialHelper {
+							t.Error("credential files incomplete")
+						}
+						credentialsInstalled.Store(true)
+						return
+					}
 					msg := []byte("test output\n")
+					if private && removed.Load() == 0 {
+						msg = []byte("private-test-token\nprivate-test-user\n")
+					}
 					h := make([]byte, 8)
 					h[0] = 1
 					binary.BigEndian.PutUint32(h[4:], uint32(len(msg)))
@@ -174,7 +215,7 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					rw.Flush()
 				case strings.Contains(p, "/exec/") && strings.HasSuffix(p, "/json"):
 					code := 0
-					if failExec {
+					if failExec && !strings.Contains(p, "exec-install") {
 						code = 7
 					}
 					fmt.Fprintf(w, `{"ExitCode":%d,"Running":false}`, code)
@@ -210,6 +251,10 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 			c.Builder.ContainerUser = "root"
 			c.Builder.ArtifactsDir = t.TempDir()
 			c.Logging.Dir = t.TempDir()
+			if private {
+				c.SecretKey = bytes.Repeat([]byte{1}, 32)
+				b.Project.GitCredentials, _ = storage.SealGitCredentials(c.SecretKey, b.Project.RepoURL, "private-test-user", "private-test-token")
+			}
 
 			var uploaded atomic.Int32
 			if useS3 {
@@ -260,6 +305,16 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 				}
 				if n != expected {
 					t.Fatal(n)
+				}
+			}
+			if private {
+				var steps []storage.Step
+				db.Where("build_id = ?", b.ID).Find(&steps)
+				for _, step := range steps {
+					content, _ := os.ReadFile(step.LogFilePath)
+					if strings.Contains(string(content)+step.Tail, "private-test-token") || strings.Contains(string(content)+step.Tail, "private-test-user") {
+						t.Fatal("private Git output leaked into logs")
+					}
 				}
 			}
 			if removed.Load() < 3 {

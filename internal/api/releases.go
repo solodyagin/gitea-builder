@@ -22,6 +22,13 @@ func (serverAPI *API) releases(requestContext *gin.Context) {
 	}
 	var releases []storage.Release
 	query := serverAPI.DB.Where("project_id = ?", projectID)
+	if environment := requestContext.Query("environment"); environment != "" {
+		if environment != "staging" && environment != "production" {
+			fail(requestContext, 400, "invalid environment")
+			return
+		}
+		query = query.Where("environment = ?", environment)
+	}
 	if cursor := requestContext.Query("cursor"); cursor != "" {
 		identifier, err := strconv.ParseUint(cursor, 10, 64)
 		if err != nil {
@@ -46,6 +53,16 @@ func (serverAPI *API) releases(requestContext *gin.Context) {
 // rollbackRelease ставит развёртывание сохранённых артефактов в общую очередь с правами запуска проекта.
 // Назначения и контрольные суммы повторно проверяются исполнителем перед остановкой служб.
 func (serverAPI *API) rollbackRelease(requestContext *gin.Context) {
+	serverAPI.enqueueRelease(requestContext, false)
+}
+
+// promoteRelease продвигает успешный staging-релиз в production только владельцу проекта или администратору.
+func (serverAPI *API) promoteRelease(requestContext *gin.Context) {
+	serverAPI.enqueueRelease(requestContext, true)
+}
+
+// enqueueRelease проверяет права окружения и целостность артефактов перед атомарной постановкой в очередь.
+func (serverAPI *API) enqueueRelease(requestContext *gin.Context, promotion bool) {
 	releaseID, ok := id(requestContext, "id")
 	if !ok {
 		return
@@ -61,8 +78,33 @@ func (serverAPI *API) rollbackRelease(requestContext *gin.Context) {
 		dbError(requestContext, err)
 		return
 	}
+	requestContext.Set("audit_project_id", project.ID)
+	requestContext.Set("audit_environment", release.Environment)
+	if promotion {
+		requestContext.Set("audit_environment", "production")
+	}
 	if !canRun(currentUser(requestContext), project) {
 		fail(requestContext, 403, "deployment launch not permitted")
+		return
+	}
+	if (promotion || release.Environment == "production") && !manages(currentUser(requestContext), project) {
+		fail(requestContext, 403, "production deployment requires project management permission")
+		return
+	}
+	operation := storage.Build{ProjectID: project.ID, Ref: project.TargetBranch, CommitSHA: release.CommitSHA, TriggeredBy: "rollback", SourceReleaseID: &release.ID, Environment: release.Environment, Promotion: promotion}
+	if promotion {
+		operation.Environment = "production"
+		operation.TriggeredBy = "promotion"
+	}
+	selected, err := storage.ProjectForEnvironment(project, operation.Environment)
+	if err == nil {
+		err = storage.ValidateReleaseOperation(operation, &release)
+	}
+	if err == nil {
+		_, err = storage.ResolveDeployTargets(serverAPI.DB, selected)
+	}
+	if err != nil {
+		fail(requestContext, 409, err.Error())
 		return
 	}
 	if release.Status != "success" || release.ArtifactsExpiredAt != nil || len(release.Targets) == 0 {
@@ -74,10 +116,11 @@ func (serverAPI *API) rollbackRelease(requestContext *gin.Context) {
 		fail(requestContext, 409, "release artifacts unavailable or checksums changed")
 		return
 	}
-	build, duplicate, err := serverAPI.Queue.Enqueue(storage.Build{ProjectID: project.ID, Ref: project.TargetBranch, CommitSHA: release.CommitSHA, TriggeredBy: "rollback", SourceReleaseID: &release.ID}, true)
+	build, duplicate, err := serverAPI.Queue.Enqueue(operation, true)
 	if err != nil {
 		fail(requestContext, 409, err.Error())
 		return
 	}
+	auditBuild(requestContext, build, duplicate)
 	requestContext.JSON(202, gin.H{"build_id": build.ID, "duplicate": duplicate})
 }

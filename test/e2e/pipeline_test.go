@@ -34,6 +34,7 @@ import (
 	"gitea-builder/internal/api"
 	"gitea-builder/internal/builder"
 	"gitea-builder/internal/config"
+	"gitea-builder/internal/notifications"
 	"gitea-builder/internal/queue"
 	"gitea-builder/internal/storage"
 	"gitea-builder/internal/testutil"
@@ -127,6 +128,12 @@ int main(int argc, char **argv) {
 	c.Deployer.SSHKeyPath = keyPath
 	c.Deployer.StrictHostKey = false
 	p := storage.Project{Name: "e2e", RepoURL: "http://deploy-target:8080/cgi-bin/git/.git", TargetBranch: "main", BuildCommand: "make clean && make all", ArtifactGlob: "myapp", DeployHost: host, DeployPort: int(port.Num()), DeployUser: "root", DeployPath: "/deploy", ServiceName: "myapp", Rootless: true}
+	p.GitCredentials, e = storage.SealGitCredentials(c.SecretKey, p.RepoURL, "fixture-user", "fixture-private-token")
+	if e != nil {
+		t.Fatal(e)
+	}
+	// Build code must never inherit the clone container's private tmpfs or credentials in .git/config.
+	p.BuildCommand = "test ! -e /tmp/gb-git && ! grep -q 'fixture-private-token\\|fixture-user' /src/.git/config && make clean && make all"
 	p.WebhookSecret, _ = storage.Encrypt(c.SecretKey, "e2e-secret")
 	if e = db.Create(&p).Error; e != nil {
 		t.Fatal(e)
@@ -136,10 +143,62 @@ int main(int argc, char **argv) {
 		t.Fatal(e)
 	}
 	defer runner.Client.Close()
+	const notificationSecret = "fixture-notification-signing-secret-42"
+	notificationPayloads := make(chan notifications.Payload, 64)
+	notificationReceiver := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		body, err := io.ReadAll(request.Body)
+		if err != nil || request.Header.Get("X-GB-Signature") != notifications.Signature(notificationSecret, request.Header.Get("X-GB-Timestamp"), string(body)) {
+			t.Error("notification signature mismatch")
+			writer.WriteHeader(403)
+			return
+		}
+		var payload notifications.Payload
+		if err := json.Unmarshal(body, &payload); err != nil {
+			t.Error("invalid notification payload")
+			writer.WriteHeader(400)
+			return
+		}
+		notificationPayloads <- payload
+		writer.WriteHeader(204)
+	}))
+	defer notificationReceiver.Close()
+	c.Notifications = config.Notifications{Enabled: true, BuilderURL: "https://builder.example", Channels: []config.NotificationChannel{{Name: "fixture", URL: notificationReceiver.URL, Secret: notificationSecret}}}
+	for _, environment := range []string{"", "staging", "production"} {
+		if err := db.Create(&storage.NotificationRule{ProjectID: p.ID, Environment: environment, Channel: "fixture", Enabled: true, Events: []string{"build.failed", "build.recovered", "release.promoted", "release.rolled_back"}}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	notificationContext, stopNotifications := context.WithCancel(ctx)
+	notificationDone := make(chan struct{})
+	go func() { defer close(notificationDone); notifications.New(db, c.Notifications).Run(notificationContext) }()
+	defer func() { stopNotifications(); <-notificationDone }()
 	q := queue.New(db, runner, 1, 10*time.Minute, "replace")
 	a := api.New(db, c, q, runner.Ping)
 	q.Start()
 	defer q.Shutdown(ctx)
+	// Missing and incorrect credentials must fail before executing repository code.
+	validCredentials := p.GitCredentials
+	incorrectCredentials, err := storage.SealGitCredentials(c.SecretKey, p.RepoURL, "fixture-user", "incorrect-fixture-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, credentials := range []string{"", incorrectCredentials} {
+		if err := db.Model(&p).Update("git_credentials", credentials).Error; err != nil {
+			t.Fatal(err)
+		}
+		rejected, _, err := q.Enqueue(storage.Build{ProjectID: p.ID, Ref: "refs/heads/main", TriggeredBy: "git-auth-e2e"}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitReleaseBuild(t, ctx, db, rejected.ID, "failed")
+		var buildStep storage.Step
+		if err := db.Where("build_id = ? AND name = ?", rejected.ID, "build").First(&buildStep).Error; err != nil || buildStep.StartedAt != nil {
+			t.Fatal("repository code ran after failed authentication", err)
+		}
+	}
+	if err := db.Model(&p).Update("git_credentials", validCredentials).Error; err != nil {
+		t.Fatal(err)
+	}
 	handler := a.Router(nil)
 	body := fmt.Sprintf(`{"ref":"refs/heads/main","after":"%s"}`, sha)
 	mac := hmac.New(sha256.New, []byte("e2e-secret"))
@@ -180,6 +239,20 @@ int main(int argc, char **argv) {
 	}
 	if _, e = os.Stat(filepath.Join(c.Builder.ArtifactsDir, fmt.Sprint(result.ID), "myapp")); e != nil {
 		t.Fatal(e)
+	}
+	// No private Git output may survive in files or database tails.
+	var privateSteps []storage.Step
+	if err := db.Find(&privateSteps).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range privateSteps {
+		content, err := os.ReadFile(step.LogFilePath)
+		if err != nil && step.LogFilePath != "" {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(content)+step.Tail, "fixture-private-token") || strings.Contains(string(content)+step.Tail, "incorrect-fixture-token") {
+			t.Fatal("Git credentials leaked into build logs")
+		}
 	}
 	// Deploy the same build to two independently named executables with real HAProxy CLI calls.
 	code, hostKeyReader, err := container.Exec(ctx, []string{"cat", "/etc/ssh/ssh_host_ed25519_key.pub"}, tcexec.Multiplexed())
@@ -359,6 +432,105 @@ int main(int argc, char **argv) {
 		if _, e = docker.ContainerInspect(ctx, v.ID, client.ContainerInspectOptions{}); !errdefs.IsNotFound(e) {
 			t.Fatalf("cancelled container still exists: %s (%v)", v.ID, e)
 		}
+	}
+	// Окружения используют разные SSH-цели; production получает проверенный staging-артефакт без Git/Docker build.
+	stageCheck := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) { writer.WriteHeader(200) }))
+	defer stageCheck.Close()
+	productionCheck := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) { writer.WriteHeader(204) }))
+	defer productionCheck.Close()
+	p.BuildCommand = "make clean && make all"
+	p.Environments = &storage.Environments{
+		Staging:    storage.EnvironmentConfig{DeployTargets: []storage.DeployTarget{targets[0]}, HealthCheck: &storage.HealthCheck{URL: stageCheck.URL, ExpectedStatus: 200, TimeoutSeconds: 5, Successes: 1}},
+		Production: storage.EnvironmentConfig{DeployTargets: []storage.DeployTarget{targets[1]}, HealthCheck: &storage.HealthCheck{URL: productionCheck.URL, ExpectedStatus: 204, TimeoutSeconds: 5, Successes: 1}, AutoRollback: true},
+	}
+	if err := db.Save(&p).Error; err != nil {
+		t.Fatal(err)
+	}
+	staged, _, err := q.Enqueue(storage.Build{ProjectID: p.ID, CommitSHA: sha, Ref: "main", TriggeredBy: "staging-e2e"}, true)
+	if err != nil || staged.Environment != "staging" {
+		t.Fatal("default staging environment", err)
+	}
+	waitReleaseBuild(t, ctx, db, staged.ID, "success")
+	var stageRelease storage.Release
+	if err := db.Where("build_id = ?", staged.ID).First(&stageRelease).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stageRelease.Environment != "staging" || len(stageRelease.Targets) != 1 || stageRelease.Targets[0].DeployPath != targets[0].DeployPath {
+		t.Fatal("incorrect staging release")
+	}
+	if err := db.Model(&p).Updates(map[string]any{"build_command": "exit 77", "git_credentials": "unavailable-after-staging"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	admin := storage.User{Username: "environment-admin", Role: "admin"}
+	if err := db.Create(&admin).Error; err != nil {
+		t.Fatal(err)
+	}
+	access, err := a.Auth.Issue(admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	launchRelease := func(releaseID uint, operation string) uint {
+		request := httptest.NewRequest("POST", fmt.Sprintf("/api/releases/%d/%s", releaseID, operation), nil)
+		request.Header.Set("Authorization", "Bearer "+access.Access)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != 202 {
+			t.Fatal("environment operation rejected", response.Code, response.Body.String())
+		}
+		var result struct {
+			BuildID uint `json:"build_id"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		waitReleaseBuild(t, ctx, db, result.BuildID, "success")
+		return result.BuildID
+	}
+	promotedID := launchRelease(stageRelease.ID, "promote")
+	var productionRelease storage.Release
+	if err := db.Where("build_id = ?", promotedID).First(&productionRelease).Error; err != nil {
+		t.Fatal(err)
+	}
+	if productionRelease.Environment != "production" || productionRelease.ArtifactBuildID != stageRelease.ArtifactBuildID || productionRelease.Artifacts[0].SHA256 != stageRelease.Artifacts[0].SHA256 || len(productionRelease.Targets) != 1 || productionRelease.Targets[0].DeployPath != targets[1].DeployPath {
+		t.Fatal("promotion did not reuse staging artifacts for production")
+	}
+	code, _, err = container.Exec(ctx, []string{"sh", "-ec", "cmp /deploy/myapp-3001 /deploy/myapp-3002 && kill -0 $(cat /tmp/app-3002.pid)"})
+	if err != nil || code != 0 {
+		t.Fatal("production artifact or process differs from staging", code, err)
+	}
+	productionRollbackID := launchRelease(productionRelease.ID, "rollback")
+	for _, operation := range []struct {
+		action  string
+		buildID uint
+	}{{"release.promote", promotedID}, {"release.rollback", productionRollbackID}} {
+		var event storage.AuditEvent
+		if err := db.Where("action = ? AND build_id = ?", operation.action, operation.buildID).First(&event).Error; err != nil {
+			t.Fatal("production API action not audited", err)
+		}
+		if event.Environment != "production" || event.UserID == nil || *event.UserID != admin.ID || event.ProjectID == nil || *event.ProjectID != p.ID || event.StatusCode != 202 || event.RequestID == "" {
+			t.Fatal("production audit context incorrect")
+		}
+	}
+	// Реальный журнал очереди должен доставить failure/recovery и оба production-события с корректными ID.
+	wantedNotifications := map[string]uint{"build.failed": 0, "build.recovered": 0, "release.promoted": promotedID, "release.rolled_back": productionRollbackID}
+	deadline := time.NewTimer(10 * time.Second)
+	defer deadline.Stop()
+	for len(wantedNotifications) > 0 {
+		select {
+		case payload := <-notificationPayloads:
+			if buildID, wanted := wantedNotifications[payload.Event]; wanted {
+				if payload.BuildID == nil || (buildID != 0 && *payload.BuildID != buildID) || payload.ProjectID != p.ID || payload.DeliveryID == "" {
+					t.Fatal("notification context incorrect")
+				}
+				delete(wantedNotifications, payload.Event)
+			}
+		case <-deadline.C:
+			t.Fatal("missing real pipeline notifications", wantedNotifications)
+		}
+	}
+	var webhookAudit storage.AuditEvent
+	if err := db.Where("action = ? AND build_id = ?", "build.webhook", result.ID).First(&webhookAudit).Error; err != nil || webhookAudit.ActorType != "webhook" || webhookAudit.UserID != nil {
+		t.Fatal("webhook action not audited", err)
 	}
 }
 

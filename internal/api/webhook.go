@@ -85,5 +85,7 @@ func (serverAPI *API) webhook(requestContext *gin.Context) {
 	if duplicate {
 		result = "duplicate"
 	}
+	auditBuild(requestContext, build, duplicate)
+	serverAPI.recordAuditEvent(requestContext, storage.AuditEvent{ActorType: "webhook", Action: "build.webhook", ResourceType: "build"}, 202)
 	requestContext.JSON(202, gin.H{"build_id": build.ID, "duplicate": duplicate})
 }

@@ -96,6 +96,17 @@ func TestWebhookIdempotencyAndSignature(t *testing.T) {
 	if len(bs) != 2 || bs[0].Status != "cancelled" || bs[1].Status != "pending" {
 		t.Fatal(bs)
 	}
+	metrics := req(h, "GET", "/metrics", "", "")
+	for _, expected := range []string{
+		`webhook_requests_total{result="accepted"} 2`,
+		`webhook_requests_total{result="duplicate"} 1`,
+		`webhook_requests_total{result="ignored"} 1`,
+		`webhook_requests_total{result="rejected"} 1`,
+	} {
+		if !strings.Contains(metrics.Body.String(), expected+"\n") {
+			t.Errorf("missing webhook metric %q", expected)
+		}
+	}
 }
 
 func TestRolesFiltersAndLogs(t *testing.T) {

@@ -41,7 +41,19 @@ export interface DeployTarget {
 	haproxy?: { server_id: number; socket: string; backend: string; server: string; wait_seconds: number };
 }
 
+export interface EnvironmentConfig {
+	deploy_targets: DeployTarget[];
+	health_check: HealthCheck | null;
+	auto_rollback: boolean;
+}
+export interface Environments {
+	staging: EnvironmentConfig;
+	production: EnvironmentConfig;
+}
+
 export interface Project {
+	environments?: Environments | null;
+	git_credentials_configured?: boolean;
 	health_check?: HealthCheck | null;
 	auto_rollback?: boolean;
 	deploy_targets?: DeployTarget[];
@@ -74,6 +86,8 @@ export interface Step {
 }
 
 export interface Build {
+	environment?: string;
+	promotion?: boolean;
 	artifacts_expired_at?: string | null;
 	logs_expired_at?: string | null;
 	source_release_id?: number | null;
@@ -122,6 +136,7 @@ export interface AuthEvent {
 }
 
 export interface Release {
+	environment?: string;
 	pinned?: boolean;
 	artifacts_expired_at?: string | null;
 	id: number;
@@ -157,4 +172,49 @@ export interface StorageReport {
 	freed_bytes: number;
 	last_run: string | null;
 	last_error: boolean;
+}
+
+export interface AuditEvent {
+	id: number;
+	user_id: number | null;
+	username: string;
+	actor_type: 'user' | 'webhook';
+	action: string;
+	resource_type: string;
+	resource_id: number | null;
+	project_id: number | null;
+	build_id: number | null;
+	environment: string;
+	fields: string[];
+	affected_count: number | null;
+	duplicate: boolean | null;
+	outcome: 'success' | 'failure';
+	status_code: number;
+	ip: string;
+	request_id: string;
+	created_at: string;
+}
+
+export interface NotificationRule {
+	id?: number;
+	environment: string;
+	channel: string;
+	enabled: boolean;
+	events: string[];
+}
+
+export interface NotificationDelivery {
+	id: string;
+	project_id: number;
+	build_id: number | null;
+	environment: string;
+	channel: string;
+	event: string;
+	status: 'pending' | 'delivered' | 'failed' | 'cancelled';
+	attempt_count: number;
+	next_attempt_at: string;
+	created_at: string;
+	finished_at: string | null;
+	error_kind: string;
+	attempts: { id: number; number: number; status_code: number; error_kind: string; duration_ms: number; created_at: string }[];
 }

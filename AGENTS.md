@@ -17,16 +17,38 @@ Gitea Builder принимает события Gitea, выполняет сбо
 
 - `cmd/server`, `cmd/gb` — точки входа сервера и CLI.
 - `internal/api`, `internal/auth` — HTTP API, аутентификация и проверка прав.
+  Prometheus endpoint `/metrics` и его реестр находятся в `internal/api/metrics.go`;
+  метки HTTP используют шаблоны маршрутов без URL/секретов. Описание: `docs/metrics.md`.
   SSH-релизы хранятся в `releases`; запуск отката через `/api/releases/:id/rollback`
   использует общую очередь и сохранённые артефакты. Описание: `docs/releases.md`.
+  Окружения staging/production задаются в `internal/storage/environments.go`;
+  `/api/releases/:id/promote` продвигает готовые артефакты staging в production.
+  Production (запуск/повтор/откат/отмена) доступен владельцу проекта и администратору.
+  Описание и совместимость: `docs/environments.md`.
   Журнал авторизации хранится в `auth_events`; `/api/auth-events` и страница
   `/auth-events` доступны только администраторам.
+  Журнал действий хранится в `audit_events`; `/api/audit-events` и `/audit-events`
+  доступны только администраторам. `internal/api/audit.go` фиксирует только
+  разрешённые метаданные и имена полей, без тел/значений секретов; описание: `docs/audit.md`.
+  Новые изменяющие API-маршруты добавляй в whitelist `auditOperations`; новые поля
+  включай в аудит только по имени, без значений.
 - `internal/queue`, `internal/builder`, `internal/deployer` — очередь, сборка и деплой.
+  HTTP(S) Git credentials шифруются в проекте; `internal/builder/git.go` передаёт их
+  через stdin в tmpfs клонирующего контейнера, с проверкой protocol/host/path.
+  Секреты не передаются сборке; описание: `docs/private-repositories.md`.
   Проверки прав остаются в API, исполнение — в профильных пакетах; отмена в очереди
   также должна атомарно учитывать права на текущее состояние задачи.
 - `internal/retention` — защищённая очистка локальных артефактов/логов и учёт диска.
   Очистка, закрепление релиза и постановка отката синхронизированы через `storage.AssetGuard`.
   Общие назначения блокируются в `internal/deployer/locks.go`; описание: `docs/storage.md`.
+- `internal/gitea` — фоновая доставка commit statuses на явно разрешённый сервер/репозитории.
+  Checkpoints в `gitea_deliveries`; токен только из `GITEA_TOKEN`/`GITEA_TOKEN_FILE`,
+  без redirect и передачи сборкам. Описание: `docs/gitea-statuses.md`.
+- `internal/notifications` — подписанные исходящие webhook-уведомления без Telegram.
+  Каналы и ключи задаёт администратор сервера; владелец проекта выбирает события/окружение.
+  Журнал очереди читается в транзакционный outbox с курсором, повторы и попытки хранятся
+  в `notification_*`; права API и тестовых отправок — администратор/владелец.
+  Не сохраняй URL, подписи, ключи или тела ответов в истории. Описание: `docs/notifications.md`.
 - `internal/storage`, `internal/config`, `internal/log` — модели, хранение, конфигурация и логирование.
 - `internal/migrations/{sqlite,postgres}` — встроенные SQL-миграции для обеих СУБД.
 - `web/src` — компоненты, страницы и Pinia stores; `web/dist` — результат сборки SPA.

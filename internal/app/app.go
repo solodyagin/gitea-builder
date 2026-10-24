@@ -16,8 +16,10 @@ import (
 	"gitea-builder/internal/auth"
 	"gitea-builder/internal/builder"
 	"gitea-builder/internal/config"
+	"gitea-builder/internal/gitea"
 	logging "gitea-builder/internal/log"
 	"gitea-builder/internal/migrations"
+	"gitea-builder/internal/notifications"
 	"gitea-builder/internal/queue"
 	"gitea-builder/internal/storage"
 	"gitea-builder/web"
@@ -80,6 +82,17 @@ func Run(path string, port int) error {
 		return err
 	}
 	buildQueue.Start()
+	statusContext, stopStatuses := context.WithCancel(context.Background())
+	statusDone := make(chan struct{})
+	go func() { defer close(statusDone); gitea.New(db, configuration.Gitea).Run(statusContext) }()
+	defer func() { stopStatuses(); <-statusDone }()
+	notificationContext, stopNotifications := context.WithCancel(context.Background())
+	notificationDone := make(chan struct{})
+	go func() {
+		defer close(notificationDone)
+		notifications.New(db, configuration.Notifications).Run(notificationContext)
+	}()
+	defer func() { stopNotifications(); <-notificationDone }()
 	maintenanceContext, stopMaintenance := context.WithCancel(context.Background())
 	maintenanceDone := make(chan struct{})
 	go func() { defer close(maintenanceDone); serverAPI.Storage.Run(maintenanceContext) }()

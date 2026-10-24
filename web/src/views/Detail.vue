@@ -70,6 +70,9 @@
 				<div>
 					<div class="eyebrow">PIPELINE / #{{ store.build.id }}</div>
 					<h1>{{ store.build.project.name }} <BuildStatusBadge :status="store.build.status" /></h1>
+					<p v-if="store.build.environment">
+						Окружение: <strong>{{ store.build.environment }}</strong>
+					</p>
 					<p>{{ store.build.commit_message || 'Ручной запуск сборки' }}</p>
 					<div class="build-meta">
 						<span>⑂ {{ store.build.ref }}</span
@@ -84,7 +87,11 @@
 						@click="action('cancel')"
 						>{{ store.build.status === 'running' ? 'Остановить' : 'Отменить задачу' }}</ElButton
 					><ElButton
-						v-if="auth.canRun(store.build.project) && ['success', 'failed', 'cancelled'].includes(store.build.status)"
+						v-if="
+							auth.canRun(store.build.project) &&
+							(store.build.environment !== 'production' || auth.canManage(store.build.project)) &&
+							['success', 'failed', 'cancelled'].includes(store.build.status)
+						"
 						@click="action('retry')"
 						>Повторить</ElButton
 					><a
@@ -100,7 +107,7 @@
 				v-if="store.build.source_release_id"
 				class="muted"
 			>
-				Откат к релизу #{{ store.build.source_release_id }} без пересборки
+				{{ store.build.promotion ? 'Продвижение релиза' : 'Откат к релизу' }} #{{ store.build.source_release_id }} без пересборки
 			</p>
 			<ElAlert
 				v-if="store.build.cancel_reason"

@@ -51,6 +51,7 @@ type ReleaseTarget struct {
 }
 
 type Release struct {
+	Environment        string          `json:"environment"`
 	Pinned             bool            `json:"pinned"`
 	ArtifactsExpiredAt *time.Time      `json:"artifacts_expired_at"`
 	ID                 uint            `json:"id" gorm:"primaryKey"`

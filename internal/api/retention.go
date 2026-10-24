@@ -29,6 +29,9 @@ func (serverAPI *API) cleanupStorage(requestContext *gin.Context) {
 		return
 	}
 	dryRun := input.DryRun == nil || *input.DryRun
+	if dryRun {
+		requestContext.Set("audit_action", "storage.preview")
+	}
 	report, err := serverAPI.Storage.Cleanup(requestContext.Request.Context(), dryRun)
 	if err != nil {
 		slog.Error("storage cleanup failed", "error", err)
@@ -55,6 +58,8 @@ func (serverAPI *API) pinRelease(requestContext *gin.Context) {
 		dbError(requestContext, err)
 		return
 	}
+	requestContext.Set("audit_project_id", project.ID)
+	requestContext.Set("audit_environment", release.Environment)
 	if !manages(currentUser(requestContext), project) {
 		fail(requestContext, 403, "release management not permitted")
 		return
@@ -65,6 +70,9 @@ func (serverAPI *API) pinRelease(requestContext *gin.Context) {
 	if requestContext.ShouldBindJSON(&input) != nil || input.Pinned == nil {
 		fail(requestContext, 400, "pinned boolean required")
 		return
+	}
+	if !*input.Pinned {
+		requestContext.Set("audit_action", "release.unpin")
 	}
 	if err := serverAPI.Storage.SetPinned(requestContext.Request.Context(), release.ID, *input.Pinned); err != nil {
 		fail(requestContext, 409, "release artifacts unavailable or pin could not be saved")

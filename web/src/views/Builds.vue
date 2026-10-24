@@ -18,7 +18,7 @@
 	const trigger = ref(false);
 	const triggerProject = ref<number>();
 	const triggering = ref(false);
-	const filters = reactive({ project_id: '', status: '', branch: '', from: '', to: '' });
+	const filters = reactive({ project_id: '', status: '', environment: '', branch: '', from: '', to: '' });
 	const live = useLive(() => store.update());
 	const runnableProjects = computed(() => projects.value.filter(auth.canRun));
 	const running = computed(() => store.items.filter((b) => b.status === 'running').length);
@@ -154,6 +154,16 @@
 					:key="s"
 					:label="s"
 					:value="s" /></ElSelect
+			><ElSelect
+				v-model="filters.environment"
+				placeholder="Окружение"
+				clearable
+				aria-label="Окружение сборок"
+				><ElOption
+					label="Staging"
+					value="staging" /><ElOption
+					label="Production"
+					value="production" /></ElSelect
 			><ElInput
 				v-model="filters.branch"
 				placeholder="Ветка"
@@ -198,7 +208,13 @@
 					<RouterLink
 						:to="`/builds/${b.id}`"
 						class="build-name"
-						>{{ b.project.name }} <span class="muted">#{{ b.id }}</span></RouterLink
+						>{{ b.project.name }}
+						<small
+							v-if="b.environment"
+							class="muted"
+							>{{ b.environment }}</small
+						>
+						<span class="muted">#{{ b.id }}</span></RouterLink
 					><BuildStatusBadge :status="b.status" />
 				</div>
 				<p class="commit-message">{{ b.commit_message || 'Ручной запуск сборки' }}</p>

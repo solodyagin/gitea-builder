@@ -100,7 +100,8 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		fail(requestContext, 400, "invalid project")
 		return
 	}
-	allowed := map[string]bool{"id": true, "created_at": true, "owner_id": true, "deploy_server_id": true, "deploy_targets": true, "health_check": true, "auto_rollback": true, "name": true, "repo_url": true, "webhook_secret": true, "target_branch": true, "deploy_host": true, "deploy_port": true, "deploy_user": true, "deploy_path": true, "service_name": true, "build_command": true, "artifact_glob": true, "ssh_key": true, "rootless": true}
+	auditFields(requestContext, fields)
+	allowed := map[string]bool{"id": true, "created_at": true, "owner_id": true, "deploy_server_id": true, "deploy_targets": true, "environments": true, "health_check": true, "auto_rollback": true, "name": true, "repo_url": true, "webhook_secret": true, "target_branch": true, "deploy_host": true, "deploy_port": true, "deploy_user": true, "deploy_path": true, "service_name": true, "build_command": true, "artifact_glob": true, "git_username": true, "git_token": true, "clear_git_credentials": true, "ssh_key": true, "rootless": true}
 	for key := range fields {
 		if !allowed[key] {
 			fail(requestContext, 400, "unknown project field: "+key)
@@ -115,6 +116,24 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 	}
 	if create && user.Role != "admin" {
 		project.OwnerID = &user.ID
+	}
+	originalRepoURL := project.RepoURL
+	var gitInput struct {
+		Username string `json:"git_username"`
+		Token    string `json:"git_token"`
+		Clear    bool   `json:"clear_git_credentials"`
+	}
+	gitFields := map[string]json.RawMessage{}
+	for _, field := range []string{"git_username", "git_token", "clear_git_credentials"} {
+		if raw, exists := fields[field]; exists {
+			gitFields[field] = raw
+			delete(fields, field)
+		}
+	}
+	gitJSON, _ := json.Marshal(gitFields)
+	if json.Unmarshal(gitJSON, &gitInput) != nil {
+		fail(requestContext, 400, "invalid Git credentials")
+		return
 	}
 	secret, key := "", ""
 	if rawField, ok := fields["webhook_secret"]; ok {
@@ -131,6 +150,10 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		}
 		delete(fields, "ssh_key")
 	}
+	// Настройка окружений заменяется целиком: неполный объект не должен незаметно сохранять старые назначения.
+	if _, exists := fields["environments"]; exists {
+		project.Environments = nil
+	}
 	encodedFields, _ := json.Marshal(fields)
 	if err := json.Unmarshal(encodedFields, &project); err != nil {
 		fail(requestContext, 400, err.Error())
@@ -143,11 +166,27 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 			return
 		}
 	}
-	if user.Role != "admin" && len(project.DeployTargets) == 0 && project.DeployServerID == nil && project.DeployHost != "" && project.SSHKey == "" && key == "" {
+	if project.Environments == nil && user.Role != "admin" && len(project.DeployTargets) == 0 && project.DeployServerID == nil && project.DeployHost != "" && project.SSHKey == "" && key == "" {
 		fail(requestContext, 400, "personal deployments require a project SSH key")
 		return
 	}
-	if len(project.DeployTargets) > 0 {
+	if project.Environments != nil {
+		for _, environment := range []string{"staging", "production"} {
+			selected, err := storage.ProjectForEnvironment(project, environment)
+			if err == nil {
+				_, err = storage.ResolveDeployTargets(serverAPI.DB, selected)
+			}
+			if err != nil {
+				status := 400
+				if errors.Is(err, storage.ErrTargetForbidden) {
+					status = 403
+				}
+				fail(requestContext, status, environment+": "+err.Error())
+				return
+			}
+		}
+	}
+	if project.Environments == nil && len(project.DeployTargets) > 0 {
 		if _, err := storage.ResolveDeployTargets(serverAPI.DB, project); err != nil {
 			if errors.Is(err, storage.ErrTargetForbidden) {
 				fail(requestContext, 403, err.Error())
@@ -164,7 +203,7 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		key = ""
 	}
 	validationProject := project
-	if project.DeployServerID != nil {
+	if project.Environments == nil && project.DeployServerID != nil {
 		var server storage.DeployServer
 		if serverAPI.DB.First(&server, *project.DeployServerID).Error != nil {
 			fail(requestContext, 400, "unknown deploy server")
@@ -181,6 +220,14 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		validationProject.DeployPort = server.Port
 		validationProject.DeployUser = server.User
 	}
+	if project.Environments != nil {
+		selected, err := storage.ProjectForEnvironment(project, "staging")
+		if err != nil {
+			fail(requestContext, 400, err.Error())
+			return
+		}
+		validationProject = selected
+	}
 	if err := ValidateProject(&validationProject); err != nil {
 		fail(requestContext, 400, err.Error())
 		return
@@ -188,15 +235,35 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 	project.TargetBranch = validationProject.TargetBranch
 	project.BuildCommand = validationProject.BuildCommand
 	project.ArtifactGlob = validationProject.ArtifactGlob
-	if project.DeployServerID == nil {
+	if project.Environments == nil && project.DeployServerID == nil {
 		project.DeployPort = validationProject.DeployPort
-	} else {
+	} else if project.Environments == nil {
 		// Connection credentials come exclusively from the selected server.
 		project.DeployHost = ""
 		project.DeployPort = 22
 		project.DeployUser = ""
 		project.SSHKey = ""
 		key = ""
+	}
+	if gitInput.Clear && (gitInput.Token != "" || gitInput.Username != "") {
+		fail(requestContext, 400, "cannot replace and clear Git credentials together")
+		return
+	}
+	if gitInput.Clear {
+		project.GitCredentials = ""
+	} else if gitInput.Token != "" {
+		encrypted, err := storage.SealGitCredentials(serverAPI.Config.SecretKey, project.RepoURL, gitInput.Username, gitInput.Token)
+		if err != nil {
+			fail(requestContext, 400, "invalid Git credentials: username and token required, without line breaks")
+			return
+		}
+		project.GitCredentials = encrypted
+	} else if gitInput.Username != "" {
+		fail(requestContext, 400, "git_token required when replacing Git credentials")
+		return
+	} else if project.GitCredentials != "" && originalRepoURL != project.RepoURL {
+		fail(requestContext, 400, "replace or clear Git credentials when changing repo_url")
+		return
 	}
 	var err error
 	if secret != "" {
@@ -233,6 +300,7 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		fail(requestContext, 409, "project could not be saved (check unique name)")
 		return
 	}
+	requestContext.Set("audit_resource_id", project.ID)
 	requestContext.JSON(200, project)
 }
 

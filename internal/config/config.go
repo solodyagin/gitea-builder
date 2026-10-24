@@ -19,9 +19,11 @@ type Zitadel struct {
 }
 
 type Config struct {
-	Retention Retention `yaml:"retention"`
-	Zitadel   Zitadel   `yaml:"zitadel"`
-	Server    struct {
+	Notifications Notifications `yaml:"notifications"`
+	Gitea         Gitea         `yaml:"gitea"`
+	Retention     Retention     `yaml:"retention"`
+	Zitadel       Zitadel       `yaml:"zitadel"`
+	Server        struct {
 		Host         string
 		Port         int
 		CORSOrigins  []string      `yaml:"cors_origins"`
@@ -113,6 +115,14 @@ func Load(path string) (*Config, error) {
 	if environmentValue := os.Getenv("DATABASE_DRIVER"); environmentValue != "" {
 		configuration.Database.Driver = environmentValue
 	}
+	configuration.Gitea.Token = os.Getenv("GITEA_TOKEN")
+	if configuration.Gitea.Enabled && configuration.Gitea.Token == "" && os.Getenv("GITEA_TOKEN_FILE") != "" {
+		value, err := os.ReadFile(os.Getenv("GITEA_TOKEN_FILE"))
+		if err != nil {
+			return nil, fmt.Errorf("cannot read GITEA_TOKEN_FILE")
+		}
+		configuration.Gitea.Token = strings.TrimSpace(string(value))
+	}
 	if file := os.Getenv("DATABASE_PASSWORD_FILE"); file != "" {
 		value, err := os.ReadFile(file)
 		if err != nil {
@@ -147,6 +157,12 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	if err := configuration.Zitadel.Validate(); err != nil {
+		return nil, err
+	}
+	if err := configuration.Gitea.Validate(); err != nil {
+		return nil, err
+	}
+	if err := configuration.Notifications.LoadSecrets(); err != nil {
 		return nil, err
 	}
 	return configuration, nil

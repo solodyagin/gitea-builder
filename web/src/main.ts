@@ -11,9 +11,11 @@ import Login from './views/Login.vue';
 import Builds from './views/Builds.vue';
 import Detail from './views/Detail.vue';
 import Projects from './views/Projects.vue';
+import Notifications from './views/Notifications.vue';
 import Settings from './views/Settings.vue';
 import Users from './views/Users.vue';
 import AuthEvents from './views/AuthEvents.vue';
+import AuditEvents from './views/AuditEvents.vue';
 import { useAuthStore } from './stores/auth';
 import './style.css';
 
@@ -27,8 +29,10 @@ const router = createRouter({
 		{ path: '/builds', component: Builds },
 		{ path: '/builds/:id', component: Detail },
 		{ path: '/projects', component: Projects },
+		{ path: '/projects/:id/notifications', component: Notifications },
 		{ path: '/users', component: Users, meta: { admin: true } },
 		{ path: '/auth-events', component: AuthEvents, meta: { admin: true } },
+		{ path: '/audit-events', component: AuditEvents, meta: { admin: true } },
 		{ path: '/settings', component: Settings },
 		{ path: '/:pathMatch(.*)*', redirect: '/builds' },
 	],

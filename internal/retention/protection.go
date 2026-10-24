@@ -25,8 +25,8 @@ func protectedArtifacts(builds []storage.Build, releases []storage.Release) map[
 			protected[release.ArtifactBuildID] = true
 		}
 	}
-	// История старых SSH-сборок и S3 не содержит целей releases: сохраняем последнюю успешную попытку проекта.
-	latestSuccess := make(map[uint]storage.Build)
+	// История старых SSH-сборок и S3 не содержит целей releases: сохраняем последнюю успешную попытку каждого окружения проекта.
+	latestSuccess := make(map[string]storage.Build)
 	releaseByBuild := make(map[uint]storage.Release, len(releases))
 	for _, release := range releases {
 		releaseByBuild[release.BuildID] = release
@@ -35,9 +35,10 @@ func protectedArtifacts(builds []storage.Build, releases []storage.Release) map[
 		if build.Status != "success" {
 			continue
 		}
-		previous, exists := latestSuccess[build.ProjectID]
+		key := fmt.Sprintf("%d:%s", build.ProjectID, build.Environment)
+		previous, exists := latestSuccess[key]
 		if !exists || finishedAt(build).After(finishedAt(previous)) {
-			latestSuccess[build.ProjectID] = build
+			latestSuccess[key] = build
 		}
 	}
 	for _, build := range latestSuccess {

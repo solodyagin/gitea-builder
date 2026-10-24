@@ -136,3 +136,102 @@ func TestReleaseRollbackSkipsDockerBuildAndVerifiesDestinations(t *testing.T) {
 		t.Fatal("modified services before integrity check")
 	}
 }
+
+func TestPromotionUsesStagingArtifactsAndProductionPlanWithoutDocker(t *testing.T) {
+	db := testutil.DB(t)
+	project := testutil.Project(t, db)
+	server := storage.DeployServer{Name: "environments", Kind: "ssh", Host: "app.internal", Port: 22, User: "deploy"}
+	if err := db.Create(&server).Error; err != nil {
+		t.Fatal(err)
+	}
+	project.Environments = &storage.Environments{
+		Staging:    storage.EnvironmentConfig{DeployTargets: []storage.DeployTarget{{ServerID: server.ID, Artifact: "app", DeployPath: "/opt/staging/app", ServiceName: "stage-app"}}},
+		Production: storage.EnvironmentConfig{DeployTargets: []storage.DeployTarget{{ServerID: server.ID, Artifact: "app", DeployPath: "/opt/production/app", ServiceName: "prod-app"}}},
+	}
+	project.BuildCommand = "exit 77"
+	project.GitCredentials = "unavailable-git-credentials"
+	if err := db.Save(&project).Error; err != nil {
+		t.Fatal(err)
+	}
+	configuration := new(config.Config)
+	configuration.Builder.DockerHost = "unix:///no-docker-required-for-promotion"
+	configuration.Builder.ArtifactsDir = t.TempDir()
+	configuration.Logging.Dir = t.TempDir()
+	runner, err := New(db, configuration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Client.Close()
+	fake := &releaseFake{}
+	runner.Deployer = fake
+	original := storage.Build{ProjectID: project.ID, Environment: "staging", CommitSHA: strings.Repeat("b", 40), Ref: "main", Status: "success", Priority: "normal"}
+	if err := db.Create(&original).Error; err != nil {
+		t.Fatal(err)
+	}
+	dir := runner.releaseArtifactDir(original, nil)
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "app"), []byte("tested-stage-artifact"), 0o755)
+	stage, err := storage.ProjectForEnvironment(project, "staging")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stageTargets, err := storage.ResolveDeployTargets(db, stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.deployRelease(context.Background(), original, stage, stageTargets, dir, nil, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	var source storage.Release
+	if err := db.First(&source).Error; err != nil {
+		t.Fatal(err)
+	}
+	promotion := storage.Build{ProjectID: project.ID, Project: project, Environment: "production", Promotion: true, SourceReleaseID: &source.ID, CommitSHA: original.CommitSHA, Ref: "main", Status: "running", Priority: "normal"}
+	if err := db.Omit("Project").Create(&promotion).Error; err != nil {
+		t.Fatal(err)
+	}
+	for position, name := range storage.StepNames {
+		db.Create(&storage.Step{BuildID: promotion.ID, Name: name, Position: position, Status: "pending"})
+	}
+	if err := runner.Run(context.Background(), promotion); err != nil {
+		t.Fatal(err)
+	}
+	var deployed storage.Release
+	if err := db.Where("build_id = ?", promotion.ID).First(&deployed).Error; err != nil {
+		t.Fatal(err)
+	}
+	if deployed.Environment != "production" || deployed.ArtifactBuildID != original.ID || deployed.SourceReleaseID == nil || *deployed.SourceReleaseID != source.ID || deployed.Targets[0].DeployPath != "/opt/production/app" || deployed.Artifacts[0].SHA256 != source.Artifacts[0].SHA256 {
+		t.Fatal("promotion did not reuse verified staging artifacts")
+	}
+	var skipped int64
+	db.Model(&storage.Step{}).Where("build_id = ? AND status = ?", promotion.ID, "skipped").Count(&skipped)
+	if skipped != 7 || fake.uploads != 2 {
+		t.Fatal("promotion rebuilt or redeployed staging", skipped, fake.uploads)
+	}
+	// Повторный деплой production использует его собственную историю и исходные артефакты staging.
+	rollback := promotion
+	rollback.ID = 0
+	rollback.Promotion = false
+	rollback.SourceReleaseID = &deployed.ID
+	db.Omit("Project").Create(&rollback)
+	for position, name := range storage.StepNames {
+		db.Create(&storage.Step{BuildID: rollback.ID, Name: name, Position: position, Status: "pending"})
+	}
+	if err := runner.Run(context.Background(), rollback); err != nil {
+		t.Fatal(err)
+	}
+	if fake.uploads != 3 {
+		t.Fatal("production rollback did not deploy")
+	}
+	rollback.SourceReleaseID = &source.ID
+	if err := runner.Run(context.Background(), rollback); err == nil {
+		t.Fatal("rollback crossed environments")
+	}
+	os.WriteFile(filepath.Join(dir, "app"), []byte("corrupt"), 0o755)
+	if err := runner.Run(context.Background(), promotion); err == nil {
+		t.Fatal("corrupt source was promoted")
+	}
+	if fake.uploads != 3 {
+		t.Fatal("services changed before verifying artifacts")
+	}
+}

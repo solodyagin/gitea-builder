@@ -79,36 +79,36 @@ Lifecycle каждой цели отображается в логе шага `d
 
 ```json
 {
-  "deploy_targets": [
-    {
-      "server_id": 1,
-      "artifact": "myapp",
-      "deploy_path": "/opt/myapp-3001",
-      "service_name": "myapp@3001.service",
-      "rootless": false,
-      "haproxy": {
-        "server_id": 2,
-        "socket": "/run/haproxy/admin.sock",
-        "backend": "apps",
-        "server": "myapp-3001",
-        "wait_seconds": 5
-      }
-    },
-    {
-      "server_id": 1,
-      "artifact": "myapp",
-      "deploy_path": "/opt/myapp-3002",
-      "service_name": "myapp@3002.service",
-      "rootless": false,
-      "haproxy": {
-        "server_id": 2,
-        "socket": "/run/haproxy/admin.sock",
-        "backend": "apps",
-        "server": "myapp-3002",
-        "wait_seconds": 5
-      }
-    }
-  ]
+	"deploy_targets": [
+		{
+			"server_id": 1,
+			"artifact": "myapp",
+			"deploy_path": "/opt/myapp-3001",
+			"service_name": "myapp@3001.service",
+			"rootless": false,
+			"haproxy": {
+				"server_id": 2,
+				"socket": "/run/haproxy/admin.sock",
+				"backend": "apps",
+				"server": "myapp-3001",
+				"wait_seconds": 5
+			}
+		},
+		{
+			"server_id": 1,
+			"artifact": "myapp",
+			"deploy_path": "/opt/myapp-3002",
+			"service_name": "myapp@3002.service",
+			"rootless": false,
+			"haproxy": {
+				"server_id": 2,
+				"socket": "/run/haproxy/admin.sock",
+				"backend": "apps",
+				"server": "myapp-3002",
+				"wait_seconds": 5
+			}
+		}
+	]
 }
 ```
 

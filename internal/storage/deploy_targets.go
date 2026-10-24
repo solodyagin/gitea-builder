@@ -76,7 +76,7 @@ func ResolveDeployTargets(db *gorm.DB, project Project) ([]ResolvedTarget, error
 	return result, nil
 }
 
-// DeployTargetReferences ищет ссылки на сервер в целях деплоя и HAProxy.
+// DeployTargetReferences ищет ссылки на сервер в целях проекта, его окружений и HAProxy.
 // При изменении каталога вызывается под блокировкой API.serversMu.
 func DeployTargetReferences(db *gorm.DB, serverID uint, personalOnly bool) (bool, error) {
 	var projects []Project
@@ -88,7 +88,12 @@ func DeployTargetReferences(db *gorm.DB, serverID uint, personalOnly bool) (bool
 		return false, err
 	}
 	for _, project := range projects {
-		for _, target := range project.DeployTargets {
+		targets := append([]DeployTarget(nil), project.DeployTargets...)
+		if project.Environments != nil {
+			targets = append(targets, project.Environments.Staging.DeployTargets...)
+			targets = append(targets, project.Environments.Production.DeployTargets...)
+		}
+		for _, target := range targets {
 			if target.ServerID == serverID || (target.HAProxy != nil && target.HAProxy.ServerID == serverID) {
 				return true, nil
 			}

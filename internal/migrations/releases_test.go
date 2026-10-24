@@ -43,7 +43,7 @@ func TestReleasesUpgradeRollbackPreservesProjectsAndBuilds(t *testing.T) {
 		t.Fatal(err)
 	}
 	release := storage.Release{ProjectID: 1, BuildID: 1, ArtifactBuildID: 1, CommitSHA: "abc", Status: "success", Artifacts: []storage.Artifact{{Path: "app", SHA256: "hash", Size: 3}}, Targets: []storage.ReleaseTarget{{Host: "host", Status: "success"}}}
-	if err := db.Omit("Pinned", "ArtifactsExpiredAt").Create(&release).Error; err != nil {
+	if err := db.Omit("Pinned", "ArtifactsExpiredAt", "Environment").Create(&release).Error; err != nil {
 		t.Fatal(err)
 	}
 	var loaded storage.Release

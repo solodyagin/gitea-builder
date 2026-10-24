@@ -80,3 +80,43 @@ func TestDifferentProjectsShareDestinationLockUntilDeploymentCompletes(t *testin
 		t.Fatal("first lifecycle not completed", fake.serviceCalls.Load())
 	}
 }
+
+func TestEnvironmentLockCoversChangedDestinations(t *testing.T) {
+	db := testutil.DB(t)
+	project := testutil.Project(t, db)
+	project.DeployHost = "app.internal"
+	project.DeployPort = 22
+	project.DeployUser = "deploy"
+	project.DeployPath = "/opt/old-app"
+	project.ServiceName = "old-app"
+	fake := &blockingDeployment{entered: make(chan struct{}), proceed: make(chan struct{})}
+	runner := &Docker{DB: db, Config: new(config.Config), Deployer: fake}
+	first := storage.Build{ProjectID: project.ID, Environment: "production", Ref: "main", CommitSHA: "old", Status: "running", Priority: "normal"}
+	second := first
+	second.ID = 0
+	second.CommitSHA = "new"
+	if err := db.Create(&first).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&second).Error; err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "app"), []byte("binary"), 0o755)
+	done := make(chan error, 1)
+	go func() {
+		done <- runner.deployRelease(context.Background(), first, project, releaseTargets(project, nil), dir, nil, io.Discard, io.Discard)
+	}()
+	<-fake.entered
+	changed := project
+	changed.DeployPath = "/opt/new-app"
+	changed.ServiceName = "new-app"
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	err := runner.deployRelease(ctx, second, changed, releaseTargets(changed, nil), dir, nil, io.Discard, io.Discard)
+	close(fake.proceed)
+	firstErr := <-done
+	if !errors.Is(err, context.DeadlineExceeded) || firstErr != nil || fake.serviceCalls.Load() != 3 {
+		t.Fatal("environment allowed simultaneous deployment after destination change", err, firstErr)
+	}
+}

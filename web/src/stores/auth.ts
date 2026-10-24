@@ -23,7 +23,7 @@ export const useAuthStore = defineStore('auth', () => {
 	function canCancel(b: Build) {
 		if (!['pending', 'running'].includes(b.status)) return false;
 		if (canManage(b.project)) return true;
-		if (b.project.owner_id != null) return false;
+		if (b.environment === 'production' || b.project.owner_id != null) return false;
 		return user.value?.role === 'operator' || (b.status === 'pending' ? !!user.value?.can_cancel_shared_tasks : !!user.value?.can_stop_shared_builds);
 	}
 

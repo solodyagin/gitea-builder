@@ -14,6 +14,7 @@
 	const error = ref('');
 	const busy = ref(false);
 	const cursor = ref('');
+	const environment = ref('');
 	let generation = 0;
 	const labels: Record<string, string> = {
 		pending: 'Ожидает',
@@ -30,7 +31,9 @@
 	async function load(more = false) {
 		const current = ++generation;
 		try {
-			const { data } = await http.get(`/projects/${props.project.id}/releases`, { params: more ? { cursor: cursor.value } : undefined });
+			const { data } = await http.get(`/projects/${props.project.id}/releases`, {
+				params: { cursor: more ? cursor.value : undefined, environment: environment.value || undefined },
+			});
 			if (current !== generation) return;
 			releases.value = more ? [...releases.value, ...data.items] : data.items;
 			cursor.value = data.next_cursor;
@@ -50,6 +53,24 @@
 				{ type: 'warning', confirmButtonText: 'Развернуть', cancelButtonText: 'Отмена' }
 			);
 			const { data } = await http.post(`/releases/${release.id}/rollback`);
+			await router.push(`/builds/${data.build_id}`);
+		} catch (e) {
+			if (e !== 'cancel' && e !== 'close') error.value = errorText(e);
+		} finally {
+			busy.value = false;
+		}
+	}
+
+	/** Продвигает готовые артефакты staging в production после подтверждения назначения. */
+	async function promote(release: Release) {
+		busy.value = true;
+		try {
+			await ElMessageBox.confirm(`Продвинуть релиз #${release.id} (${release.commit_sha.slice(0, 12)}) в production без пересборки?`, 'Продвижение в production', {
+				type: 'warning',
+				confirmButtonText: 'Продвинуть',
+				cancelButtonText: 'Отмена',
+			});
+			const { data } = await http.post(`/releases/${release.id}/promote`);
 			await router.push(`/builds/${data.build_id}`);
 		} catch (e) {
 			if (e !== 'cancel' && e !== 'close') error.value = errorText(e);
@@ -89,6 +110,22 @@
 		aria-label="История релизов"
 	>
 		<h2>Релизы SSH</h2>
+		<label
+			>Окружение релизов<ElSelect
+				v-model="environment"
+				@change="load()"
+			>
+				<ElOption
+					label="Все окружения"
+					value=""
+				/><ElOption
+					label="Staging"
+					value="staging"
+				/><ElOption
+					label="Production"
+					value="production"
+				/> </ElSelect
+		></label>
 		<ElAlert
 			v-if="error"
 			:title="error"
@@ -107,7 +144,8 @@
 			class="release-card"
 		>
 			<p>
-				<strong>Релиз #{{ release.id }}</strong> · {{ labels[release.status] || release.status }} · <code>{{ release.commit_sha.slice(0, 12) }}</code> ·
+				<strong>Релиз #{{ release.id }}</strong> · {{ release.environment || 'Без окружения' }} · {{ labels[release.status] || release.status }} ·
+				<code>{{ release.commit_sha.slice(0, 12) }}</code> ·
 				<RouterLink :to="`/builds/${release.build_id}`">Задание #{{ release.build_id }}</RouterLink>
 			</p>
 			<p
@@ -154,10 +192,22 @@
 				>{{ release.pinned ? 'Снять закрепление' : 'Закрепить релиз' }}</ElButton
 			>
 			<ElButton
-				v-if="auth.canRun(project) && release.status === 'success' && !release.artifacts_expired_at"
+				v-if="
+					auth.canRun(project) &&
+					(release.environment !== 'production' || auth.canManage(project)) &&
+					!!project.environments === !!release.environment &&
+					release.status === 'success' &&
+					!release.artifacts_expired_at
+				"
 				:disabled="busy"
 				@click="rollback(release)"
 				>Откатить к этому релизу</ElButton
+			>
+			<ElButton
+				v-if="auth.canManage(project) && project.environments && release.environment === 'staging' && release.status === 'success' && !release.artifacts_expired_at"
+				:disabled="busy"
+				@click="promote(release)"
+				>Продвинуть в production</ElButton
 			>
 		</div>
 		<ElButton

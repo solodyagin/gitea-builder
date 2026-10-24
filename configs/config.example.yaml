@@ -56,3 +56,20 @@ retention:
   keep_artifacts: 20 # Minimum most recent completed artifact sets per project
   max_bytes: 0 # Soft total limit for artifacts + logs + recovery backups; 0 means unlimited
   min_free_bytes: 1073741824 # Soft minimum free disk space (1 GiB); 0 disables this check
+
+# Optional commit statuses. Token: GITEA_TOKEN or GITEA_TOKEN_FILE, never YAML.
+gitea:
+  enabled: false
+  url: "" # e.g. https://git.example.com (installation prefix allowed)
+  builder_url: "" # Public Builder URL used for links to /builds/:id
+  repositories: [] # Explicit allowlist, e.g. [team/app]; HTTP(S) clone URLs only
+
+# Optional signed outgoing webhooks; channel secrets come from environment/secret files only.
+notifications:
+  enabled: false
+  builder_url: "" # Public URL for links to build results
+  channels: []
+  # - name: operations
+  #   url: https://receiver.example.com/hooks/builder
+  #   secret_env: BUILDER_NOTIFICATION_OPERATIONS_SECRET # Or use the same name + _FILE
+  #   allow_personal_projects: false

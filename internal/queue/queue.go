@@ -55,7 +55,7 @@ func event(transaction *gorm.DB, id uint, kind, reason string) error {
 	return transaction.Create(&storage.BuildEvent{BuildID: id, EventType: kind, Payload: fmt.Sprintf("%q", reason)}).Error
 }
 
-// Enqueue добавляет сборку с дедупликацией и атомарной защитой исходных артефактов отката от очистки.
+// Enqueue добавляет задание с дедупликацией по окружению и атомарной защитой артефактов отката/продвижения от очистки.
 // Права отмены и смена статуса по-прежнему синхронизируются отдельной блокировкой очереди.
 // Для одной базы данных должен работать только один планировщик.
 func (queue *Queue) Enqueue(build storage.Build, retry bool) (storage.Build, bool, error) {
@@ -74,27 +74,40 @@ func (queue *Queue) Enqueue(build storage.Build, retry bool) (storage.Build, boo
 	}
 	duplicate := false
 	err := queue.DB.Transaction(func(transaction *gorm.DB) error {
-		if build.SourceReleaseID != nil {
-			var source storage.Release
-			if err := transaction.Where("id = ? AND project_id = ? AND status = ? AND artifacts_expired_at IS NULL", *build.SourceReleaseID, build.ProjectID, "success").First(&source).Error; err != nil {
-				return errors.New("source release is unavailable or expired")
-			}
-		}
 		var project storage.Project
 		if operationErr := transaction.First(&project, build.ProjectID).Error; operationErr != nil {
 			return operationErr
+		}
+		var source *storage.Release
+		if build.SourceReleaseID != nil {
+			source = new(storage.Release)
+			if err := transaction.Where("id = ? AND project_id = ? AND status = ? AND artifacts_expired_at IS NULL", *build.SourceReleaseID, build.ProjectID, "success").First(source).Error; err != nil {
+				return errors.New("source release is unavailable or expired")
+			}
+			build.CommitSHA = source.CommitSHA
+			if build.Environment == "" {
+				build.Environment = source.Environment
+			}
+		} else if build.Environment == "" && project.Environments != nil {
+			build.Environment = "staging"
+		}
+		if _, err := storage.ProjectForEnvironment(project, build.Environment); err != nil {
+			return err
+		}
+		if err := storage.ValidateReleaseOperation(build, source); err != nil {
+			return err
 		}
 		if build.Ref == "" {
 			build.Ref = project.TargetBranch
 		}
 		var old storage.Build
-		check := transaction.Where("project_id = ? AND commit_sha = ? AND ref = ?", build.ProjectID, build.CommitSHA, build.Ref)
+		check := transaction.Where("project_id = ? AND commit_sha = ? AND ref = ? AND environment = ?", build.ProjectID, build.CommitSHA, build.Ref, build.Environment)
 		if retry {
 			check = check.Where("status IN ?", []string{"pending", "running", "cancel_requested"})
 		}
 		operationErr := check.Order("id DESC").First(&old).Error
 		if operationErr == nil {
-			if retry && !reflect.DeepEqual(build.SourceReleaseID, old.SourceReleaseID) {
+			if retry && (!reflect.DeepEqual(build.SourceReleaseID, old.SourceReleaseID) || build.Promotion != old.Promotion) {
 				return errors.New("another operation for this commit is already queued or running")
 			}
 			build = old
@@ -105,7 +118,7 @@ func (queue *Queue) Enqueue(build storage.Build, retry bool) (storage.Build, boo
 			return operationErr
 		}
 		if queue.Strategy == "skip" && build.SourceReleaseID == nil {
-			operationErr = transaction.Where("project_id = ? AND ref = ? AND status = ? AND source_release_id IS NULL", build.ProjectID, build.Ref, "pending").First(&old).Error
+			operationErr = transaction.Where("project_id = ? AND ref = ? AND status = ? AND environment = ? AND source_release_id IS NULL", build.ProjectID, build.Ref, "pending", build.Environment).First(&old).Error
 			if operationErr == nil {
 				build = old
 				duplicate = true
@@ -117,7 +130,7 @@ func (queue *Queue) Enqueue(build storage.Build, retry bool) (storage.Build, boo
 		}
 		if queue.Strategy == "replace" && build.SourceReleaseID == nil {
 			var pending []storage.Build
-			if operationErr := transaction.Where("project_id = ? AND ref = ? AND status = ? AND source_release_id IS NULL", build.ProjectID, build.Ref, "pending").Find(&pending).Error; operationErr != nil {
+			if operationErr := transaction.Where("project_id = ? AND ref = ? AND status = ? AND environment = ? AND source_release_id IS NULL", build.ProjectID, build.Ref, "pending", build.Environment).Find(&pending).Error; operationErr != nil {
 				return operationErr
 			}
 			for _, pendingBuild := range pending {

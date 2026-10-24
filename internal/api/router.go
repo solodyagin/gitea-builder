@@ -14,7 +14,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"
 
 	"gitea-builder/internal/auth"
@@ -65,7 +64,9 @@ func id(requestContext *gin.Context, key string) (uint, bool) {
 func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	router := gin.New()
 	router.SetTrustedProxies(nil)
-	router.Use(gin.Recovery(), func(requestContext *gin.Context) {
+	metricsHandler, metricsMiddleware := serverAPI.setupMetrics()
+	// Метрики оборачивают Recovery, чтобы учитывать HTTP 500 после перехваченной паники.
+	router.Use(metricsMiddleware, gin.Recovery(), func(requestContext *gin.Context) {
 		start := time.Now()
 		requestID := auth.Random()[:24]
 		requestContext.Header("X-Request-ID", requestID)
@@ -75,31 +76,7 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 		requestContext.Next()
 		slog.Info("http", "request_id", requestID, "method", requestContext.Request.Method, "path", requestContext.Request.URL.Path, "status", requestContext.Writer.Status(), "duration", time.Since(start))
 	}, serverAPI.cors())
-	registry := prometheus.NewRegistry()
-	serverAPI.metrics = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "webhook_requests_total", Help: "Webhook requests by result"}, []string{"result"})
-	registry.MustRegister(serverAPI.metrics)
-	for _, status := range []string{"pending", "running", "success", "failed", "cancelled", "cancel_requested"} {
-		status := status
-		registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Name: "builds_total", Help: "Build transitions by status", ConstLabels: prometheus.Labels{"status": status}}, func() float64 {
-			var buildCount int64
-			kind := status
-			if status == "pending" {
-				kind = "queued"
-			}
-			serverAPI.DB.Model(&storage.BuildEvent{}).Where("event_type = ?", kind).Count(&buildCount)
-			return float64(buildCount)
-		}))
-	}
-	for name, status := range map[string]string{"queue_length": "pending", "active_workers": "running"} {
-		status := status
-		registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: name, Help: name}, func() float64 {
-			var buildCount int64
-			serverAPI.DB.Model(&storage.Build{}).Where("status = ?", status).Count(&buildCount)
-			return float64(buildCount)
-		}))
-	}
-	registry.MustRegister(&durationCollector{DB: serverAPI.DB})
-	router.GET("/metrics", gin.WrapH(promhttp.HandlerFor(registry, promhttp.HandlerOpts{})))
+	router.GET("/metrics", gin.WrapH(metricsHandler))
 	router.GET("/healthz", func(requestContext *gin.Context) { requestContext.JSON(200, gin.H{"status": "ok"}) })
 	router.GET("/readyz", func(requestContext *gin.Context) {
 		ctx, cancel := context.WithTimeout(requestContext.Request.Context(), 2*time.Second)
@@ -123,7 +100,7 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	router.POST("/api/auth/login", serverAPI.authRateLimit(5, "password"), serverAPI.login)
 	router.POST("/api/auth/refresh", serverAPI.sameOrigin, serverAPI.refresh)
 	router.POST("/api/webhook/:project_id", rateLimit(10), serverAPI.webhook)
-	api := router.Group("/api", serverAPI.jwt)
+	api := router.Group("/api", serverAPI.jwt, serverAPI.auditActions())
 	api.POST("/auth/logout", serverAPI.logout)
 	api.GET("/me", func(requestContext *gin.Context) { requestContext.JSON(200, requestContext.MustGet("user")) })
 	api.POST("/me/password", serverAPI.password)
@@ -131,6 +108,7 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	api.POST("/storage/cleanup", role("admin"), serverAPI.cleanupStorage)
 	api.PATCH("/releases/:id", serverAPI.pinRelease)
 	api.GET("/auth-events", role("admin"), serverAPI.authEvents)
+	api.GET("/audit-events", role("admin"), serverAPI.auditEvents)
 	api.GET("/users", role("admin"), serverAPI.users)
 	api.POST("/users", role("admin"), serverAPI.createUser)
 	api.PATCH("/users/:id", role("admin"), serverAPI.updateUser)
@@ -139,7 +117,12 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	api.PATCH("/deploy-servers/:id", role("admin"), serverAPI.saveDeployServer)
 	api.DELETE("/deploy-servers/:id", role("admin"), serverAPI.deleteDeployServer)
 	api.GET("/projects/:id/releases", serverAPI.releases)
+	api.GET("/projects/:id/notifications", serverAPI.notificationRules)
+	api.PUT("/projects/:id/notifications", serverAPI.saveNotificationRules)
+	api.POST("/projects/:id/notifications/test", rateLimit(5), serverAPI.testNotification)
+	api.GET("/projects/:id/notifications/deliveries", serverAPI.notificationDeliveries)
 	api.POST("/releases/:id/rollback", serverAPI.rollbackRelease)
+	api.POST("/releases/:id/promote", serverAPI.promoteRelease)
 	api.GET("/projects", serverAPI.projects)
 	api.POST("/projects", serverAPI.saveProject)
 	api.PATCH("/projects/:id", serverAPI.saveProject)

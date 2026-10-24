@@ -20,7 +20,7 @@ func preload(db *gorm.DB) *gorm.DB {
 // builds возвращает доступные сборки с фильтрами и курсорной пагинацией.
 func (serverAPI *API) builds(requestContext *gin.Context) {
 	query := preload(serverAPI.visibleBuilds(currentUser(requestContext)))
-	for parameter, column := range map[string]string{"project_id": "project_id", "status": "status", "branch": "ref"} {
+	for parameter, column := range map[string]string{"project_id": "project_id", "status": "status", "branch": "ref", "environment": "environment"} {
 		if filterValue := requestContext.Query(parameter); filterValue != "" {
 			query = query.Where(column+" = ?", filterValue)
 		}
@@ -80,7 +80,9 @@ func (serverAPI *API) cancel(requestContext *gin.Context) {
 	if !ok {
 		return
 	}
-	pending, running := cancellationRights(currentUser(requestContext), build.Project)
+	requestContext.Set("audit_project_id", build.ProjectID)
+	requestContext.Set("audit_environment", build.Environment)
+	pending, running := buildCancellationRights(currentUser(requestContext), build)
 	if err := serverAPI.Queue.CancelWithPolicy(buildID, "user request", pending, running); err != nil {
 		if errors.Is(err, queue.ErrCancelDenied) {
 			fail(requestContext, 403, err.Error())
@@ -92,7 +94,7 @@ func (serverAPI *API) cancel(requestContext *gin.Context) {
 	requestContext.Status(202)
 }
 
-// retry повторно ставит завершённую сборку в очередь при наличии прав на запуск.
+// retry повторно ставит завершённое задание в очередь с проверкой прав его окружения.
 func (serverAPI *API) retry(requestContext *gin.Context) {
 	buildID, ok := id(requestContext, "id")
 	if !ok {
@@ -102,6 +104,8 @@ func (serverAPI *API) retry(requestContext *gin.Context) {
 	if !ok {
 		return
 	}
+	requestContext.Set("audit_project_id", build.ProjectID)
+	requestContext.Set("audit_environment", build.Environment)
 	if !canRun(currentUser(requestContext), build.Project) {
 		fail(requestContext, 403, "build launch not permitted")
 		return
@@ -110,23 +114,29 @@ func (serverAPI *API) retry(requestContext *gin.Context) {
 		fail(requestContext, 409, "build is not finished")
 		return
 	}
+	if build.Environment == "production" && !manages(currentUser(requestContext), build.Project) {
+		fail(requestContext, 403, "production deployment requires project management permission")
+		return
+	}
 	build.TriggeredBy = "manual"
 	build, duplicate, err := serverAPI.Queue.Enqueue(build, true)
 	if err != nil {
 		dbError(requestContext, err)
 		return
 	}
+	auditBuild(requestContext, build, duplicate)
 	requestContext.JSON(202, gin.H{"build_id": build.ID, "duplicate": duplicate})
 }
 
-// trigger проверяет проект и ветку перед ручным запуском сборки.
+// trigger проверяет проект, ветку и окружение; production допускает только продвижение готового релиза.
 func (serverAPI *API) trigger(requestContext *gin.Context) {
 	var input struct {
-		ProjectID uint   `json:"project_id"`
-		Project   string `json:"project"`
-		Ref       string `json:"ref"`
-		CommitSHA string `json:"commit_sha"`
-		Priority  string `json:"priority"`
+		Environment string `json:"environment"`
+		ProjectID   uint   `json:"project_id"`
+		Project     string `json:"project"`
+		Ref         string `json:"ref"`
+		CommitSHA   string `json:"commit_sha"`
+		Priority    string `json:"priority"`
 	}
 	if requestContext.ShouldBindJSON(&input) != nil {
 		fail(requestContext, 400, "invalid request")
@@ -143,9 +153,25 @@ func (serverAPI *API) trigger(requestContext *gin.Context) {
 		dbError(requestContext, err)
 		return
 	}
+	requestContext.Set("audit_project_id", project.ID)
+	if input.Environment == "staging" || input.Environment == "production" {
+		requestContext.Set("audit_environment", input.Environment)
+	} else if input.Environment == "" && project.Environments != nil {
+		requestContext.Set("audit_environment", "staging")
+	}
 	if !canRun(currentUser(requestContext), project) {
 		fail(requestContext, 403, "build launch not permitted")
 		return
+	}
+	if input.Environment == "production" {
+		fail(requestContext, 400, "production requires release promotion")
+		return
+	}
+	if input.Environment != "" {
+		if _, err := storage.ProjectForEnvironment(project, input.Environment); err != nil {
+			fail(requestContext, 400, err.Error())
+			return
+		}
 	}
 	if input.Ref == "" {
 		input.Ref = project.TargetBranch
@@ -158,11 +184,12 @@ func (serverAPI *API) trigger(requestContext *gin.Context) {
 		fail(requestContext, 400, "invalid SHA")
 		return
 	}
-	build, duplicate, err := serverAPI.Queue.Enqueue(storage.Build{ProjectID: project.ID, Ref: input.Ref, CommitSHA: input.CommitSHA, Priority: input.Priority, TriggeredBy: "manual"}, true)
+	build, duplicate, err := serverAPI.Queue.Enqueue(storage.Build{Environment: input.Environment, ProjectID: project.ID, Ref: input.Ref, CommitSHA: input.CommitSHA, Priority: input.Priority, TriggeredBy: "manual"}, true)
 	if err != nil {
 		fail(requestContext, 400, err.Error())
 		return
 	}
+	auditBuild(requestContext, build, duplicate)
 	requestContext.JSON(202, gin.H{"build_id": build.ID, "duplicate": duplicate})
 }
 
@@ -185,10 +212,11 @@ func (serverAPI *API) queueClear(requestContext *gin.Context) {
 	}
 	cancelledCount := 0
 	for _, build := range builds {
-		pending, _ := cancellationRights(currentUser(requestContext), build.Project)
+		pending, _ := buildCancellationRights(currentUser(requestContext), build)
 		if pending && serverAPI.Queue.CancelWithPolicy(build.ID, "queue cleared", true, false) == nil {
 			cancelledCount++
 		}
 	}
+	requestContext.Set("audit_count", cancelledCount)
 	requestContext.JSON(200, gin.H{"cancelled": cancelledCount})
 }

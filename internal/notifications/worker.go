@@ -1,0 +1,165 @@
+package notifications
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+
+	"gitea-builder/internal/config"
+	"gitea-builder/internal/storage"
+)
+
+var validCommit = regexp.MustCompile(`^[a-fA-F0-9]{40}([a-fA-F0-9]{24})?$`)
+
+type Worker struct {
+	db       *gorm.DB
+	settings config.Notifications
+	client   *http.Client
+}
+
+// New создаёт последовательный отправитель с собственным transport, тайм-аутом и запретом перенаправления подписанного запроса.
+func New(db *gorm.DB, settings config.Notifications) *Worker {
+	return &Worker{db: db, settings: settings, client: &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone(), Timeout: 5 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+
+// Run собирает завершения из журнала и доставляет outbox; остановка отменяет HTTP до закрытия БД.
+func (worker *Worker) Run(ctx context.Context) {
+	if !worker.settings.Enabled {
+		return
+	}
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	defer worker.client.CloseIdleConnections()
+	for {
+		if err := worker.discover(ctx); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "notification event capture failed")
+		}
+		if err := worker.deliver(ctx); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "notification outbox processing failed")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// Signature подписывает timestamp и точные байты тела; получатель проверяет подпись, свежесть времени и delivery ID.
+func Signature(secret, timestamp, body string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(timestamp + "." + body))
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
+
+// deliver обрабатывает готовые попытки без блокировок очереди; смена адреса или отключение правила отменяют ожидающую доставку.
+func (worker *Worker) deliver(ctx context.Context) error {
+	var deliveries []storage.NotificationDelivery
+	if err := worker.db.WithContext(ctx).Where("status = ? AND next_attempt_at <= ?", "pending", time.Now().UTC()).Order("next_attempt_at, id").Limit(20).Find(&deliveries).Error; err != nil {
+		return err
+	}
+	for _, delivery := range deliveries {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		channel, reason, err := worker.channelFor(ctx, delivery)
+		if err != nil {
+			return err
+		}
+		if reason != "" {
+			if err := worker.db.WithContext(ctx).Model(&delivery).Updates(map[string]any{"status": "cancelled", "error_kind": reason, "finished_at": time.Now().UTC()}).Error; err != nil {
+				return err
+			}
+			continue
+		}
+		started := time.Now()
+		code, errorKind := worker.send(ctx, channel, delivery)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		now := time.Now().UTC()
+		attempt := storage.NotificationAttempt{DeliveryID: delivery.ID, Number: delivery.AttemptCount + 1, StatusCode: code, ErrorKind: errorKind, DurationMS: time.Since(started).Milliseconds(), CreatedAt: now}
+		delivery.AttemptCount, delivery.ErrorKind = attempt.Number, errorKind
+		delivery.NextAttemptAt = now.Add(min(5*time.Second*time.Duration(1<<(attempt.Number-1)), 5*time.Minute))
+		if errorKind == "" {
+			delivery.Status, delivery.FinishedAt = "delivered", &now
+		} else if attempt.Number >= 8 {
+			delivery.Status, delivery.FinishedAt = "failed", &now
+		}
+		if err := worker.db.WithContext(ctx).Transaction(func(transaction *gorm.DB) error {
+			if err := transaction.Create(&attempt).Error; err != nil {
+				return err
+			}
+			return transaction.Omit("Attempts").Save(&delivery).Error
+		}); err != nil {
+			return err
+		}
+		if errorKind != "" {
+			slog.WarnContext(ctx, "notification delivery failed", "delivery_id", delivery.ID, "status_code", code, "attempt", attempt.Number)
+		}
+	}
+	return nil
+}
+
+// channelFor повторно проверяет актуальное правило и владельца проекта; удалённый канал или новый адрес не получают старый payload.
+func (worker *Worker) channelFor(ctx context.Context, delivery storage.NotificationDelivery) (config.NotificationChannel, string, error) {
+	var project storage.Project
+	if err := worker.db.WithContext(ctx).First(&project, delivery.ProjectID).Error; err != nil {
+		return config.NotificationChannel{}, "", err
+	}
+	channel, available := worker.settings.Channel(delivery.Channel, project.OwnerID != nil)
+	if !available || EndpointHash(channel) != delivery.EndpointHash {
+		return channel, "channel_unavailable", nil
+	}
+	if delivery.RuleID != nil {
+		var rule storage.NotificationRule
+		if err := worker.db.WithContext(ctx).Where("id = ? AND project_id = ?", *delivery.RuleID, delivery.ProjectID).Limit(1).Find(&rule).Error; err != nil {
+			return channel, "", err
+		}
+		var payload Payload
+		if err := json.Unmarshal([]byte(delivery.Payload), &payload); err != nil {
+			return channel, "invalid_payload", nil
+		}
+		if !rule.Enabled || rule.Channel != delivery.Channel || rule.Environment != delivery.Environment || !Matches(rule.Events, payload.Events) {
+			return channel, "rule_disabled", nil
+		}
+	}
+	return channel, "", nil
+}
+
+// send отправляет только сохранённый безопасный JSON; тело ответа и транспортная ошибка не сохраняются и не выводятся.
+func (worker *Worker) send(ctx context.Context, channel config.NotificationChannel, delivery storage.NotificationDelivery) (int, string) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, channel.URL, strings.NewReader(delivery.Payload))
+	if err != nil {
+		return 0, "configuration_error"
+	}
+	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-GB-Timestamp", timestamp)
+	request.Header.Set("X-GB-Signature", Signature(channel.Secret, timestamp, delivery.Payload))
+	request.Header.Set("X-GB-Delivery", delivery.ID)
+	request.Header.Set("X-GB-Event", delivery.Event)
+	response, err := worker.client.Do(request)
+	if err != nil {
+		return 0, "network_error"
+	}
+	defer response.Body.Close()
+	if _, err := io.Copy(io.Discard, io.LimitReader(response.Body, 8192)); err != nil {
+		return response.StatusCode, "network_error"
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return response.StatusCode, "http_error"
+	}
+	return response.StatusCode, ""
+}

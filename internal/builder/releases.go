@@ -35,7 +35,7 @@ func releaseDestinations(targets []storage.ResolvedTarget) []storage.ReleaseTarg
 	return result
 }
 
-// loadSourceRelease разрешает откат только доступного успешного SSH-релиза того же проекта с прежними назначениями.
+// loadSourceRelease проверяет источник и окружение; прежние назначения обязательны для отката, продвижение использует production.
 func (docker *Docker) loadSourceRelease(build storage.Build, targets []storage.ResolvedTarget) (*storage.Release, error) {
 	if build.SourceReleaseID == nil {
 		return nil, nil
@@ -43,6 +43,12 @@ func (docker *Docker) loadSourceRelease(build storage.Build, targets []storage.R
 	var source storage.Release
 	if err := docker.DB.Where("id = ? AND project_id = ? AND status = ? AND artifacts_expired_at IS NULL", *build.SourceReleaseID, build.ProjectID, "success").First(&source).Error; err != nil {
 		return nil, errors.New("successful source release unavailable")
+	}
+	if err := storage.ValidateReleaseOperation(build, &source); err != nil {
+		return nil, err
+	}
+	if build.Promotion {
+		return &source, nil
 	}
 	destinations := releaseDestinations(targets)
 	previous := append([]storage.ReleaseTarget(nil), source.Targets...)
@@ -58,7 +64,7 @@ func (docker *Docker) loadSourceRelease(build storage.Build, targets []storage.R
 // deployRelease занимает общие назначения до завершения деплоя/восстановления и сохраняет манифест и итоги целей.
 func (docker *Docker) deployRelease(ctx context.Context, build storage.Build, project storage.Project, targets []storage.ResolvedTarget, dir string, source *storage.Release, stdout, stderr io.Writer) error {
 	fmt.Fprintln(stdout, "Waiting for deployment destinations")
-	unlock, err := docker.locks.Acquire(ctx, deployer.SSHResources(targets))
+	unlock, err := docker.locks.Acquire(ctx, append(deployer.SSHResources(targets), deployer.Resource{Scope: "environment", Name: fmt.Sprintf("%d:%s", build.ProjectID, build.Environment)}))
 	if err != nil {
 		return err
 	}
@@ -84,7 +90,7 @@ func (docker *Docker) deployRelease(ctx context.Context, build storage.Build, pr
 	if source != nil {
 		artifactBuildID = source.ArtifactBuildID
 	}
-	release := storage.Release{ProjectID: build.ProjectID, BuildID: build.ID, ArtifactBuildID: artifactBuildID, SourceReleaseID: build.SourceReleaseID, CommitSHA: current.CommitSHA, Status: "deploying", Artifacts: artifacts, Targets: releaseDestinations(targets)}
+	release := storage.Release{Environment: build.Environment, ProjectID: build.ProjectID, BuildID: build.ID, ArtifactBuildID: artifactBuildID, SourceReleaseID: build.SourceReleaseID, CommitSHA: current.CommitSHA, Status: "deploying", Artifacts: artifacts, Targets: releaseDestinations(targets)}
 	if err := docker.DB.Create(&release).Error; err != nil {
 		return err
 	}
@@ -112,7 +118,7 @@ func (docker *Docker) deployRelease(ctx context.Context, build storage.Build, pr
 	return errors.Join(err, saveErr)
 }
 
-// releaseArtifactDir выбирает исходные неизменяемые артефакты для отката без клонирования и компиляции.
+// releaseArtifactDir выбирает исходные неизменяемые артефакты для отката/продвижения без клонирования и компиляции.
 func (docker *Docker) releaseArtifactDir(build storage.Build, source *storage.Release) string {
 	identifier := build.ID
 	if source != nil {

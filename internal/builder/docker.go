@@ -173,7 +173,15 @@ func (docker *Docker) remove(id string) {
 
 // exec выполняет команду, разделяет потоки журнала и удаляет контейнер при отмене.
 func (docker *Docker) exec(ctx context.Context, id, command string, stepLog *Log) error {
-	response, operationErr := docker.Client.ExecCreate(ctx, id, client.ExecCreateOptions{Cmd: []string{"/bin/sh", "-ec", command}, AttachStdout: true, AttachStderr: true})
+	stdout, stderr := stepLog.Writer("stdout"), stepLog.Writer("stderr")
+	defer stdout.Close()
+	defer stderr.Close()
+	return docker.execOutput(ctx, id, command, nil, stdout, stderr)
+}
+
+// execOutput передаёт stdin без аргументов/окружения, разделяет вывод и удаляет контейнер при отмене.
+func (docker *Docker) execOutput(ctx context.Context, id, command string, input io.Reader, stdout, stderr io.Writer) (resultErr error) {
+	response, operationErr := docker.Client.ExecCreate(ctx, id, client.ExecCreateOptions{Cmd: []string{"/bin/sh", "-ec", command}, AttachStdin: input != nil, AttachStdout: true, AttachStderr: true})
 	if operationErr != nil {
 		return operationErr
 	}
@@ -182,11 +190,39 @@ func (docker *Docker) exec(ctx context.Context, id, command string, stepLog *Log
 		return operationErr
 	}
 	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { conn.Close(); docker.remove(id) })
-	defer stop()
-	stdout, stderr := stepLog.Writer("stdout"), stepLog.Writer("stderr")
-	defer stdout.Close()
-	defer stderr.Close()
+	cleanupDone := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(cleanupDone)
+		conn.Close()
+		docker.remove(id)
+	})
+	// Итог задания нельзя публиковать, пока параллельная очистка ещё удаляет контейнер с credentials.
+	defer func() {
+		if !stop() {
+			<-cleanupDone
+		}
+	}()
+	var inputResult chan error
+	if input != nil {
+		inputResult = make(chan error, 1)
+		// Одновременное чтение вывода предотвращает блокировку при ошибке tar; закрытие соединения прерывает запись.
+		go func() {
+			_, writeErr := io.Copy(conn.Conn, input)
+			if closeErr := conn.CloseWrite(); writeErr == nil {
+				writeErr = closeErr
+			}
+			if writeErr != nil {
+				conn.Close()
+			}
+			inputResult <- writeErr
+		}()
+		defer func() {
+			conn.Close()
+			if writeErr := <-inputResult; resultErr == nil {
+				resultErr = writeErr
+			}
+		}()
+	}
 	if _, operationErr = stdcopy.StdCopy(stdout, stderr, conn.Reader); operationErr != nil {
 		return operationErr
 	}
@@ -291,7 +327,15 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 		docker.Client.VolumeRemove(cleanupContext, volumeName, client.VolumeRemoveOptions{Force: true})
 		docker.Client.VolumeRemove(cleanupContext, volumeName+"-artifacts", client.VolumeRemoveOptions{Force: true})
 	}()
-	project := build.Project
+	project, environmentErr := storage.ProjectForEnvironment(build.Project, build.Environment)
+	if environmentErr != nil {
+		return environmentErr
+	}
+	if build.SourceReleaseID == nil {
+		if err := storage.ValidateReleaseOperation(build, nil); err != nil {
+			return err
+		}
+	}
 	if err := storage.ResolveDeployServer(docker.DB, &project); err != nil {
 		return err
 	}
@@ -354,12 +398,14 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 					return operationErr
 				}
 				containerIDs = append(containerIDs, cloneContainerID)
+				// Удаление tmpfs с credentials завершается до запуска кода репозитория.
+				defer docker.remove(cloneContainerID)
 				ref := build.CommitSHA
 				if ref == "" {
 					ref = build.Ref
 				}
 				cmd := "git init . && git remote add origin " + deployer.Quote(project.RepoURL) + " && git fetch --depth=1 origin " + deployer.Quote(ref) + " && git checkout --detach FETCH_HEAD && chmod -R a+rwX /src /artifacts"
-				if operationErr := docker.exec(ctx, cloneContainerID, cmd, stepLog); operationErr != nil {
+				if operationErr := docker.checkout(ctx, cloneContainerID, cmd, project, stepLog); operationErr != nil {
 					return operationErr
 				}
 				response, operationErr := docker.Client.CopyFromContainer(ctx, cloneContainerID, client.CopyFromContainerOptions{SourcePath: "/src/.git/HEAD"})

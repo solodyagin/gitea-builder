@@ -434,3 +434,20 @@ func TestHistoricalOverlappingDeploymentsAreConservativelyRetained(t *testing.T)
 		t.Fatal("new confirmed deployment did not supersede historical ambiguity")
 	}
 }
+
+func TestLatestEnvironmentArtifactsRemainProtected(t *testing.T) {
+	manager, project := fixture(t)
+	manager.Config.Retention.KeepArtifacts = 0
+	stage := addBuild(t, manager, project, 90, "success")
+	production := addBuild(t, manager, project, 80, "success")
+	obsolete := addBuild(t, manager, project, 100, "success")
+	manager.DB.Model(&stage).Update("environment", "staging")
+	manager.DB.Model(&production).Update("environment", "production")
+	manager.DB.Model(&obsolete).Update("environment", "staging")
+	if _, err := manager.Cleanup(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(manager.Config.Builder.ArtifactsDir, stage.ID) || !exists(manager.Config.Builder.ArtifactsDir, production.ID) || exists(manager.Config.Builder.ArtifactsDir, obsolete.ID) {
+		t.Fatal("latest artifacts of one environment were lost")
+	}
+}

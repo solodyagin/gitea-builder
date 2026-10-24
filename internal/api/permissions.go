@@ -63,3 +63,11 @@ func (serverAPI *API) accessibleBuild(requestContext *gin.Context, buildID uint)
 	}
 	return build, true
 }
+
+// buildCancellationRights сохраняет правила очереди, ограничивая отмену production владельцем проекта и администратором.
+func buildCancellationRights(user storage.User, build storage.Build) (bool, bool) {
+	if build.Environment == "production" && !manages(user, build.Project) {
+		return false, false
+	}
+	return cancellationRights(user, build.Project)
+}

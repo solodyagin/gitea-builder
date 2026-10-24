@@ -55,6 +55,8 @@ type HAProxyTarget struct {
 }
 
 type Project struct {
+	Environments   *Environments  `json:"environments" gorm:"serializer:json"`
+	GitCredentials string         `json:"-"`
 	HealthCheck    *HealthCheck   `json:"health_check" gorm:"serializer:json"`
 	AutoRollback   bool           `json:"auto_rollback"`
 	DeployTargets  []DeployTarget `json:"deploy_targets" gorm:"serializer:json;default:'[]'"`
@@ -80,6 +82,8 @@ type Project struct {
 }
 
 type Build struct {
+	Environment        string     `json:"environment"`
+	Promotion          bool       `json:"promotion"`
 	ArtifactsExpiredAt *time.Time `json:"artifacts_expired_at"`
 	LogsExpiredAt      *time.Time `json:"logs_expired_at"`
 	SourceReleaseID    *uint      `json:"source_release_id"`

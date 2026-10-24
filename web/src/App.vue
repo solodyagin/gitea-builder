@@ -40,6 +40,11 @@
 					to="/auth-events"
 					><span aria-hidden="true">▣</span> <span>Журнал входов</span></RouterLink
 				>
+				<RouterLink
+					v-if="auth.isAdmin"
+					to="/audit-events"
+					><span aria-hidden="true">▥</span> <span>Журнал действий</span></RouterLink
+				>
 				<RouterLink to="/settings"><span aria-hidden="true">⚙</span> <span>Настройки</span></RouterLink>
 			</nav>
 			<div class="sidebar-bottom">
@@ -64,15 +69,19 @@
 					<span class="muted"
 						>/
 						{{
-							route.path.startsWith('/auth-events')
-								? 'Журнал входов'
-								: route.path.startsWith('/users')
-									? 'Пользователи'
-									: route.path.startsWith('/projects')
-										? 'Проекты'
-										: route.path === '/settings'
-											? 'Настройки'
-											: 'Сборки'
+							route.path.endsWith('/notifications')
+								? 'Уведомления'
+								: route.path.startsWith('/audit-events')
+									? 'Журнал действий'
+									: route.path.startsWith('/auth-events')
+										? 'Журнал входов'
+										: route.path.startsWith('/users')
+											? 'Пользователи'
+											: route.path.startsWith('/projects')
+												? 'Проекты'
+												: route.path === '/settings'
+													? 'Настройки'
+													: 'Сборки'
 						}}</span
 					></span
 				><span class="version">SELF-HOSTED · v0.1</span>
