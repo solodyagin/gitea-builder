@@ -6,15 +6,14 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"gitea-builder/internal/config"
+	"gitea-builder/internal/storage"
+	"gitea-builder/internal/testutil"
 	"io"
 	"testing"
 	"time"
 
 	"github.com/moby/moby/client"
-
-	"gitea-builder/internal/config"
-	"gitea-builder/internal/storage"
-	"gitea-builder/internal/testutil"
 )
 
 func TestBuildToolchainDocker(t *testing.T) {
@@ -49,7 +48,7 @@ func TestBuildToolchainDocker(t *testing.T) {
 	}
 	for _, user := range []string{"root", "12345:12345"} {
 		t.Run(user, func(t *testing.T) {
-			volumeName := fmt.Sprintf("gitea-builder-toolchain-test-%d", time.Now().UnixNano())
+			volumeName := fmt.Sprintf("builder-toolchain-test-%d", time.Now().UnixNano())
 			defer docker.Client.VolumeRemove(context.Background(), volumeName, client.VolumeRemoveOptions{Force: true})
 			defer docker.Client.VolumeRemove(context.Background(), volumeName+"-artifacts", client.VolumeRemoveOptions{Force: true})
 			containerID, err := docker.create(ctx, imageName, volumeName, user, true)
@@ -67,10 +66,19 @@ import "fmt"
 
 func main() { fmt.Println(C.int(42)) }
 GO
+# CGO должен собираться даже при заполненном /tmp после frontend-сборки.
+trap 'rm -f /tmp/toolchain-fill' EXIT
+dd if=/dev/zero of=/tmp/toolchain-fill bs=1M count=257 2>/dev/null || true
+if printf x >> /tmp/toolchain-fill 2>/dev/null; then
+    echo '/tmp is not full' >&2
+    exit 1
+fi
 CGO_ENABLED=1 go build -o /go/hello /go/main.go
 test "$(/go/hello)" = 42
 CGO_ENABLED=1 go install /go/main.go
 test "$(main)" = 42
+rm /tmp/toolchain-fill
+trap - EXIT
 command -v nvm
 cd /tmp
 printf '22.22.0\n' > .nvmrc

@@ -147,9 +147,10 @@ func (docker *Docker) create(ctx context.Context, imageName, volumeName, user st
 	if buildEnvironment {
 		// Отдельный tmpfs вмещает распаковку Node.js и не попадает в поиск артефактов.
 		hostConfig.Tmpfs["/opt/nvm"] = "rw,exec,nosuid,nodev,size=1g,mode=1777"
-		// Go требует записи кеша, модулей и временных исполняемых файлов даже без root.
+		// Go и CGO требуют записи кеша, модулей и временных файлов даже без root;
+		// TMPDIR также уводит файлы CGO и gcc из ограниченного /tmp.
 		hostConfig.Tmpfs["/go"] = "rw,exec,nosuid,nodev,size=1g,mode=1777"
-		environment = append(environment, "NVM_DIR=/opt/nvm", "GOPATH=/go", "GOCACHE=/go/cache", "GOTMPDIR=/go")
+		environment = append(environment, "NVM_DIR=/opt/nvm", "GOPATH=/go", "GOCACHE=/go/cache", "GOTMPDIR=/go", "TMPDIR=/go")
 	}
 	info, err := docker.Client.Info(ctx, client.InfoOptions{})
 	if err != nil {
