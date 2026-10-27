@@ -125,6 +125,7 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 		useS3 := scenario == "s3"
 		t.Run(scenario, func(t *testing.T) {
 			var removed atomic.Int32
+			var goVolumeRemoved atomic.Bool
 			var credentialsInstalled atomic.Bool
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				p := r.URL.Path
@@ -228,6 +229,9 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 						w.Write(archive("artifacts/app", 0o755, tar.TypeReg, "test binary"))
 					}
 				case r.Method == "DELETE":
+					if strings.Contains(p, "/volumes/") && strings.HasSuffix(p, "-go") {
+						goVolumeRemoved.Store(true)
+					}
 					removed.Add(1)
 					w.WriteHeader(204)
 				case strings.HasSuffix(p, "/start"):
@@ -319,6 +323,9 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 			}
 			if removed.Load() < 3 {
 				t.Fatal("cleanup not called")
+			}
+			if !goVolumeRemoved.Load() {
+				t.Fatal("Go workspace volume was not removed")
 			}
 		})
 	}

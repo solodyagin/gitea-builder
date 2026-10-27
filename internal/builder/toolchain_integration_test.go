@@ -51,12 +51,16 @@ func TestBuildToolchainDocker(t *testing.T) {
 			volumeName := fmt.Sprintf("builder-toolchain-test-%d", time.Now().UnixNano())
 			defer docker.Client.VolumeRemove(context.Background(), volumeName, client.VolumeRemoveOptions{Force: true})
 			defer docker.Client.VolumeRemove(context.Background(), volumeName+"-artifacts", client.VolumeRemoveOptions{Force: true})
+			defer docker.Client.VolumeRemove(context.Background(), volumeName+"-go", client.VolumeRemoveOptions{Force: true})
 			containerID, err := docker.create(ctx, imageName, volumeName, user, true)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer docker.remove(containerID)
 			command := nodeBuildCommand(`test "$(go env GOVERSION)" = go1.27.3
+# Рабочий том Go должен вмещать больше прежнего лимита tmpfs в 1 GiB.
+dd if=/dev/zero of=/go/toolchain-large bs=1M count=1025 2>/dev/null
+rm /go/toolchain-large
 cat > /go/main.go <<'GO'
 package main
 

@@ -35,7 +35,8 @@ Gitea Builder принимает события Gitea, выполняет сбо
 - `internal/queue`, `internal/builder`, `internal/deployer` — очередь, сборка и деплой.
   Подготовленный образ билдера содержит Go 1.27.3 и nvm; команда проекта выбирает Node.js через
   `nvm install` и устанавливает утилиты через `npm install -g`. Node.js и npm-пакеты
-  хранятся в отдельном tmpfs задания; кеш, модули и временные файлы Go — в tmpfs `/go`.
+  хранятся в отдельном tmpfs задания; кеш, модули и временные файлы Go — в отдельном
+  дисковом Docker-томе `/go`, удаляемом после задания.
   Примеры: `docs/usage.md`.
   HTTP(S) Git credentials шифруются в проекте; `internal/builder/git.go` передаёт их
   через stdin в tmpfs клонирующего контейнера, с проверкой protocol/host/path.

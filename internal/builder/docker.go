@@ -147,9 +147,9 @@ func (docker *Docker) create(ctx context.Context, imageName, volumeName, user st
 	if buildEnvironment {
 		// Отдельный tmpfs вмещает распаковку Node.js и не попадает в поиск артефактов.
 		hostConfig.Tmpfs["/opt/nvm"] = "rw,exec,nosuid,nodev,size=1g,mode=1777"
-		// Go и CGO требуют записи кеша, модулей и временных файлов даже без root;
-		// TMPDIR также уводит файлы CGO и gcc из ограниченного /tmp.
-		hostConfig.Tmpfs["/go"] = "rw,exec,nosuid,nodev,size=1g,mode=1777"
+		// Модули, кеш и рабочие файлы Go могут превышать 1 GiB; отдельный дисковый
+		// том не расходует tmpfs и не попадает в поиск артефактов в /src.
+		hostConfig.Mounts = append(hostConfig.Mounts, mount.Mount{Type: mount.TypeVolume, Source: volumeName + "-go", Target: "/go"})
 		environment = append(environment, "NVM_DIR=/opt/nvm", "GOPATH=/go", "GOCACHE=/go/cache", "GOTMPDIR=/go", "TMPDIR=/go")
 	}
 	info, err := docker.Client.Info(ctx, client.InfoOptions{})
@@ -335,6 +335,7 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 		defer cancel()
 		docker.Client.VolumeRemove(cleanupContext, volumeName, client.VolumeRemoveOptions{Force: true})
 		docker.Client.VolumeRemove(cleanupContext, volumeName+"-artifacts", client.VolumeRemoveOptions{Force: true})
+		docker.Client.VolumeRemove(cleanupContext, volumeName+"-go", client.VolumeRemoveOptions{Force: true})
 	}()
 	project, environmentErr := storage.ProjectForEnvironment(build.Project, build.Environment)
 	if environmentErr != nil {
