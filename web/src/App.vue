@@ -73,7 +73,11 @@
 				<RouterLink to="/help"><AppIcon name="help" /> <span>Справка</span></RouterLink>
 			</nav>
 			<div class="sidebar-bottom">
-				<span class="avatar">{{ auth.user?.username.slice(0, 1).toUpperCase() }}</span>
+				<span
+					class="avatar"
+					:title="auth.isAdmin ? 'Администратор' : 'Пользователь'"
+					><AppIcon :name="auth.isAdmin ? 'admin' : 'user'"
+				/></span>
 				<div>
 					<strong>{{ auth.user?.username }}</strong
 					><small>{{ auth.user?.role }}</small>

@@ -3,6 +3,7 @@
 	import { ElMessage } from 'element-plus';
 	import { http, errorText } from '../api';
 	import { useAuthStore } from '../stores/auth';
+	import AppIcon from '../components/AppIcon.vue';
 	import type { User } from '../types';
 
 	const auth = useAuthStore();
@@ -92,7 +93,14 @@
 				prop="username"
 				label="Пользователь"
 				min-width="150"
-			/>
+			>
+				<template #default="{ row }">
+					<span :title="row.role === 'admin' ? 'Администратор' : 'Пользователь'">
+						<AppIcon :name="row.role === 'admin' ? 'admin' : 'user'" />
+					</span>
+					{{ row.username }}
+				</template>
+			</ElTableColumn>
 			<ElTableColumn
 				label="Права"
 				min-width="350"
