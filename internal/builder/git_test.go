@@ -1,9 +1,11 @@
 package builder
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -197,4 +199,89 @@ type gitReadyWriter struct {
 func (writer *gitReadyWriter) Write(content []byte) (int, error) {
 	writer.once.Do(func() { close(writer.ready) })
 	return len(content), nil
+}
+
+func TestGitCAArchive(t *testing.T) {
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	defer server.Close()
+	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	for _, scenario := range []struct {
+		name    string
+		content []byte
+		valid   bool
+	}{
+		{"certificate", certificate, true},
+		{"bundle", bytes.Repeat(certificate, 2), true},
+		{"empty", nil, false},
+		{"invalid certificate", []byte("-----BEGIN CERTIFICATE-----\nbm90LWE tY2VydA==\n-----END CERTIFICATE-----"), false},
+		{"private key", append(bytes.Clone(certificate), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("secret")})...), false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			filename := filepath.Join(t.TempDir(), "ca.pem")
+			if err := os.WriteFile(filename, scenario.content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			archive, err := gitCAArchive(filename)
+			if !scenario.valid {
+				if err == nil {
+					t.Fatal("invalid CA accepted")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			reader := tar.NewReader(bytes.NewReader(archive))
+			header, err := reader.Next()
+			if err != nil {
+				t.Fatal(err)
+			}
+			content, err := io.ReadAll(reader)
+			if err != nil || header.Name != "gb-git-ca.pem" || header.Mode != 0o600 || !bytes.Equal(content, append(bytes.Clone(scenario.content), '\n')) {
+				t.Fatal("CA archive differs from supplied certificates", err)
+			}
+		})
+	}
+	if _, err := gitCAArchive(filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Fatal("missing CA accepted")
+	}
+}
+
+func TestGitCheckoutWithCustomCA(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git unavailable")
+	}
+	directory := t.TempDir()
+	repository := filepath.Join(directory, "repository.git")
+	for _, arguments := range [][]string{{"init", "--bare", repository}, {"-C", repository, "update-server-info"}} {
+		if output, err := exec.Command("git", arguments...).CombinedOutput(); err != nil {
+			t.Fatalf("prepare repository: %s: %v", output, err)
+		}
+	}
+	server := httptest.NewTLSServer(http.FileServer(http.Dir(directory)))
+	defer server.Close()
+	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	if err := os.WriteFile(filepath.Join(directory, "gb-git-ca.pem"), certificate, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_SSL_NO_VERIFY", "false")
+	// Git отключает проверку при любом непустом GIT_SSL_NO_VERIFY, включая строку false.
+	if err := os.Unsetenv("GIT_SSL_NO_VERIFY"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_SSL_CAINFO", "/etc/ssl/certs/ca-certificates.crt")
+	command := "git ls-remote " + deployer.Quote(server.URL+"/repository.git")
+	if err := exec.Command("/bin/sh", "-ec", command).Run(); err == nil {
+		t.Fatal("untrusted server accepted")
+	}
+	prefix := strings.ReplaceAll(gitTLSCommand, "/tmp/", directory+"/")
+	if output, err := exec.Command("/bin/sh", "-ec", prefix+command).CombinedOutput(); err != nil {
+		t.Fatalf("custom CA checkout failed: %s: %v", output, err)
+	}
+	wrongHost := strings.Replace(server.URL, "127.0.0.1", "localhost", 1)
+	if err := exec.Command("/bin/sh", "-ec", prefix+"git ls-remote "+deployer.Quote(wrongHost+"/repository.git")).Run(); err == nil {
+		t.Fatal("certificate hostname mismatch accepted")
+	}
 }

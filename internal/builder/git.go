@@ -4,9 +4,12 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net/url"
+	"os"
 	"strings"
 
 	"gitea-builder/internal/storage"
@@ -27,6 +30,49 @@ done
 [ "$path" = "$(cat /tmp/gb-git/path)" ] || exit 0
 printf 'username=%s\npassword=%s\n' "$(cat /tmp/gb-git/username)" "$(cat /tmp/gb-git/token)"
 `
+
+const gitTLSCommand = "cat /etc/ssl/certs/ca-certificates.crt /tmp/gb-git-ca.pem > /tmp/gb-git-ca-bundle.pem; export GIT_SSL_CAINFO=/tmp/gb-git-ca-bundle.pem; "
+
+// gitCAArchive читает только PEM-сертификаты и готовит их для tmpfs, не передавая ключи в контейнер.
+func gitCAArchive(filename string) ([]byte, error) {
+	content, err := os.ReadFile(filename)
+	if err != nil {
+		return nil, errors.New("cannot read builder Git CA file")
+	}
+	remaining := bytes.TrimSpace(content)
+	count := 0
+	for len(remaining) > 0 {
+		if !bytes.HasPrefix(remaining, []byte("-----BEGIN CERTIFICATE-----")) {
+			return nil, errors.New("builder Git CA file must contain only PEM certificates")
+		}
+		block, rest := pem.Decode(remaining)
+		if block == nil || block.Type != "CERTIFICATE" {
+			return nil, errors.New("invalid builder Git CA certificate")
+		}
+		if _, err := x509.ParseCertificate(block.Bytes); err != nil {
+			return nil, errors.New("invalid builder Git CA certificate")
+		}
+		remaining = bytes.TrimSpace(rest)
+		count++
+	}
+	if count == 0 {
+		return nil, errors.New("builder Git CA file contains no certificates")
+	}
+	var buffer bytes.Buffer
+	writer := tar.NewWriter(&buffer)
+	// Перевод строки отделяет последний PEM-блок от следующих сертификатов при объединении.
+	content = append(content, '\n')
+	if err := writer.WriteHeader(&tar.Header{Name: "gb-git-ca.pem", Typeflag: tar.TypeReg, Mode: 0o600, Size: int64(len(content))}); err != nil {
+		return nil, err
+	}
+	if _, err := writer.Write(content); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	return buffer.Bytes(), nil
+}
 
 // gitCredentialArchive создаёт приватные файлы для tmpfs клонирующего контейнера; тома сборки не затрагиваются.
 func gitCredentialArchive(credentials storage.GitCredentials) ([]byte, error) {
@@ -63,8 +109,21 @@ func gitCredentialArchive(credentials storage.GitCredentials) ([]byte, error) {
 	return buffer.Bytes(), nil
 }
 
-// checkout передаёт credentials через tmpfs; вывод приватного Git подавляется, поскольку сервер может вернуть секрет в ошибке.
+// checkout передаёт CA и credentials через tmpfs; вывод приватного Git подавляется для защиты секретов.
 func (docker *Docker) checkout(ctx context.Context, containerID, command string, project storage.Project, stepLog *Log) error {
+	if docker.Config.Builder.GitCAFile != "" {
+		archive, err := gitCAArchive(docker.Config.Builder.GitCAFile)
+		if err != nil {
+			return err
+		}
+		if err := docker.execOutput(ctx, containerID, "tar -x -f - -C /tmp", bytes.NewReader(archive), io.Discard, io.Discard); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return errors.New("cannot install builder Git CA certificates")
+		}
+		command = gitTLSCommand + command
+	}
 	if project.GitCredentials == "" {
 		return docker.exec(ctx, containerID, command, stepLog)
 	}
@@ -88,7 +147,7 @@ func (docker *Docker) checkout(ctx context.Context, containerID, command string,
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errors.New("private repository checkout failed; check Git credentials, repository URL and ref")
+		return errors.New("private repository checkout failed; check Git credentials, repository URL, ref and TLS CA trust (builder.git_ca_file)")
 	}
 	return nil
 }

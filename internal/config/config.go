@@ -42,6 +42,7 @@ type Config struct {
 	Builder struct {
 		DockerHost    string `yaml:"docker_host"`
 		Network       string `yaml:"network"`
+		GitCAFile     string `yaml:"git_ca_file"`
 		Image         string
 		ContainerUser string `yaml:"container_user"`
 		Workdir       string
@@ -112,6 +113,9 @@ func Load(path string) (*Config, error) {
 	}
 	if environmentValue := os.Getenv("BUILDER_NETWORK"); environmentValue != "" {
 		configuration.Builder.Network = environmentValue
+	}
+	if environmentValue := os.Getenv("BUILDER_GIT_CA_FILE"); environmentValue != "" {
+		configuration.Builder.GitCAFile = environmentValue
 	}
 	if environmentValue := os.Getenv("DATABASE_DRIVER"); environmentValue != "" {
 		configuration.Database.Driver = environmentValue

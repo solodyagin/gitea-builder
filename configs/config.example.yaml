@@ -20,6 +20,7 @@ queue:
 
 builder:
   docker_host: unix:///var/run/docker.sock
+  git_ca_file: "" # PEM CA bundle for Git checkout; BUILDER_GIT_CA_FILE overrides this
   image: ubuntu:22.04
   container_user: root # Also supports nobody or numeric UID:GID
   workdir: ./data/builds
