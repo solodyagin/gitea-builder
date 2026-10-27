@@ -134,7 +134,7 @@ func TestRealGiteaCommitStatuses(t *testing.T) {
 					latest = index
 				}
 			}
-			if len(statuses) > 0 && statuses[latest].State == state && statuses[latest].TargetURL == fmt.Sprintf("https://builder.example/builds/%d", buildID) && statuses[latest].Context == fmt.Sprintf("gitea-builder/project-%d", project.ID) {
+			if len(statuses) > 0 && statuses[latest].State == state && statuses[latest].TargetURL == fmt.Sprintf("https://builder.example/builds/%d", buildID) && statuses[latest].Context == fmt.Sprintf("builder/project-%d", project.ID) {
 				return
 			}
 			time.Sleep(100 * time.Millisecond)

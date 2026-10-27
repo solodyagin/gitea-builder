@@ -142,7 +142,7 @@ func (reporter *Reporter) sync(ctx context.Context) error {
 
 // statusFor строит только фиксированное описание; команды, ошибки и сообщения коммитов не отправляются в Gitea.
 func statusFor(build storage.Build, builderURL string) (commitStatus, bool) {
-	payload := commitStatus{Context: fmt.Sprintf("gitea-builder/project-%d", build.ProjectID), TargetURL: fmt.Sprintf("%s/builds/%d", builderURL, build.ID)}
+	payload := commitStatus{Context: fmt.Sprintf("builder/project-%d", build.ProjectID), TargetURL: fmt.Sprintf("%s/builds/%d", builderURL, build.ID)}
 	if !commitSHA.MatchString(build.CommitSHA) {
 		return payload, false
 	}

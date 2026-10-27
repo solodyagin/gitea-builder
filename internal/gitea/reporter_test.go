@@ -46,7 +46,7 @@ func TestStatusMapping(t *testing.T) {
 		build := storage.Build{ID: 12, ProjectID: 7, CommitSHA: strings.Repeat("A", 40), Status: status, Environment: "production", CommitMessage: "secret", CancelReason: "secret"}
 		payload, valid := statusFor(build, "https://builder.example")
 		encoded, _ := json.Marshal(payload)
-		if !valid || payload.State != state || payload.Context != "gitea-builder/project-7/production" || payload.TargetURL != "https://builder.example/builds/12" || strings.Contains(string(encoded), "secret") {
+		if !valid || payload.State != state || payload.Context != "builder/project-7/production" || payload.TargetURL != "https://builder.example/builds/12" || strings.Contains(string(encoded), "secret") {
 			t.Fatalf("wrong mapping for %s: %+v", status, payload)
 		}
 	}

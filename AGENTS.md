@@ -73,6 +73,7 @@ Node.js 22+, pnpm; для контейнерных проверок — Docker.
 
 - `make init` — создать локальные настройки и секреты, не перезаписывая существующие файлы.
   Перед локальным запуском загрузи `.env` в окружение.
+  Установка `bin/server` как systemd-службы с `EnvironmentFile` описана в `docs/installation.md`.
 - `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,gb}`.
 - `make run` — запустить бэкенд с Air; `pnpm --dir web dev` — Vite для интерфейса.
 - `make test` — Go-тесты с race detector и проверкой покрытия.

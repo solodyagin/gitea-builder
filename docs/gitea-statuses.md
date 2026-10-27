@@ -43,9 +43,9 @@ SSH clone URL, внешние серверы, другие репозитори�
 
 ## Контексты и состояния
 
-Контекст стабилен и содержит ID проекта: `gitea-builder/project-42`.
-Для окружений используются `gitea-builder/project-42/staging` и
-`gitea-builder/project-42/production`, поэтому production не перезаписывает staging.
+Контекст стабилен и содержит ID проекта: `builder/project-42`.
+Для окружений используются `builder/project-42/staging` и
+`builder/project-42/production`, поэтому production не перезаписывает staging.
 Разные проекты одного репозитория также независимы. При настройке обязательных
 проверок Gitea выбирайте нужный контекст.
 

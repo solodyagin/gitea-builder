@@ -6,7 +6,7 @@
 
 ## Требования сервера
 
-Нужны Linux, Docker Engine с совместимым API и Compose 2.20+.
+Нужны Linux и Docker Engine с совместимым API; для установки через Compose — Compose 2.20+.
 Сервер Gitea Builder должен иметь доступ к Gitea, Docker, SSH-целям или S3 и достаточное
 место для образов, артефактов и логов. Базовый рабочий контейнер ограничен 2 GiB RAM
 и до 2 CPU; учитывайте число параллельных сборок и потребности ОС/БД.
@@ -68,13 +68,104 @@ make build
 переменные/secret-файлы и время на штатное завершение не менее 80 секунд.
 Frontend встроен в бинарник, Node.js при его работе не требуется.
 
+### Установка службы systemd
+
+Пример ниже рассчитан на системную службу Debian/Ubuntu, стандартный Docker socket
+и новую установку в `/opt/builder`. Сначала выполните `make init` и `make build`
+из корня репозитория. Если сервер уже запущен вручную с той же БД, остановите его
+перед запуском службы.
+
+Создайте отдельного системного пользователя и установите файлы из корня репозитория:
+
+```sh
+sudo useradd --system --user-group --home-dir /opt/builder --no-create-home --shell /usr/sbin/nologin builder
+sudo usermod --append --groups docker builder
+sudo install -d -o root -g builder -m 0750 /opt/builder /opt/builder/bin
+sudo install -m 0755 bin/server /opt/builder/bin/server
+sudo install -o root -g builder -m 0640 config.yaml /opt/builder/config.yaml
+sudo install -o root -g root -m 0600 .env /opt/builder/.env
+sudo install -d -o builder -g builder -m 0700 /opt/builder/data /opt/builder/secrets
+```
+
+Группа `docker` должна существовать после установки Docker Engine; она даёт службе
+доступ к `/var/run/docker.sock`. Для другого Docker endpoint настройте
+`builder.docker_host` и соответствующие права доступа.
+Команды копирования конфига и `.env` предназначены для первой установки:
+при обновлении сохраняйте действующие настройки и секреты.
+
+Отредактируйте `/opt/builder/config.yaml` перед запуском. Если используете
+SSH-ключ и `known_hosts` из файлов, разместите их в `/opt/builder/secrets`
+по путям из конфига и разрешите пользователю `builder` их чтение.
+Пользователь `builder` запускает сам Gitea Builder; пользователь `deploy` из
+[подготовки сервера деплоя](deploy-host.md) находится на целевом сервере.
+
+Создайте `/etc/systemd/system/gitea-builder.service`:
+
+```ini
+[Unit]
+Description=Gitea Builder server
+Wants=network-online.target
+Requires=docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+User=builder
+Group=builder
+WorkingDirectory=/opt/builder
+EnvironmentFile=/opt/builder/.env
+ExecStart=/opt/builder/bin/server --config=/opt/builder/config.yaml
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=90s
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`EnvironmentFile` явно загружает переменные из `.env` перед запуском процесса:
+systemd и сервер не ищут этот файл автоматически. Используйте строки `ИМЯ=значение`
+без `export`; файл от `make init` уже имеет подходящий формат. `JWT_SECRET`
+перекрывает `server.jwt_secret` из YAML. Файл с правами `0600`, принадлежащий root,
+читает системный менеджер systemd, поэтому пользователю `builder` доступ к нему не нужен.
+
+`WorkingDirectory` задаёт базу относительных путей: при стандартных настройках
+SQLite создаётся в `/opt/builder/data/builder.db`, логи шагов — в `data/logs`,
+артефакты — в `data/artifacts`. База и миграции создаются при запуске, каталоги
+логов и артефактов — по мере выполнения сборок. Исходники сборок находятся в Docker
+volumes; каталог `builder.workdir` не используется. Логи процесса поступают в journal.
+
+Включите автозапуск и запустите службу:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now gitea-builder.service
+sudo systemctl status gitea-builder.service --no-pager
+sudo journalctl -u gitea-builder.service -f
+```
+
+Для выхода из просмотра журнала нажмите `Ctrl+C`. При стандартном порте проверьте
+готовность приложения командой `curl --fail http://127.0.0.1:8080/readyz`, затем
+вход и тестовую сборку через интерфейс.
+
+После изменения `.env` или `config.yaml` выполните
+`sudo systemctl restart gitea-builder.service`. После изменения unit-файла сначала
+выполните `sudo systemctl daemon-reload`, затем перезапустите службу.
+Для остановки используйте `sudo systemctl stop gitea-builder.service`:
+`TimeoutStopSec=90s` оставляет время на штатное завершение очереди и HTTP-сервера.
+
 ## Обновление
 
 1. Запишите текущую ревизию/образ и сделайте согласованную резервную копию.
 2. Получите проверенную версию исходников или образа.
-3. Для установки из исходников выполните `docker compose up --build -d`
-   с теми же Compose-файлами и именем проекта.
-4. Проверьте `docker compose ps`, `/readyz`, вход и тестовую сборку.
+3. Для Compose выполните `docker compose up --build -d` с теми же Compose-файлами
+   и именем проекта. Для systemd соберите новую версию через `make build`, остановите
+   службу, замените `/opt/builder/bin/server` командой
+   `sudo install -m 0755 bin/server /opt/builder/bin/server` и запустите службу.
+   Сохраняйте прежние `.env`, конфиг и `data`.
+4. Проверьте `docker compose ps` или `systemctl status gitea-builder.service`,
+   `/readyz`, вход и тестовую сборку.
 
 Миграции применяются автоматически при старте. Возврат старого бинарника не
 отменяет миграции; совместимость схемы проверяйте до отката версии.
