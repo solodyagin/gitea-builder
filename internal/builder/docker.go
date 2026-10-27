@@ -108,7 +108,7 @@ func dockerMessages(reader io.Reader, stepLog *Log) error {
 func (docker *Docker) toolImage(ctx context.Context, stepLog *Log) (string, error) {
 	docker.imageMu.Lock()
 	defer docker.imageMu.Unlock()
-	dockerfile := "FROM " + docker.Config.Builder.Image + "\nRUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git make gcc build-essential ca-certificates && rm -rf /var/lib/apt/lists/*\n"
+	dockerfile := "FROM " + docker.Config.Builder.Image + "\n" + toolImageSetup
 	sum := sha256.Sum256([]byte(dockerfile))
 	tag := fmt.Sprintf("gitea-builder-tools:%x", sum[:8])
 	if docker.Config.Builder.EnableCache {
@@ -141,8 +141,14 @@ func hardening(volumeName, user string) *container.HostConfig {
 func ptr[T any](value T) *T { return &value }
 
 // create создаёт и запускает контейнер с ограничениями и рабочими томами.
-func (docker *Docker) create(ctx context.Context, imageName, volumeName, user string) (string, error) {
+func (docker *Docker) create(ctx context.Context, imageName, volumeName, user string, buildEnvironment bool) (string, error) {
 	hostConfig := hardening(volumeName, user)
+	environment := []string{"HOME=/tmp", "GIT_TERMINAL_PROMPT=0"}
+	if buildEnvironment {
+		// Отдельный tmpfs вмещает распаковку Node.js и не попадает в поиск артефактов.
+		hostConfig.Tmpfs["/opt/nvm"] = "rw,exec,nosuid,nodev,size=1g,mode=1777"
+		environment = append(environment, "NVM_DIR=/opt/nvm")
+	}
 	info, err := docker.Client.Info(ctx, client.InfoOptions{})
 	if err != nil {
 		return "", fmt.Errorf("Docker resources: %w", err)
@@ -153,7 +159,7 @@ func (docker *Docker) create(ctx context.Context, imageName, volumeName, user st
 	if docker.Config.Builder.Network != "" {
 		hostConfig.NetworkMode = container.NetworkMode(docker.Config.Builder.Network)
 	}
-	response, operationErr := docker.Client.ContainerCreate(ctx, client.ContainerCreateOptions{Config: &container.Config{Image: imageName, User: user, WorkingDir: "/src", Entrypoint: []string{"/bin/sh", "-c"}, Cmd: []string{"exec sleep infinity"}, Env: []string{"HOME=/tmp", "GIT_TERMINAL_PROMPT=0"}, Labels: map[string]string{"gitea-builder": "true"}}, HostConfig: hostConfig})
+	response, operationErr := docker.Client.ContainerCreate(ctx, client.ContainerCreateOptions{Config: &container.Config{Image: imageName, User: user, WorkingDir: "/src", Entrypoint: []string{"/bin/sh", "-c"}, Cmd: []string{"exec sleep infinity"}, Env: environment, Labels: map[string]string{"gitea-builder": "true"}}, HostConfig: hostConfig})
 	if operationErr != nil {
 		return "", operationErr
 	}
@@ -393,7 +399,7 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 					return operationErr
 				}
 				var operationErr error
-				cloneContainerID, operationErr = docker.create(ctx, "alpine/git:2.47.2", volumeName, "root")
+				cloneContainerID, operationErr = docker.create(ctx, "alpine/git:2.47.2", volumeName, "root", false)
 				if operationErr != nil {
 					return operationErr
 				}
@@ -431,13 +437,13 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 				if operationErr != nil {
 					return operationErr
 				}
-				buildContainerID, operationErr = docker.create(ctx, imageName, volumeName, docker.Config.Builder.ContainerUser)
+				buildContainerID, operationErr = docker.create(ctx, imageName, volumeName, docker.Config.Builder.ContainerUser, true)
 				if operationErr == nil {
 					containerIDs = append(containerIDs, buildContainerID)
 				}
 				return operationErr
 			case "build":
-				return docker.exec(ctx, buildContainerID, project.BuildCommand, stepLog)
+				return docker.exec(ctx, buildContainerID, nodeBuildCommand(project.BuildCommand), stepLog)
 			case "collect":
 				// If a project does not explicitly populate /artifacts, copy executable build outputs (excluding .git).
 				if project.S3Target == nil {
