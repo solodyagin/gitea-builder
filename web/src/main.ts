@@ -17,6 +17,7 @@ import Users from './views/Users.vue';
 import AuthEvents from './views/AuthEvents.vue';
 import AuditEvents from './views/AuditEvents.vue';
 import { useAuthStore } from './stores/auth';
+import { initializeTheme } from './theme';
 import './style.css';
 
 const pinia = createPinia();
@@ -51,9 +52,8 @@ router.beforeEach(async (to) => {
 	}
 });
 
-document.documentElement.classList.toggle('dark', localStorage.getItem('gb_theme') !== 'light');
-
 const app = createApp(App);
+app.onUnmount(initializeTheme());
 app.use(pinia);
 app.use(router);
 app.use(ElementPlus);

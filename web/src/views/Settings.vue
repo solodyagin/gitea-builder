@@ -3,22 +3,17 @@
 	import { useRouter } from 'vue-router';
 	import { http, errorText } from '../api';
 	import { useAuthStore } from '../stores/auth';
+	import { useTheme } from '../theme';
 	import DeployServers from '../components/DeployServers.vue';
 	import StorageSettings from '../components/StorageSettings.vue';
 
 	const auth = useAuthStore();
-	const dark = ref(localStorage.getItem('gb_theme') !== 'light');
+	const dark = useTheme();
 	const current = ref('');
 	const password = ref('');
 	const error = ref('');
 	const busy = ref(false);
 	const router = useRouter();
-
-	/** Применяет выбранную тему и сохраняет её в браузере. */
-	function theme() {
-		document.documentElement.classList.toggle('dark', dark.value);
-		localStorage.setItem('gb_theme', dark.value ? 'dark' : 'light');
-	}
 
 	/** Меняет пароль и переводит пользователя на вход после отзыва сессий. */
 	async function save() {
@@ -49,7 +44,6 @@
 			<ElSwitch
 				v-model="dark"
 				active-text="Тёмная тема"
-				@change="theme"
 			/>
 		</div>
 		<div class="settings-card">
