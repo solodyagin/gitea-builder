@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm"
 
 	"gitea-builder/internal/auth"
+	"gitea-builder/internal/buildinfo"
 	"gitea-builder/internal/config"
 	"gitea-builder/internal/queue"
 	"gitea-builder/internal/retention"
@@ -104,6 +105,10 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	router.POST("/api/auth/refresh", serverAPI.sameOrigin, serverAPI.refresh)
 	router.POST("/api/webhook/:project_id", rateLimit(10), serverAPI.webhook)
 	api := router.Group("/api", serverAPI.jwt, serverAPI.auditActions())
+	api.GET("/version", func(requestContext *gin.Context) {
+		requestContext.Header("Cache-Control", "no-store")
+		requestContext.JSON(http.StatusOK, gin.H{"version": buildinfo.Version()})
+	})
 	api.POST("/auth/logout", serverAPI.logout)
 	api.GET("/me", func(requestContext *gin.Context) { requestContext.JSON(200, requestContext.MustGet("user")) })
 	api.POST("/me/password", serverAPI.password)

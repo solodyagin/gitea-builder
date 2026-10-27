@@ -13,12 +13,13 @@ COPY scripts/check-docs.mjs /src/scripts/check-docs.mjs
 RUN pnpm run build
 
 FROM golang:1.27-bookworm AS go
+ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=1 go build -trimpath -ldflags='-s -w' -o /out/server ./cmd/server && \
+RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w -X gitea-builder/internal/buildinfo.version=${VERSION}" -o /out/server ./cmd/server && \
     CGO_ENABLED=1 go build -trimpath -ldflags='-s -w' -o /out/gb ./cmd/gb
 
 FROM gcr.io/distroless/base-debian12:latest

@@ -2,11 +2,12 @@
 
 GO ?= go
 PNPM ?= pnpm
+VERSION := $(shell git describe --tags --long --always --dirty 2>/dev/null || echo dev)
 BUILDER_IMAGE ?= gitea-builder:2026-10-27.1
 
 build: build-web
 	mkdir -p bin
-	CGO_ENABLED=1 $(GO) build -trimpath -o bin/server ./cmd/server
+	CGO_ENABLED=1 $(GO) build -trimpath -ldflags="-X gitea-builder/internal/buildinfo.version=$(VERSION)" -o bin/server ./cmd/server
 	CGO_ENABLED=1 $(GO) build -trimpath -o bin/gb ./cmd/gb
 
 build-web:
@@ -42,7 +43,7 @@ builder-image:
 	docker build -f build/builder/Dockerfile -t $(BUILDER_IMAGE) .
 
 docker:
-	docker build -f build/package/Dockerfile -t gitea-builder:local .
+	docker build -f build/package/Dockerfile --build-arg VERSION="$(VERSION)" -t gitea-builder:local .
 
 init:
 	python3 scripts/init.py

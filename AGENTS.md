@@ -86,6 +86,11 @@ Node.js 22+, pnpm; для контейнерных проверок — Docker.
   Установка `bin/server` как systemd-службы с `EnvironmentFile` описана в `docs/installation.md`.
 - `make builder-image` — вручную собрать образ инструментов; `BUILDER_IMAGE` задаёт тег.
 - `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,gb}`.
+  Версия сервера встраивается из `git describe --tags --long --always --dirty`;
+  `make docker` передаёт её через build argument `VERSION`. `bin/server --version`
+  выводит её без запуска зависимостей; версия также есть в стартовом логе и
+  авторизованном `GET /api/version`, откуда её получает верхняя панель UI.
+  Общий источник версии — `internal/buildinfo`; без метаданных используется `dev`.
 - `make run` — запустить бэкенд с Air; `pnpm --dir web dev` — Vite для интерфейса.
 - `make test` — Go-тесты с race detector и проверкой покрытия.
 - `make test-web` — Vitest.

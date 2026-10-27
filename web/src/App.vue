@@ -1,4 +1,6 @@
 <script setup lang="ts">
+	import { ref, watch } from 'vue';
+	import { http } from './api';
 	import AppIcon from './components/AppIcon.vue';
 	import { useRoute, useRouter } from 'vue-router';
 	import { useAuthStore } from './stores/auth';
@@ -6,6 +8,27 @@
 	const route = useRoute();
 	const router = useRouter();
 	const auth = useAuthStore();
+	const version = ref('');
+
+	// Загружаем версию после входа; завершённый запрос прежней сессии не меняет UI.
+	watch(
+		() => auth.user?.id,
+		async (userID, _previousUserID, onCleanup) => {
+			version.value = '';
+			if (userID == null) return;
+			let active = true;
+			onCleanup(() => {
+				active = false;
+			});
+			try {
+				const response = await http.get<{ version: string }>('/version');
+				if (active) version.value = response.data.version;
+			} catch {
+				// Недоступная версия не должна мешать работе приложения.
+			}
+		},
+		{ immediate: true }
+	);
 
 	/** Завершает сессию и переводит пользователя на страницу входа. */
 	async function logout() {
@@ -89,7 +112,7 @@
 														: 'Сборки'
 						}}</span
 					></span
-				><span class="version">SELF-HOSTED · v0.1</span>
+				><span class="version">SELF-HOSTED · {{ version || 'Версия недоступна' }}</span>
 			</header>
 			<RouterView />
 		</main>
