@@ -7,6 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"gitea-builder/internal/config"
+	"gitea-builder/internal/gitea"
+	"gitea-builder/internal/queue"
+	"gitea-builder/internal/storage"
+	"gitea-builder/internal/testutil"
 	"io"
 	"net/http"
 	"testing"
@@ -15,12 +20,6 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	tcexec "github.com/testcontainers/testcontainers-go/exec"
 	"github.com/testcontainers/testcontainers-go/wait"
-
-	"gitea-builder/internal/config"
-	"gitea-builder/internal/gitea"
-	"gitea-builder/internal/queue"
-	"gitea-builder/internal/storage"
-	"gitea-builder/internal/testutil"
 )
 
 func TestRealGiteaCommitStatuses(t *testing.T) {

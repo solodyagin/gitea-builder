@@ -33,9 +33,10 @@ Gitea Builder принимает события Gitea, выполняет сбо
   Новые изменяющие API-маршруты добавляй в whitelist `auditOperations`; новые поля
   включай в аудит только по имени, без значений.
 - `internal/queue`, `internal/builder`, `internal/deployer` — очередь, сборка и деплой.
-  Подготовленный образ билдера содержит nvm; команда проекта выбирает Node.js через
+  Подготовленный образ билдера содержит Go 1.27.3 и nvm; команда проекта выбирает Node.js через
   `nvm install` и устанавливает утилиты через `npm install -g`. Node.js и npm-пакеты
-  хранятся в отдельном tmpfs задания; примеры: `docs/usage.md`.
+  хранятся в отдельном tmpfs задания; кеш, модули и временные файлы Go — в tmpfs `/go`.
+  Примеры: `docs/usage.md`.
   HTTP(S) Git credentials шифруются в проекте; `internal/builder/git.go` передаёт их
   через stdin в tmpfs клонирующего контейнера, с проверкой protocol/host/path.
   Секреты не передаются сборке; описание: `docs/private-repositories.md`.
@@ -86,8 +87,8 @@ Node.js 22+, pnpm; для контейнерных проверок — Docker.
 - `make check-docs` — оглавление справки, локальные ссылки и якоря; входит в frontend build/lint.
 - `make test-e2e` — Go-интеграционные тесты и Playwright. Заранее установи браузер:
   `pnpm --dir web exec playwright install chromium`.
-- `go test -tags=e2e -run '^TestNodeToolchainDocker$' -v -timeout=10m ./internal/builder` —
-  проверка Node.js из `.nvmrc` и глобального pnpm в Docker от root и произвольного UID.
+- `go test -tags=e2e -run '^TestBuildToolchainDocker$' -v -timeout=10m ./internal/builder` —
+  проверка Go/CGO, `go install`, Node.js из `.nvmrc` и глобального pnpm в Docker от root и произвольного UID.
 - `make fmt` — форматирование Go, включая E2E-пакет.
 - `make lint` — golangci-lint v2, ESLint и проверка Prettier.
 - `docker compose up --build -d` — собрать и запустить приложение с PostgreSQL.

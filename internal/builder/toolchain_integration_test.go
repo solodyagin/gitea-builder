@@ -17,7 +17,7 @@ import (
 	"gitea-builder/internal/testutil"
 )
 
-func TestNodeToolchainDocker(t *testing.T) {
+func TestBuildToolchainDocker(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	dockerClient, err := client.New(client.FromEnv)
@@ -49,7 +49,7 @@ func TestNodeToolchainDocker(t *testing.T) {
 	}
 	for _, user := range []string{"root", "12345:12345"} {
 		t.Run(user, func(t *testing.T) {
-			volumeName := fmt.Sprintf("gitea-builder-node-test-%d", time.Now().UnixNano())
+			volumeName := fmt.Sprintf("gitea-builder-toolchain-test-%d", time.Now().UnixNano())
 			defer docker.Client.VolumeRemove(context.Background(), volumeName, client.VolumeRemoveOptions{Force: true})
 			defer docker.Client.VolumeRemove(context.Background(), volumeName+"-artifacts", client.VolumeRemoveOptions{Force: true})
 			containerID, err := docker.create(ctx, imageName, volumeName, user, true)
@@ -57,7 +57,21 @@ func TestNodeToolchainDocker(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer docker.remove(containerID)
-			command := nodeBuildCommand(`command -v nvm
+			command := nodeBuildCommand(`test "$(go env GOVERSION)" = go1.27.3
+cat > /go/main.go <<'GO'
+package main
+
+/* #include <stdlib.h> */
+import "C"
+import "fmt"
+
+func main() { fmt.Println(C.int(42)) }
+GO
+CGO_ENABLED=1 go build -o /go/hello /go/main.go
+test "$(/go/hello)" = 42
+CGO_ENABLED=1 go install /go/main.go
+test "$(main)" = 42
+command -v nvm
 cd /tmp
 printf '22.22.0\n' > .nvmrc
 nvm install
@@ -69,7 +83,7 @@ test ! -w /usr/local
 `)
 			var output bytes.Buffer
 			if err := docker.execOutput(ctx, containerID, command, nil, &output, &output); err != nil {
-				t.Fatalf("Node.js/pnpm for %s: %v\n%s", user, err, output.String())
+				t.Fatalf("Go/CGO/Node.js/pnpm for %s: %v\n%s", user, err, output.String())
 			}
 			if err := docker.execOutput(ctx, containerID, nodeBuildCommand("exit 7"), nil, io.Discard, io.Discard); err != (ExitError{Code: 7}) {
 				t.Fatalf("build exit status was lost: %v", err)

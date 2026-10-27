@@ -108,7 +108,7 @@ func dockerMessages(reader io.Reader, stepLog *Log) error {
 func (docker *Docker) toolImage(ctx context.Context, stepLog *Log) (string, error) {
 	docker.imageMu.Lock()
 	defer docker.imageMu.Unlock()
-	dockerfile := "FROM " + docker.Config.Builder.Image + "\n" + toolImageSetup
+	dockerfile := goToolchainStage + "FROM " + docker.Config.Builder.Image + "\n" + toolImageSetup
 	sum := sha256.Sum256([]byte(dockerfile))
 	tag := fmt.Sprintf("gitea-builder-tools:%x", sum[:8])
 	if docker.Config.Builder.EnableCache {
@@ -147,7 +147,9 @@ func (docker *Docker) create(ctx context.Context, imageName, volumeName, user st
 	if buildEnvironment {
 		// Отдельный tmpfs вмещает распаковку Node.js и не попадает в поиск артефактов.
 		hostConfig.Tmpfs["/opt/nvm"] = "rw,exec,nosuid,nodev,size=1g,mode=1777"
-		environment = append(environment, "NVM_DIR=/opt/nvm")
+		// Go требует записи кеша, модулей и временных исполняемых файлов даже без root.
+		hostConfig.Tmpfs["/go"] = "rw,exec,nosuid,nodev,size=1g,mode=1777"
+		environment = append(environment, "NVM_DIR=/opt/nvm", "GOPATH=/go", "GOCACHE=/go/cache", "GOTMPDIR=/go")
 	}
 	info, err := docker.Client.Info(ctx, client.InfoOptions{})
 	if err != nil {
