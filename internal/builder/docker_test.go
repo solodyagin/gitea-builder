@@ -156,6 +156,7 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 				case strings.HasSuffix(p, "/containers/create"):
 					var request struct {
 						Image      string
+						Env        []string
 						HostConfig struct{ NanoCPUs int64 }
 					}
 					if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.HostConfig.NanoCPUs != 1e9 {
@@ -163,6 +164,17 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					}
 					if request.Image != "alpine/git:2.47.2" && request.Image != "sha256:prepared" {
 						t.Errorf("unexpected container image: %s", request.Image)
+					}
+					for _, name := range []string{"GOPROXY=", "GONOPROXY=", "GONOSUMDB="} {
+						found := false
+						for _, value := range request.Env {
+							if strings.HasPrefix(value, name) {
+								found = true
+							}
+						}
+						if found != (request.Image == "sha256:prepared") {
+							t.Errorf("unexpected %s in %s: %v", name, request.Image, request.Env)
+						}
 					}
 					fmt.Fprint(w, `{"Id":"container"}`)
 				case strings.HasSuffix(p, "/exec") && r.Method == "POST":
@@ -260,6 +272,9 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 			c := new(config.Config)
 			c.Builder.DockerHost = strings.Replace(server.URL, "http://", "tcp://", 1)
 			c.Builder.Image = "gitea-builder:test"
+			c.Builder.GoProxy = "https://proxy.example.org,direct"
+			c.Builder.GoNoProxy = "none"
+			c.Builder.GoNoSumDB = "private.example.org/*"
 			c.Builder.ContainerUser = "root"
 			c.Builder.ArtifactsDir = t.TempDir()
 			c.Logging.Dir = t.TempDir()

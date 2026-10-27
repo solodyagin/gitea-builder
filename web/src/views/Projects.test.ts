@@ -91,6 +91,31 @@ describe('project deployment server selection', () => {
 		expect(wrapper.findComponent(ElSelect).props('modelValue')).toBe('');
 	});
 
+	it('edits Go module settings and restores server inheritance with empty fields', async () => {
+		project.go_proxy = 'https://proxy.example.org,direct';
+		project.go_no_proxy = 'none';
+		project.go_no_sum_db = 'private.example.org/*';
+		await openProject();
+		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe(project.go_proxy);
+		expect((wrapper.get('input[name="go_no_proxy"]').element as HTMLInputElement).value).toBe('none');
+		expect((wrapper.get('input[name="go_no_sum_db"]').element as HTMLInputElement).value).toBe(project.go_no_sum_db);
+		await wrapper.get('input[name="go_proxy"]').setValue('direct');
+		await wrapper.get('input[name="go_no_proxy"]').setValue('git.example.org/*');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith(
+			'/projects/7',
+			expect.objectContaining({ go_proxy: 'direct', go_no_proxy: 'git.example.org/*', go_no_sum_db: 'private.example.org/*' })
+		);
+		await openProject();
+		for (const name of ['go_proxy', 'go_no_proxy', 'go_no_sum_db']) await wrapper.get(`input[name="${name}"]`).setValue('');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenLastCalledWith('/projects/7', expect.objectContaining({ go_proxy: '', go_no_proxy: '', go_no_sum_db: '' }));
+		await openProject();
+		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe('');
+	});
+
 	it('saves another server selected after clearing', async () => {
 		await openProject();
 		await chooseServer(null);

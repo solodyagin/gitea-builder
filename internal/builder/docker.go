@@ -123,10 +123,11 @@ func hardening(volumeName, user string) *container.HostConfig {
 func ptr[T any](value T) *T { return &value }
 
 // create создаёт и запускает контейнер с ограничениями и рабочими томами.
-func (docker *Docker) create(ctx context.Context, imageName, volumeName, user string, buildEnvironment bool) (string, error) {
+func (docker *Docker) create(ctx context.Context, imageName, volumeName, user string, buildEnvironment bool, moduleEnvironment []string) (string, error) {
 	hostConfig := hardening(volumeName, user)
 	environment := []string{"HOME=/tmp", "GIT_TERMINAL_PROMPT=0"}
 	if buildEnvironment {
+		environment = append(environment, moduleEnvironment...)
 		// Модули, кеш и рабочие файлы Go могут превышать 1 GiB; отдельный дисковый
 		// том не расходует tmpfs и не попадает в поиск артефактов в /src.
 		hostConfig.Mounts = append(hostConfig.Mounts, mount.Mount{Type: mount.TypeVolume, Source: volumeName + "-go", Target: "/go"})
@@ -383,7 +384,7 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 					return operationErr
 				}
 				var operationErr error
-				cloneContainerID, operationErr = docker.create(ctx, "alpine/git:2.47.2", volumeName, "root", false)
+				cloneContainerID, operationErr = docker.create(ctx, "alpine/git:2.47.2", volumeName, "root", false, nil)
 				if operationErr != nil {
 					return operationErr
 				}
@@ -421,7 +422,7 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 				if operationErr != nil {
 					return operationErr
 				}
-				buildContainerID, operationErr = docker.create(ctx, imageName, volumeName, docker.Config.Builder.ContainerUser, true)
+				buildContainerID, operationErr = docker.create(ctx, imageName, volumeName, docker.Config.Builder.ContainerUser, true, docker.goModuleEnvironment(project))
 				if operationErr == nil {
 					containerIDs = append(containerIDs, buildContainerID)
 				}

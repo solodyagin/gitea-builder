@@ -44,6 +44,11 @@ Gitea Builder принимает события Gitea, выполняет сбо
   HTTP(S) Git credentials шифруются в проекте; `internal/builder/git.go` передаёт их
   через stdin в tmpfs клонирующего контейнера, с проверкой protocol/host/path.
   Секреты не передаются сборке; описание: `docs/private-repositories.md`.
+  Go-модули настраиваются через `builder.go_proxy`, `builder.go_no_proxy`,
+  `builder.go_no_sum_db` / `BUILDER_GOPROXY`, `BUILDER_GONOPROXY`, `BUILDER_GONOSUMDB`.
+  Непустые поля проекта `go_proxy`, `go_no_proxy`, `go_no_sum_db` имеют приоритет;
+  пустые наследуют сервер, затем Go в образе. Переменные передаются только сборке,
+  URL прокси не содержит credentials. Описание: `docs/private-repositories.md`.
   `builder.git_ca_file` / `BUILDER_GIT_CA_FILE` добавляет PEM CA только клонирующему
   контейнеру через tmpfs; проверка TLS остаётся включённой.
   Проверки прав остаются в API, исполнение — в профильных пакетах; отмена в очереди

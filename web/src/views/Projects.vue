@@ -36,6 +36,9 @@
 		deploy_path: '',
 		service_name: '',
 		build_command: 'make clean && make all',
+		go_proxy: '',
+		go_no_proxy: '',
+		go_no_sum_db: '',
 		artifact_glob: '*',
 		rootless: false,
 		webhook_secret: '',
@@ -285,6 +288,27 @@
 					v-model="form.build_command"
 					type="textarea"
 			/></label>
+			<h3>Go-модули</h3>
+			<p class="muted">Пустое поле наследует настройку сервера, затем значение Go в образе. Значения доступны сборке через go env. URL — без логина и токена.</p>
+			<label
+				>GOPROXY<ElInput
+					v-model="form.go_proxy"
+					name="go_proxy"
+					placeholder="https://proxy.company.local,direct"
+			/></label>
+			<label
+				>GONOPROXY<ElInput
+					v-model="form.go_no_proxy"
+					name="go_no_proxy"
+					placeholder="git.company.local/*"
+			/></label>
+			<label
+				>GONOSUMDB<ElInput
+					v-model="form.go_no_sum_db"
+					name="go_no_sum_db"
+					placeholder="git.company.local/*"
+			/></label>
+			<p class="muted">GONOPROXY загружает модули напрямую из Git. Для закрытого прокси укажите none; none также отключает унаследованные шаблоны GONOSUMDB.</p>
 			<h3>Развёртывание</h3>
 			<p>
 				<RouterLink

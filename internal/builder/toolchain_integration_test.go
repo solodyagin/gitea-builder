@@ -58,12 +58,15 @@ func TestBuildToolchainDocker(t *testing.T) {
 			defer docker.Client.VolumeRemove(context.Background(), volumeName, client.VolumeRemoveOptions{Force: true})
 			defer docker.Client.VolumeRemove(context.Background(), volumeName+"-artifacts", client.VolumeRemoveOptions{Force: true})
 			defer docker.Client.VolumeRemove(context.Background(), volumeName+"-go", client.VolumeRemoveOptions{Force: true})
-			containerID, err := docker.create(ctx, imageName, volumeName, user, true)
+			containerID, err := docker.create(ctx, imageName, volumeName, user, true, docker.goModuleEnvironment(storage.Project{GoProxy: "https://proxy.example.org,direct", GoNoProxy: "none", GoNoSumDB: "private.example.org/*"}))
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer docker.remove(containerID)
-			command := `test "$(go env GOVERSION)" = go1.27.3
+			command := `test "$(go env GOPROXY)" = https://proxy.example.org,direct
+test "$(go env GONOPROXY)" = none
+test "$(go env GONOSUMDB)" = 'private.example.org/*'
+test "$(go env GOVERSION)" = go1.27.3
 # Рабочий том Go должен вмещать больше прежнего лимита tmpfs в 1 GiB.
 dd if=/dev/zero of=/go/toolchain-large bs=1M count=1025 2>/dev/null
 rm /go/toolchain-large

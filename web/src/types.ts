@@ -69,6 +69,9 @@ export interface Project {
 	deploy_path: string;
 	service_name: string;
 	build_command: string;
+	go_proxy: string;
+	go_no_proxy: string;
+	go_no_sum_db: string;
 	artifact_glob: string;
 	rootless: boolean;
 }

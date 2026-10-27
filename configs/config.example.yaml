@@ -20,6 +20,9 @@ queue:
 
 builder:
   docker_host: unix:///var/run/docker.sock
+  go_proxy: "" # BUILDER_GOPROXY overrides this; no credentials in URLs
+  go_no_proxy: "" # BUILDER_GONOPROXY overrides this
+  go_no_sum_db: "" # BUILDER_GONOSUMDB overrides this
   git_ca_file: "" # PEM CA bundle for Git checkout; BUILDER_GIT_CA_FILE overrides this
   image: gitea-builder:2026-10-27.1 # Ready local image; BUILDER_IMAGE overrides this
   container_user: root # Also supports nobody or numeric UID:GID

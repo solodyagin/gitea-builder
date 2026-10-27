@@ -40,6 +40,9 @@ services:
       SECRET_KEY_FILE: /secrets/secret_key
       JWT_SECRET_FILE: /secrets/jwt_secret
       ADMIN_PASSWORD_FILE: /secrets/admin_password
+      BUILDER_GOPROXY: "${BUILDER_GOPROXY:-}"
+      BUILDER_GONOPROXY: "${BUILDER_GONOPROXY:-}"
+      BUILDER_GONOSUMDB: "${BUILDER_GONOSUMDB:-}"
       BUILDER_NETWORK: gitea-builder
       BUILDER_IMAGE: ${BUILDER_IMAGE:-gitea-builder:2026-10-27.1}
       DATABASE_DRIVER: postgres

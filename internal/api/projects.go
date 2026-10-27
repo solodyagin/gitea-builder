@@ -10,11 +10,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"gitea-builder/internal/config"
 	"gitea-builder/internal/storage"
 )
 
 // ValidateProject проверяет параметры проекта и заполняет значения по умолчанию.
 func ValidateProject(project *storage.Project) error {
+	if err := config.ValidateGoModuleSettings(project.GoProxy, project.GoNoProxy, project.GoNoSumDB); err != nil {
+		return err
+	}
 	if err := storage.ValidateHealthCheck(project.HealthCheck); err != nil {
 		return err
 	}
@@ -101,7 +105,7 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		return
 	}
 	auditFields(requestContext, fields)
-	allowed := map[string]bool{"id": true, "created_at": true, "owner_id": true, "deploy_server_id": true, "deploy_targets": true, "environments": true, "health_check": true, "auto_rollback": true, "name": true, "repo_url": true, "webhook_secret": true, "target_branch": true, "deploy_host": true, "deploy_port": true, "deploy_user": true, "deploy_path": true, "service_name": true, "build_command": true, "artifact_glob": true, "git_username": true, "git_token": true, "clear_git_credentials": true, "ssh_key": true, "rootless": true}
+	allowed := map[string]bool{"id": true, "created_at": true, "owner_id": true, "deploy_server_id": true, "deploy_targets": true, "environments": true, "health_check": true, "auto_rollback": true, "name": true, "repo_url": true, "webhook_secret": true, "target_branch": true, "deploy_host": true, "deploy_port": true, "deploy_user": true, "deploy_path": true, "service_name": true, "build_command": true, "go_proxy": true, "go_no_proxy": true, "go_no_sum_db": true, "artifact_glob": true, "git_username": true, "git_token": true, "clear_git_credentials": true, "ssh_key": true, "rootless": true}
 	for key := range fields {
 		if !allowed[key] {
 			fail(requestContext, 400, "unknown project field: "+key)

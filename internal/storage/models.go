@@ -55,6 +55,9 @@ type HAProxyTarget struct {
 }
 
 type Project struct {
+	GoProxy        string         `json:"go_proxy" gorm:"not null;default:''"`
+	GoNoProxy      string         `json:"go_no_proxy" gorm:"not null;default:''"`
+	GoNoSumDB      string         `json:"go_no_sum_db" gorm:"not null;default:''"`
 	Environments   *Environments  `json:"environments" gorm:"serializer:json"`
 	GitCredentials string         `json:"-"`
 	HealthCheck    *HealthCheck   `json:"health_check" gorm:"serializer:json"`
