@@ -47,7 +47,7 @@ type Config struct {
 		ContainerUser string `yaml:"container_user"`
 		Workdir       string
 		ArtifactsDir  string `yaml:"artifacts_dir"`
-		EnableCache   bool   `yaml:"enable_cache"`
+		EnableCache   bool   `yaml:"enable_cache"` // Устаревшее поле; готовый образ всегда используется напрямую.
 	}
 	Deployer struct {
 		SSHKeyPath     string `yaml:"ssh_key_path"`
@@ -76,7 +76,7 @@ func Load(path string) (*Config, error) {
 	configuration.Queue.MaxConcurrent = 2
 	configuration.Queue.TaskTimeout = 30 * time.Minute
 	configuration.Queue.DedupeStrategy = "replace"
-	configuration.Builder.Image = "ubuntu:22.04"
+	configuration.Builder.Image = "gitea-builder:2026-10-27.1"
 	configuration.Builder.DockerHost = "unix:///var/run/docker.sock"
 	configuration.Builder.ContainerUser = "root"
 	configuration.Builder.ArtifactsDir = "./data/artifacts"
@@ -110,6 +110,9 @@ func Load(path string) (*Config, error) {
 	}
 	if environmentValue := os.Getenv("DATABASE_DSN"); environmentValue != "" {
 		configuration.Database.DSN = environmentValue
+	}
+	if environmentValue := os.Getenv("BUILDER_IMAGE"); environmentValue != "" {
+		configuration.Builder.Image = environmentValue
 	}
 	if environmentValue := os.Getenv("BUILDER_NETWORK"); environmentValue != "" {
 		configuration.Builder.Network = environmentValue

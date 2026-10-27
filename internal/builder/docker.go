@@ -2,9 +2,7 @@ package builder
 
 import (
 	"archive/tar"
-	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +13,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
@@ -51,7 +48,6 @@ type Docker struct {
 	DB       *gorm.DB
 	Deployer releaseDeployer
 	Changed  func(uint)
-	imageMu  sync.Mutex
 }
 
 // New создаёт Docker-клиент и исполнитель сборок с настроенным деплоем.
@@ -104,32 +100,18 @@ func dockerMessages(reader io.Reader, stepLog *Log) error {
 	}
 }
 
-// toolImage создаёт образ инструментов и при включённом кеше повторно использует его по хешу Dockerfile.
+// toolImage разрешает готовый локальный образ в неизменяемый ID без скачивания или сборки.
 func (docker *Docker) toolImage(ctx context.Context, stepLog *Log) (string, error) {
-	docker.imageMu.Lock()
-	defer docker.imageMu.Unlock()
-	dockerfile := goToolchainStage + "FROM " + docker.Config.Builder.Image + "\n" + toolImageSetup
-	sum := sha256.Sum256([]byte(dockerfile))
-	tag := fmt.Sprintf("gitea-builder-tools:%x", sum[:8])
-	if docker.Config.Builder.EnableCache {
-		if _, operationErr := docker.Client.ImageInspect(ctx, tag); operationErr == nil {
-			return tag, nil
-		}
+	imageName := docker.Config.Builder.Image
+	image, err := docker.Client.ImageInspect(ctx, imageName)
+	if err != nil {
+		return "", fmt.Errorf("builder image %q is unavailable locally; manually build, pull or load it on the configured Docker host: %w", imageName, err)
 	}
-	if operationErr := docker.pull(ctx, docker.Config.Builder.Image, stepLog); operationErr != nil {
-		return "", operationErr
+	if image.ID == "" {
+		return "", fmt.Errorf("builder image %q has no image ID", imageName)
 	}
-	var buf bytes.Buffer
-	archiveWriter := tar.NewWriter(&buf)
-	archiveWriter.WriteHeader(&tar.Header{Name: "Dockerfile", Mode: 0o600, Size: int64(len(dockerfile))})
-	archiveWriter.Write([]byte(dockerfile))
-	archiveWriter.Close()
-	response, operationErr := docker.Client.ImageBuild(ctx, &buf, client.ImageBuildOptions{Tags: []string{tag}, Dockerfile: "Dockerfile", Remove: true, NoCache: !docker.Config.Builder.EnableCache})
-	if operationErr != nil {
-		return "", operationErr
-	}
-	defer response.Body.Close()
-	return tag, dockerMessages(response.Body, stepLog)
+	stepLog.Line("stdout", "Using prepared builder image "+imageName+" ("+image.ID+")")
+	return image.ID, nil
 }
 
 // hardening задаёт ограничения ресурсов, привилегий и файловой системы контейнера.
@@ -145,12 +127,10 @@ func (docker *Docker) create(ctx context.Context, imageName, volumeName, user st
 	hostConfig := hardening(volumeName, user)
 	environment := []string{"HOME=/tmp", "GIT_TERMINAL_PROMPT=0"}
 	if buildEnvironment {
-		// Отдельный tmpfs вмещает распаковку Node.js и не попадает в поиск артефактов.
-		hostConfig.Tmpfs["/opt/nvm"] = "rw,exec,nosuid,nodev,size=1g,mode=1777"
 		// Модули, кеш и рабочие файлы Go могут превышать 1 GiB; отдельный дисковый
 		// том не расходует tmpfs и не попадает в поиск артефактов в /src.
 		hostConfig.Mounts = append(hostConfig.Mounts, mount.Mount{Type: mount.TypeVolume, Source: volumeName + "-go", Target: "/go"})
-		environment = append(environment, "NVM_DIR=/opt/nvm", "GOPATH=/go", "GOCACHE=/go/cache", "GOTMPDIR=/go", "TMPDIR=/go")
+		environment = append(environment, "GOPATH=/go", "GOCACHE=/go/cache", "GOTMPDIR=/go", "TMPDIR=/go", "XDG_CACHE_HOME=/go/cache", "npm_config_cache=/go/cache/npm")
 	}
 	info, err := docker.Client.Info(ctx, client.InfoOptions{})
 	if err != nil {
@@ -447,7 +427,7 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 				}
 				return operationErr
 			case "build":
-				return docker.exec(ctx, buildContainerID, nodeBuildCommand(project.BuildCommand), stepLog)
+				return docker.exec(ctx, buildContainerID, project.BuildCommand, stepLog)
 			case "collect":
 				// If a project does not explicitly populate /artifacts, copy executable build outputs (excluding .git).
 				if project.S3Target == nil {

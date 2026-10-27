@@ -1,7 +1,8 @@
-.PHONY: build build-web test test-e2e test-web lint migrate run docker init fmt check-docs
+.PHONY: build build-web test test-e2e test-web lint migrate run docker init fmt check-docs builder-image
 
 GO ?= go
 PNPM ?= pnpm
+BUILDER_IMAGE ?= gitea-builder:2026-10-27.1
 
 build: build-web
 	mkdir -p bin
@@ -36,6 +37,9 @@ migrate:
 
 run:
 	$(GO) run github.com/air-verse/air@v1.61.7 -c .air.toml
+
+builder-image:
+	docker build -f build/builder/Dockerfile -t $(BUILDER_IMAGE) .
 
 docker:
 	docker build -f build/package/Dockerfile -t gitea-builder:local .

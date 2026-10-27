@@ -12,6 +12,7 @@
 docker version
 docker compose version
 mkdir -p secrets
+docker build -f build/builder/Dockerfile -t gitea-builder:2026-10-27.1 .
 docker compose up --build -d
 docker compose ps
 curl -fsS http://localhost:8080/readyz

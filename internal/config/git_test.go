@@ -32,3 +32,29 @@ func TestLoadGitCAFile(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadBuilderImage(t *testing.T) {
+	t.Setenv("SECRET_KEY", strings.Repeat("01", 32))
+	t.Setenv("JWT_SECRET", strings.Repeat("x", 32))
+	t.Setenv("DATABASE_PASSWORD_FILE", "")
+	for _, scenario := range []struct{ name, yaml, environment, want string }{
+		{"default", "{}", "", "gitea-builder:2026-10-27.1"},
+		{"yaml", "builder:\n  image: local:one\n  enable_cache: false", "", "local:one"},
+		{"environment", "builder:\n  image: local:one", "local:two", "local:two"},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Setenv("BUILDER_IMAGE", scenario.environment)
+			filename := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(filename, []byte(scenario.yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			settings, err := Load(filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if settings.Builder.Image != scenario.want {
+				t.Fatalf("image = %q, want %q", settings.Builder.Image, scenario.want)
+			}
+		})
+	}
+}

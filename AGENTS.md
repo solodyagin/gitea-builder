@@ -33,11 +33,14 @@ Gitea Builder принимает события Gitea, выполняет сбо
   Новые изменяющие API-маршруты добавляй в whitelist `auditOperations`; новые поля
   включай в аудит только по имени, без значений.
 - `internal/queue`, `internal/builder`, `internal/deployer` — очередь, сборка и деплой.
-  Подготовленный образ билдера содержит Go 1.27.3 и nvm; команда проекта выбирает Node.js через
-  `nvm install` и устанавливает утилиты через `npm install -g`. Node.js и npm-пакеты
-  хранятся в отдельном tmpfs задания; кеш, модули и временные файлы Go — в отдельном
-  дисковом Docker-томе `/go`, удаляемом после задания.
-  Примеры: `docs/usage.md`.
+  Готовый образ билдера задаётся `builder.image` / `BUILDER_IMAGE` и собирается вручную
+  из `build/builder/Dockerfile` командой `make builder-image`. Содержит Go 1.27.3,
+  Node.js 22.22.0, pnpm 11.25.0 и системные инструменты; приложение не собирает
+  и не скачивает этот образ, а запускает локальный image ID. nvm не используется.
+  Глобальные утилиты устанавливаются в образ вне `/go`; зависимости, кеши и временные
+  файлы задания — в отдельном дисковом Docker-томе `/go`, удаляемом после задания.
+  `GOTOOLCHAIN=local` запрещает автоматическую загрузку Go. `builder.enable_cache`
+  сохранён как неактивное поле совместимости. Описание: `docs/installation.md`, `docs/usage.md`.
   HTTP(S) Git credentials шифруются в проекте; `internal/builder/git.go` передаёт их
   через stdin в tmpfs клонирующего контейнера, с проверкой protocol/host/path.
   Секреты не передаются сборке; описание: `docs/private-repositories.md`.
@@ -81,6 +84,7 @@ Node.js 22+, pnpm; для контейнерных проверок — Docker.
 - `make init` — создать локальные настройки и секреты, не перезаписывая существующие файлы.
   Перед локальным запуском загрузи `.env` в окружение.
   Установка `bin/server` как systemd-службы с `EnvironmentFile` описана в `docs/installation.md`.
+- `make builder-image` — вручную собрать образ инструментов; `BUILDER_IMAGE` задаёт тег.
 - `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,gb}`.
 - `make run` — запустить бэкенд с Air; `pnpm --dir web dev` — Vite для интерфейса.
 - `make test` — Go-тесты с race detector и проверкой покрытия.
@@ -89,7 +93,8 @@ Node.js 22+, pnpm; для контейнерных проверок — Docker.
 - `make test-e2e` — Go-интеграционные тесты и Playwright. Заранее установи браузер:
   `pnpm --dir web exec playwright install chromium`.
 - `go test -tags=e2e -run '^TestBuildToolchainDocker$' -v -timeout=10m ./internal/builder` —
-  проверка Go/CGO, `go install`, Node.js из `.nvmrc` и глобального pnpm в Docker от root и произвольного UID.
+  проверка предустановленных Go/CGO, `go install`, Node.js и pnpm в Docker от root и произвольного UID;
+  сначала выполните `make builder-image`. `BUILDER_IMAGE` выбирает проверяемый образ.
 - `make fmt` — форматирование Go, включая E2E-пакет.
 - `make lint` — golangci-lint v2, ESLint и проверка Prettier.
 - `docker compose up --build -d` — собрать и запустить приложение с PostgreSQL.

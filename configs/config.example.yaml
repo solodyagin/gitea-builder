@@ -21,11 +21,11 @@ queue:
 builder:
   docker_host: unix:///var/run/docker.sock
   git_ca_file: "" # PEM CA bundle for Git checkout; BUILDER_GIT_CA_FILE overrides this
-  image: ubuntu:22.04
+  image: gitea-builder:2026-10-27.1 # Ready local image; BUILDER_IMAGE overrides this
   container_user: root # Also supports nobody or numeric UID:GID
   workdir: ./data/builds
   artifacts_dir: ./data/artifacts
-  enable_cache: true # Reuse the prepared toolchain image
+  enable_cache: true # Deprecated compatibility field; has no effect
 
 deployer:
   ssh_key_path: ./secrets/deploy_key

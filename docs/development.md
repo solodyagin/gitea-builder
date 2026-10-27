@@ -19,6 +19,7 @@ set -a
 . ./.env
 set +a
 make build
+make builder-image
 make run
 ```
 
@@ -43,6 +44,7 @@ make test-web
 make check-docs
 make lint
 make test
+make builder-image
 pnpm --dir web exec playwright install chromium
 make test-e2e
 ```

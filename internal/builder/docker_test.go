@@ -119,7 +119,7 @@ func TestDockerMessages(t *testing.T) {
 }
 
 func TestPipelineWithDockerAPI(t *testing.T) {
-	for _, scenario := range []string{"success", "failure", "s3", "private", "private-failure"} {
+	for _, scenario := range []string{"success", "failure", "s3", "private", "private-failure", "missing-image"} {
 		failExec := scenario == "failure" || scenario == "private-failure"
 		private := strings.HasPrefix(scenario, "private")
 		useS3 := scenario == "s3"
@@ -138,23 +138,31 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					w.Header().Set("API-Version", "1.47")
 					fmt.Fprint(w, "OK")
 				case strings.HasSuffix(p, "/images/create"):
+					if r.URL.Query().Get("fromImage") != "docker.io/alpine/git" {
+						t.Errorf("unexpected image pull: %s", r.URL.RawQuery)
+					}
 					fmt.Fprintln(w, `{"status":"pulled"}`)
 				case strings.Contains(p, "/images/") && strings.HasSuffix(p, "/json"):
-					w.WriteHeader(404)
-					fmt.Fprint(w, `{"message":"not found"}`)
-				case strings.HasSuffix(p, "/build"):
-					io.Copy(io.Discard, r.Body)
-					fmt.Fprintln(w, `{"stream":"built"}`)
+					if scenario == "missing-image" {
+						w.WriteHeader(http.StatusNotFound)
+						fmt.Fprint(w, `{"message":"not found"}`)
+						return
+					}
+					fmt.Fprint(w, `{"Id":"sha256:prepared"}`)
 				case strings.HasSuffix(p, "/volumes/create"):
 					fmt.Fprint(w, `{"Name":"volume"}`)
 				case strings.HasSuffix(p, "/info"):
 					fmt.Fprint(w, `{"NCPU":1}`)
 				case strings.HasSuffix(p, "/containers/create"):
 					var request struct {
+						Image      string
 						HostConfig struct{ NanoCPUs int64 }
 					}
 					if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.HostConfig.NanoCPUs != 1e9 {
 						t.Errorf("CPU limit must respect the daemon: %+v, %v", request, err)
+					}
+					if request.Image != "alpine/git:2.47.2" && request.Image != "sha256:prepared" {
+						t.Errorf("unexpected container image: %s", request.Image)
 					}
 					fmt.Fprint(w, `{"Id":"container"}`)
 				case strings.HasSuffix(p, "/exec") && r.Method == "POST":
@@ -251,7 +259,7 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 			}
 			c := new(config.Config)
 			c.Builder.DockerHost = strings.Replace(server.URL, "http://", "tcp://", 1)
-			c.Builder.Image = "ubuntu:22.04"
+			c.Builder.Image = "gitea-builder:test"
 			c.Builder.ContainerUser = "root"
 			c.Builder.ArtifactsDir = t.TempDir()
 			c.Logging.Dir = t.TempDir()
@@ -288,7 +296,7 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 				t.Fatal(e)
 			}
 			err := d.Run(context.Background(), b)
-			if failExec {
+			if failExec || scenario == "missing-image" {
 				if err == nil {
 					t.Fatal("expected command failure")
 				}
@@ -309,6 +317,13 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 				}
 				if n != expected {
 					t.Fatal(n)
+				}
+			}
+			if scenario == "missing-image" {
+				var step storage.Step
+				db.Where("build_id = ? AND name = ?", b.ID, "prepare").First(&step)
+				if step.Status != "failed" {
+					t.Fatalf("prepare status = %s", step.Status)
 				}
 			}
 			if private {
@@ -365,5 +380,63 @@ func TestS3ArtifactsIncludeNonExecutableFiles(t *testing.T) {
 	}
 	if err := extractArtifacts(bytes.NewReader(archive("../escape", 0o644, tar.TypeReg, "x")), t.TempDir(), "*", false); err == nil {
 		t.Fatal("S3 accepted traversal")
+	}
+}
+
+func TestPreparedImage(t *testing.T) {
+	for _, scenario := range []struct {
+		name, response, want string
+		status               int
+	}{
+		{"ready", `{"Id":"sha256:fixed"}`, "sha256:fixed", 200},
+		{"missing", `{"message":"not found"}`, "", 404},
+		{"daemon failure", `{"message":"unavailable"}`, "", 500},
+		{"empty ID", `{}`, "", 200},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				if strings.HasSuffix(request.URL.Path, "/_ping") {
+					writer.Header().Set("API-Version", "1.47")
+					return
+				}
+				if request.Method != http.MethodGet || !strings.HasSuffix(request.URL.Path, "/images/gitea-builder:test/json") {
+					t.Errorf("unexpected Docker call: %s %s", request.Method, request.URL.Path)
+				}
+				writer.Header().Set("Content-Type", "application/json")
+				writer.WriteHeader(scenario.status)
+				fmt.Fprint(writer, scenario.response)
+			}))
+			defer server.Close()
+			configuration := new(config.Config)
+			configuration.Builder.DockerHost = strings.Replace(server.URL, "http://", "tcp://", 1)
+			configuration.Builder.Image = "gitea-builder:test"
+			docker, err := New(nil, configuration)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer docker.Client.Close()
+			db := testutil.DB(t)
+			project := testutil.Project(t, db)
+			build := storage.Build{ProjectID: project.ID, Status: "running", Priority: "normal"}
+			db.Create(&build)
+			step := storage.Step{BuildID: build.ID, Name: "prepare", Status: "running"}
+			db.Create(&step)
+			stepLog, err := NewLog(db, t.TempDir(), step)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stepLog.Close()
+			// Повторная подготовка не должна собирать или скачивать образ при любом enable_cache.
+			for _, enableCache := range []bool{false, true} {
+				configuration.Builder.EnableCache = enableCache
+				imageID, err := docker.toolImage(context.Background(), stepLog)
+				if imageID != scenario.want || (err != nil) != (scenario.want == "") {
+					t.Fatalf("image = %q, error = %v", imageID, err)
+				}
+				if scenario.status == 404 && !strings.Contains(err.Error(), "manually build, pull or load") {
+					t.Fatalf("missing actionable error: %v", err)
+				}
+			}
+		})
 	}
 }

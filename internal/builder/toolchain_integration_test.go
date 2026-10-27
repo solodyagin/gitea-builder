@@ -10,6 +10,7 @@ import (
 	"gitea-builder/internal/storage"
 	"gitea-builder/internal/testutil"
 	"io"
+	"os"
 	"testing"
 	"time"
 
@@ -39,8 +40,13 @@ func TestBuildToolchainDocker(t *testing.T) {
 	}
 	defer stepLog.Close()
 	configuration := new(config.Config)
-	configuration.Builder.Image = "ubuntu:22.04"
+	configuration.Builder.Image = os.Getenv("BUILDER_IMAGE")
+	if configuration.Builder.Image == "" {
+		configuration.Builder.Image = "gitea-builder:2026-10-27.1"
+	}
 	configuration.Builder.EnableCache = true
+	// Готовые инструменты должны работать без доступа к registry и серверам загрузки.
+	configuration.Builder.Network = "none"
 	docker := &Docker{Client: dockerClient, Config: configuration, DB: db}
 	imageName, err := docker.toolImage(ctx, stepLog)
 	if err != nil {
@@ -57,7 +63,7 @@ func TestBuildToolchainDocker(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer docker.remove(containerID)
-			command := nodeBuildCommand(`test "$(go env GOVERSION)" = go1.27.3
+			command := `test "$(go env GOVERSION)" = go1.27.3
 # Рабочий том Go должен вмещать больше прежнего лимита tmpfs в 1 GiB.
 dd if=/dev/zero of=/go/toolchain-large bs=1M count=1025 2>/dev/null
 rm /go/toolchain-large
@@ -83,21 +89,32 @@ CGO_ENABLED=1 go install /go/main.go
 test "$(main)" = 42
 rm /tmp/toolchain-fill
 trap - EXIT
-command -v nvm
 cd /tmp
-printf '22.22.0\n' > .nvmrc
-nvm install
 test "$(node --version)" = v22.22.0
-npm install -g pnpm@11.25.0
 test "$(pnpm --version)" = 11.25.0
-nvm exec 22.22.0 node --version
+npm --version
+test "$(pnpm store path)" = /go/cache/pnpm/v11
+mkdir -p /src/node-test
+cd /src/node-test
+printf '{"name":"toolchain-test","version":"1.0.0"}\n' > package.json
+pnpm install --offline --ignore-scripts
+node -e 'require("fs").writeFileSync("/artifacts/node-result", "ok")'
+test "$(cat /artifacts/node-result)" = ok
+# Несовместимый packageManager должен дать ошибку вместо загрузки другого pnpm.
+printf '{"name":"toolchain-test","packageManager":"pnpm@10.0.0"}\n' > package.json
+if pnpm install --offline --ignore-scripts > /go/pnpm-mismatch.log 2>&1; then
+    echo 'pnpm version mismatch was accepted' >&2
+    exit 1
+fi
+grep -q 'This project is configured to use 10.0.0 of pnpm' /go/pnpm-mismatch.log
+test "$(go env GOTOOLCHAIN)" = local
 test ! -w /usr/local
-`)
+`
 			var output bytes.Buffer
 			if err := docker.execOutput(ctx, containerID, command, nil, &output, &output); err != nil {
 				t.Fatalf("Go/CGO/Node.js/pnpm for %s: %v\n%s", user, err, output.String())
 			}
-			if err := docker.execOutput(ctx, containerID, nodeBuildCommand("exit 7"), nil, io.Discard, io.Discard); err != (ExitError{Code: 7}) {
+			if err := docker.execOutput(ctx, containerID, "exit 7", nil, io.Discard, io.Discard); err != (ExitError{Code: 7}) {
 				t.Fatalf("build exit status was lost: %v", err)
 			}
 		})

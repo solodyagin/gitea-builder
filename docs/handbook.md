@@ -10,6 +10,7 @@ Self-hosted CI/CD для Gitea: Go API, персистентная очеред�
 
 ```sh
 mkdir -p secrets
+docker build -f build/builder/Dockerfile -t gitea-builder:2026-10-27.1 .
 docker compose up --build -d
 # Показать сгенерированный пароль администратора:
 docker compose run --rm --no-deps --entrypoint cat secrets-init /secrets/admin_password
@@ -65,7 +66,7 @@ HMAC-SHA256 проверяется по исходным байтам тела �
 Восемь шагов: `clone → prepare → build → collect → stop_service → deploy → start_service → healthcheck`.
 
 - `clone`: отдельный контейнер `alpine/git`, fetch конкретного SHA или целевой ветки. Локальный процесс сервера не исполняет код репозитория.
-- `prepare`: из `ubuntu:22.04` через Docker SDK собирается образ с git/make/gcc/build-essential. При включённом кеше образ переиспользуется. Установка пакетов выполняется на этапе создания образа, поэтому рабочие контейнеры имеют read-only корневую ФС.
+- `prepare`: проверяется готовый локальный `builder.image`, его ID записывается в журнал, затем создаётся рабочий контейнер с read-only корневой ФС. Образ с Go/Node.js/pnpm и системными инструментами [готовит и обновляет администратор](installation.md#образ-билдера); приложение его не собирает и не скачивает.
 - `build`: `make clean && make all` (или команда проекта) в `/src`. Можно напрямую записывать результаты в `/artifacts`.
 - `collect`: если `/artifacts` пуст, копируются исполняемые файлы из `/src`, исключая `.git`. Применяется `artifact_glob` к относительному пути или имени файла. Подкаталоги сохраняются. Симлинки и специальные файлы запрещены; максимум 512 МБ / 10 000 файлов. Пустой результат — ошибка.
 - При пустом deploy host выполняется только сборка; шаги деплоя записывают, что развёртывание отключено.
@@ -153,10 +154,10 @@ queue:
   task_timeout: 30m
 builder:
   docker_host: unix:///var/run/docker.sock
-  image: ubuntu:22.04
+  image: gitea-builder:2026-10-27.1
   container_user: root
   artifacts_dir: ./data/artifacts
-  enable_cache: true
+  enable_cache: true # Устаревшее поле совместимости, не влияет на выполнение
 deployer:
   ssh_key_path: ./secrets/deploy_key
   known_hosts_path: ./secrets/known_hosts
@@ -169,15 +170,16 @@ logging:
 
 Переменные окружения:
 
-| Переменная                                                  | Назначение                                                 |
-| ----------------------------------------------------------- | ---------------------------------------------------------- |
-| `SECRET_KEY`                                                | Обязательно: 64 hex-символа, AES-256-GCM                   |
-| `JWT_SECRET`                                                | Обязательно: минимум 32 символа                            |
-| `ADMIN_PASSWORD`                                            | Пароль admin при первой инициализации, минимум 12 символов |
-| `DATABASE_DRIVER` / `DATABASE_DSN`                          | Переопределение настроек БД                                |
-| `BUILDER_NETWORK`                                           | Docker network для контейнеров клонирования и сборки       |
-| `SECRET_KEY_FILE`, `JWT_SECRET_FILE`, `ADMIN_PASSWORD_FILE` | Чтение секретов из файлов; обычные env имеют приоритет     |
-| `DATABASE_PASSWORD_FILE`                                    | Дописывает пароль в PostgreSQL key/value DSN (для Compose) |
+| Переменная                                                  | Назначение                                                          |
+| ----------------------------------------------------------- | ------------------------------------------------------------------- |
+| `SECRET_KEY`                                                | Обязательно: 64 hex-символа, AES-256-GCM                            |
+| `JWT_SECRET`                                                | Обязательно: минимум 32 символа                                     |
+| `ADMIN_PASSWORD`                                            | Пароль admin при первой инициализации, минимум 12 символов          |
+| `DATABASE_DRIVER` / `DATABASE_DSN`                          | Переопределение настроек БД                                         |
+| `BUILDER_IMAGE`                                             | Готовый локальный образ инструментов, приоритет над `builder.image` |
+| `BUILDER_NETWORK`                                           | Docker network для контейнеров клонирования и сборки                |
+| `SECRET_KEY_FILE`, `JWT_SECRET_FILE`, `ADMIN_PASSWORD_FILE` | Чтение секретов из файлов; обычные env имеют приоритет              |
+| `DATABASE_PASSWORD_FILE`                                    | Дописывает пароль в PostgreSQL key/value DSN (для Compose)          |
 
 SQLite работает в WAL с foreign keys. PostgreSQL использует те же миграции с соответствующими типами. **Запускайте один экземпляр сервера на одну БД**: синхронизация очереди и отмены внутрипроцессная; HA/несколько scheduler-реплик не поддерживаются. Одновременно может выполняться только одна сборка каждого проекта, чтобы деплои не пересекались.
 
@@ -259,12 +261,13 @@ make test-web                   # Vitest
 pnpm --dir web exec playwright install chromium
 pnpm --dir web exec playwright test
 make lint                       # golangci-lint v2 + ESLint + Prettier
+make builder-image              # Заранее подготовить инструменты сборки
 make test-e2e                   # Docker/testcontainers + браузер
 ```
 
 Go-тесты проверяют транзакционную дедупликацию, приоритеты, отмену, таймауты, рестарт, HMAC, роли, refresh/logout, cursor-пагинацию, SSE, ограничение логов, безопасное извлечение tar и Docker API. SSH-тесты поднимают настоящий SSH/SFTP-сервер внутри процесса и проверяют host key, ключи, команды, передачу файлов по SCP/SFTP и отмену. Для теста SCP нужен локальный исполняемый файл `scp` (пакет openssh-client). Docker unit-тест использует HTTP-эмулятор Engine API — для него Docker не нужен.
 
-`test/e2e` под build tag `e2e` запускает через testcontainers Git HTTP/SSH fixture, принимает настоящий webhook и проводит Docker build → загрузку артефакта → запуск процесса. В fixture вместо PID1 systemd используется процессный адаптер `systemctl`; реальный systemd на целевой Linux-машине проверяется отдельно. Этот тест требует работающий Docker и загрузку Ubuntu/пакетов из сети. Явный `make test-e2e` завершается ошибкой, если Docker отсутствует, а не маскирует отсутствие проверки.
+`test/e2e` под build tag `e2e` запускает через testcontainers Git HTTP/SSH fixture, принимает настоящий webhook и проводит Docker build → загрузку артефакта → запуск процесса. В fixture вместо PID1 systemd используется процессный адаптер `systemctl`; реальный systemd на целевой Linux-машине проверяется отдельно. Этот тест требует работающий Docker, заранее подготовленный `builder.image` (или `BUILDER_IMAGE`) и загрузку образов/пакетов fixture из сети. Явный `make test-e2e` завершается ошибкой, если Docker отсутствует, а не маскирует отсутствие проверки.
 
 Playwright поднимает отдельный сервер/SQLite в temp-каталоге, проходит login → timeline → logs. Данные рабочего сервера не используются. Без Docker ожидается failed clone с диагностикой, что также проверяет отображение реальных логов ошибки.
 

@@ -118,7 +118,10 @@ int main(int argc, char **argv) {
 	c.Server.RefreshTTL = time.Hour
 	c.Queue.MaxConcurrent = 1
 	c.Builder.DockerHost = docker.DaemonHost()
-	c.Builder.Image = "ubuntu:22.04"
+	c.Builder.Image = os.Getenv("BUILDER_IMAGE")
+	if c.Builder.Image == "" {
+		c.Builder.Image = "gitea-builder:2026-10-27.1"
+	}
 	c.Builder.ContainerUser = "root"
 	c.Builder.Network = networkName
 	c.Builder.EnableCache = true
