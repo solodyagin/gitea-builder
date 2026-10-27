@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import AppIcon from '../components/AppIcon.vue';
 	import { onBeforeUnmount, onMounted, ref } from 'vue';
 	import { useRoute } from 'vue-router';
 	import { ElMessage } from 'element-plus';
@@ -140,7 +141,7 @@
 
 <template>
 	<section class="page notifications-page">
-		<RouterLink to="/projects">← Проекты</RouterLink>
+		<RouterLink to="/projects"><AppIcon name="left" /> Проекты</RouterLink>
 		<div class="page-title">
 			<div>
 				<h1>Уведомления</h1>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import AppIcon from './AppIcon.vue';
 	import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 	import Convert from 'ansi-to-html';
 	import type { InputInstance } from 'element-plus';
@@ -182,7 +183,7 @@
 				<span
 					v-if="live"
 					class="log-live"
-					>● LIVE</span
+					><AppIcon name="circle" /> LIVE</span
 				></span
 			>
 			<div>
@@ -243,7 +244,7 @@
 				class="text-button"
 				@click="resumeScroll"
 			>
-				{{ follow ? '✓ Автопрокрутка' : '↓ Прокрутить вниз' }}
+				<AppIcon :name="follow ? 'check' : 'down'" /> {{ follow ? 'Автопрокрутка' : 'Прокрутить вниз' }}
 			</button>
 		</footer>
 	</div>

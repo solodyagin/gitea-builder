@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import AppIcon from '../components/AppIcon.vue';
 	import { ref } from 'vue';
 	import { useRouter } from 'vue-router';
 	import { useAuthStore } from '../stores/auth';
@@ -36,7 +37,9 @@
 <template>
 	<div class="login-page">
 		<div class="login-intro">
-			<div class="brand"><span class="brand-mark">↗</span>Gitea Builder</div>
+			<div class="brand">
+				<span class="brand-mark"><AppIcon name="external" /></span>Gitea Builder
+			</div>
 			<div>
 				<span class="eyebrow">ОТ КОММИТА ДО ПРОДАКШЕНА</span>
 				<h1>Ваш код.<br />Ваша инфраструктура.<br /><span>Всё под контролем.</span></h1>
@@ -76,8 +79,8 @@
 					type="primary"
 					size="large"
 					:loading="busy"
-					>Войти →</ElButton
-				>
+					>Войти <AppIcon name="right"
+				/></ElButton>
 			</form>
 			<div
 				v-if="zitadelEnabled"
@@ -99,8 +102,8 @@
 						:href="authorization.verification_uri_complete || authorization.verification_uri"
 						target="_blank"
 						rel="noopener noreferrer"
-						>Открыть Zitadel ↗</a
-					>
+						>Открыть Zitadel <AppIcon name="external"
+					/></a>
 					<p class="muted">Ожидаем подтверждения. Введите этот код только для начатого вами входа.</p>
 					<ElButton @click="device.cancel">Отменить вход</ElButton>
 				</div>

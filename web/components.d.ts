@@ -8,6 +8,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AppIcon: typeof import('./src/components/AppIcon.vue')['default']
     BuildStatusBadge: typeof import('./src/components/BuildStatusBadge.vue')['default']
     DeployServers: typeof import('./src/components/DeployServers.vue')['default']
     DeployTargetsEditor: typeof import('./src/components/DeployTargetsEditor.vue')['default']

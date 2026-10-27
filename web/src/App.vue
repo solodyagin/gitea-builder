@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import AppIcon from './components/AppIcon.vue';
 	import { useRoute, useRouter } from 'vue-router';
 	import { useAuthStore } from './stores/auth';
 
@@ -24,29 +25,29 @@
 				class="brand"
 				to="/builds"
 			>
-				<span class="brand-mark">↗</span><span>Gitea<span class="muted"> Builder</span></span>
+				<span class="brand-mark"><AppIcon name="external" /></span><span>Gitea Builder</span>
 			</RouterLink>
 			<div class="nav-label">WORKSPACE</div>
 			<nav>
-				<RouterLink to="/builds"><span aria-hidden="true">▤</span> <span>Сборки</span></RouterLink>
-				<RouterLink to="/projects"><span aria-hidden="true">◇</span> <span>Проекты</span></RouterLink>
+				<RouterLink to="/builds"><AppIcon name="legend" /> <span>Сборки</span></RouterLink>
+				<RouterLink to="/projects"><AppIcon name="dataset" /> <span>Проекты</span></RouterLink>
 				<RouterLink
 					v-if="auth.isAdmin"
 					to="/users"
-					><span aria-hidden="true">♙</span> <span>Пользователи</span></RouterLink
+					><AppIcon name="users" /> <span>Пользователи</span></RouterLink
 				>
 				<RouterLink
 					v-if="auth.isAdmin"
 					to="/auth-events"
-					><span aria-hidden="true">▣</span> <span>Журнал входов</span></RouterLink
+					><AppIcon name="auth" /> <span>Журнал входов</span></RouterLink
 				>
 				<RouterLink
 					v-if="auth.isAdmin"
 					to="/audit-events"
-					><span aria-hidden="true">▥</span> <span>Журнал действий</span></RouterLink
+					><AppIcon name="audit" /> <span>Журнал действий</span></RouterLink
 				>
-				<RouterLink to="/settings"><span aria-hidden="true">⚙</span> <span>Настройки</span></RouterLink>
-				<RouterLink to="/help"><span aria-hidden="true">?</span> <span>Справка</span></RouterLink>
+				<RouterLink to="/settings"><AppIcon name="settings" /> <span>Настройки</span></RouterLink>
+				<RouterLink to="/help"><AppIcon name="help" /> <span>Справка</span></RouterLink>
 			</nav>
 			<div class="sidebar-bottom">
 				<span class="avatar">{{ auth.user?.username.slice(0, 1).toUpperCase() }}</span>
@@ -57,9 +58,10 @@
 				<button
 					class="icon-button"
 					title="Выйти"
+					aria-label="Выйти"
 					@click="logout"
 				>
-					↪
+					<AppIcon name="logout" />
 				</button>
 			</div>
 		</aside>

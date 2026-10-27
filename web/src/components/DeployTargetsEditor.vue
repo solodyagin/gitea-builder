@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import AppIcon from './AppIcon.vue';
 	import type { DeployTarget, DeployServer } from '../types';
 	import HealthCheckEditor from './HealthCheckEditor.vue';
 	defineProps<{ servers: DeployServer[] }>();
@@ -91,7 +92,7 @@
 				>Удалить цель</ElButton
 			>
 		</div>
-		<ElButton @click="targets.push({ server_id: 0, artifact: 'myapp', deploy_path: '', service_name: '', rootless: false })">＋ Добавить цель SSH</ElButton>
+		<ElButton @click="targets.push({ server_id: 0, artifact: 'myapp', deploy_path: '', service_name: '', rootless: false })"><AppIcon name="plus" /> Добавить цель SSH</ElButton>
 	</div>
 </template>
 <style scoped>

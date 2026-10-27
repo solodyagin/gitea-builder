@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import AppIcon from '../components/AppIcon.vue';
 	import { computed, onMounted, ref } from 'vue';
 	import { ElMessage, ElMessageBox } from 'element-plus';
 	import { http, errorText } from '../api';
@@ -119,7 +120,7 @@
 				type="primary"
 				size="large"
 				@click="edit()"
-				>＋ Добавить проект</ElButton
+				><AppIcon name="plus" /> Добавить проект</ElButton
 			>
 		</div>
 		<ElAlert
@@ -131,7 +132,7 @@
 			v-if="!projects.length"
 			class="empty"
 		>
-			<span class="empty-icon">◇</span>
+			<span class="empty-icon"><AppIcon name="dataset" /></span>
 			<h2>Подключите первый репозиторий</h2>
 			<p>Создайте проект, затем добавьте вебхук в настройках Gitea.</p>
 			<ElButton
@@ -150,7 +151,7 @@
 				<div class="build-head">
 					<h2>{{ p.name }}</h2>
 					<ElTag>{{ p.owner_id == null ? 'Общий' : p.owner_id === auth.user?.id ? 'Мой проект' : 'Личный проект' }}</ElTag>
-					<span class="branch">⑂ {{ p.target_branch }}</span>
+					<span class="branch"><AppIcon name="branch" /> {{ p.target_branch }}</span>
 				</div>
 				<p class="muted repo-url">{{ p.repo_url }}</p>
 				<dl>
@@ -232,8 +233,8 @@
 					to="/help/private-repositories"
 					target="_blank"
 					rel="noopener noreferrer"
-					>Справка по приватным репозиториям ↗</RouterLink
-				>
+					>Справка по приватным репозиториям <AppIcon name="external"
+				/></RouterLink>
 			</p>
 			<div class="form-row">
 				<label
@@ -284,8 +285,8 @@
 					to="/help/deploy-host"
 					target="_blank"
 					rel="noopener noreferrer"
-					>Подготовка SSH-сервера и настройка деплоя ↗</RouterLink
-				>
+					>Подготовка SSH-сервера и настройка деплоя <AppIcon name="external"
+				/></RouterLink>
 			</p>
 			<EnvironmentsEditor
 				v-model="form.environments"

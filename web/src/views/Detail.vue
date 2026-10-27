@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import AppIcon from '../components/AppIcon.vue';
 	import { computed, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
 	import { ElMessage } from 'element-plus';
@@ -60,7 +61,7 @@
 		<RouterLink
 			to="/builds"
 			class="back-link"
-			>← Все сборки</RouterLink
+			><AppIcon name="left" /> Все сборки</RouterLink
 		><ElAlert
 			v-if="error"
 			:title="error"
@@ -75,10 +76,10 @@
 					</p>
 					<p>{{ store.build.commit_message || 'Ручной запуск сборки' }}</p>
 					<div class="build-meta">
-						<span>⑂ {{ store.build.ref }}</span
+						<span><AppIcon name="branch" /> {{ store.build.ref }}</span
 						><code>{{ store.build.commit_sha.slice(0, 12) || 'SHA ещё не определён' }}</code
 						><span>{{ store.build.commit_author }}</span
-						><span>◷ {{ duration(store.build.started_at, store.build.finished_at) }}</span>
+						><span><AppIcon name="clock" /> {{ duration(store.build.started_at, store.build.finished_at) }}</span>
 					</div>
 				</div>
 				<div class="actions">
@@ -99,8 +100,8 @@
 						target="_blank"
 						rel="noopener noreferrer"
 						class="open-link"
-						>Gitea ↗</a
-					>
+						>Gitea <AppIcon name="external"
+					/></a>
 				</div>
 			</div>
 			<p

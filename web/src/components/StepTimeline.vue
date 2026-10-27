@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import AppIcon from './AppIcon.vue';
 	import type { Step } from '../types';
 	import { duration } from '../types';
 
@@ -18,7 +19,13 @@
 			<span
 				class="step-symbol"
 				:class="s.status"
-				>{{ s.status === 'success' ? '✓' : s.status === 'failed' ? '×' : i + 1 }}</span
+				><AppIcon
+					v-if="s.status === 'success'"
+					name="check"
+				/><AppIcon
+					v-else-if="s.status === 'failed'"
+					name="close"
+				/><template v-else>{{ i + 1 }}</template></span
 			><span
 				><strong>{{ s.name }}</strong
 				><small

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import AppIcon from './AppIcon.vue';
 	import { onMounted, ref } from 'vue';
 	import { ElMessage, ElMessageBox } from 'element-plus';
 	import { http, errorText } from '../api';
@@ -277,8 +278,8 @@
 						to="/help/deploy-host#проверка-подлинности-сервера"
 						target="_blank"
 						rel="noopener noreferrer"
-						>Как проверить host key ↗</RouterLink
-					>
+						>Как проверить host key <AppIcon name="external"
+					/></RouterLink>
 				</p>
 			</template>
 			<ElCheckbox v-model="form.allow_personal_projects">Разрешить использование в личных проектах</ElCheckbox>

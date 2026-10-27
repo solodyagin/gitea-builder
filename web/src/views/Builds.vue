@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import AppIcon from '../components/AppIcon.vue';
 	import { computed, onMounted, reactive, ref, watch } from 'vue';
 	import { useRouter } from 'vue-router';
 	import { ElMessage } from 'element-plus';
@@ -104,7 +105,7 @@
 					<span
 						class="live-state"
 						:class="{ online: live }"
-						>● {{ live ? 'Live' : 'Переподключение' }}</span
+						><AppIcon name="circle" /> {{ live ? 'Live' : 'Переподключение' }}</span
 					>
 				</h1>
 				<p class="muted">Отслеживайте путь каждого коммита до развёртывания.</p>
@@ -114,7 +115,7 @@
 				type="primary"
 				size="large"
 				@click="trigger = true"
-				>＋ Запустить сборку</ElButton
+				><AppIcon name="plus" /> Запустить сборку</ElButton
 			>
 		</div>
 		<div class="summary-grid">
@@ -183,12 +184,14 @@
 			:title="error"
 			type="error"
 		/>
-		<div class="section-heading"><span>ИСТОРИЯ СБОРОК</span><span>Новые сверху ↓</span></div>
+		<div class="section-heading">
+			<span>ИСТОРИЯ СБОРОК</span><span>Новые сверху <AppIcon name="down" /></span>
+		</div>
 		<div
 			v-if="!store.items.length && !store.busy"
 			class="empty"
 		>
-			<span class="empty-icon">↗</span>
+			<span class="empty-icon"><AppIcon name="external" /></span>
 			<h2>Здесь начнётся история сборок</h2>
 			<p>Добавьте проект и отправьте push из Gitea<br />или запустите первую сборку вручную.</p>
 			<ElButton
@@ -219,7 +222,7 @@
 				</div>
 				<p class="commit-message">{{ b.commit_message || 'Ручной запуск сборки' }}</p>
 				<div class="build-meta">
-					<span>⑂ {{ b.ref }}</span
+					<span><AppIcon name="branch" /> {{ b.ref }}</span
 					><code>{{ b.commit_sha.slice(0, 10) || 'определяется при клонировании' }}</code
 					><span>{{ b.commit_author || '—' }}</span
 					><span>{{ new Date(b.queued_at).toLocaleString('ru') }}</span>
@@ -234,7 +237,7 @@
 				</div>
 			</div>
 			<div class="build-card-side">
-				<span class="duration">◷ {{ duration(b.started_at, b.finished_at) }}</span>
+				<span class="duration"><AppIcon name="clock" /> {{ duration(b.started_at, b.finished_at) }}</span>
 				<div>
 					<ElButton
 						v-if="auth.canCancel(b)"
@@ -249,8 +252,8 @@
 					><RouterLink
 						class="open-link"
 						:to="`/builds/${b.id}`"
-						>Открыть ↗</RouterLink
-					>
+						>Открыть <AppIcon name="external"
+					/></RouterLink>
 				</div>
 			</div>
 		</article>
