@@ -45,6 +45,13 @@
 		clear_git_credentials: false,
 	});
 	const form = ref(defaults());
+	/** Преобразует пустой пункт Element Plus в null для снятия привязки через API. */
+	const deployServerSelection = computed({
+		get: () => form.value.deploy_server_id ?? '',
+		set: (value: number | '' | null) => {
+			form.value.deploy_server_id = value === '' ? null : value;
+		},
+	});
 	const isS3 = computed(() => servers.value.find((s) => s.id === form.value.deploy_server_id)?.kind === 's3');
 	const availableSSHServers = computed(() =>
 		servers.value.filter((server) => server.kind === 'ssh' && ((form.value.owner_id == null && auth.isAdmin) || server.allow_personal_projects))
@@ -310,11 +317,15 @@
 				<template v-if="!form.deploy_targets.length">
 					<label
 						>Сервер для деплоя<ElSelect
-							v-model="form.deploy_server_id"
+							v-model="deployServerSelection"
 							clearable
 							:value-on-clear="null"
 							placeholder="Без сервера из каталога"
 						>
+							<ElOption
+								label="Без сервера"
+								value=""
+							/>
 							<ElOption
 								v-for="s in servers.filter((s) => (form.owner_id == null && auth.isAdmin) || s.allow_personal_projects)"
 								:key="s.id"
