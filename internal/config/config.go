@@ -24,13 +24,14 @@ type Config struct {
 	Retention     Retention     `yaml:"retention"`
 	Zitadel       Zitadel       `yaml:"zitadel"`
 	Server        struct {
-		Host         string
-		Port         int
-		CORSOrigins  []string      `yaml:"cors_origins"`
-		JWTSecret    string        `yaml:"jwt_secret"`
-		AccessTTL    time.Duration `yaml:"access_token_ttl"`
-		RefreshTTL   time.Duration `yaml:"refresh_token_ttl"`
-		SecureCookie bool          `yaml:"secure_cookie"`
+		Host           string
+		Port           int
+		CORSOrigins    []string      `yaml:"cors_origins"`
+		JWTSecret      string        `yaml:"jwt_secret"`
+		AccessTTL      time.Duration `yaml:"access_token_ttl"`
+		RefreshTTL     time.Duration `yaml:"refresh_token_ttl"`
+		SecureCookie   bool          `yaml:"secure_cookie"`
+		TrustedProxies []string      `yaml:"trusted_proxies"`
 	}
 	Database struct{ Driver, DSN string }
 	Queue    struct {
@@ -146,6 +147,14 @@ func Load(path string) (*Config, error) {
 	}
 	if configuration.Server.AccessTTL <= 0 || configuration.Server.RefreshTTL <= 0 {
 		return nil, fmt.Errorf("invalid token TTL")
+	}
+	for _, proxy := range configuration.Server.TrustedProxies {
+		if net.ParseIP(proxy) != nil {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(proxy); err != nil {
+			return nil, fmt.Errorf("server.trusted_proxies must contain only IP addresses or CIDR networks")
+		}
 	}
 	if configuration.Queue.DedupeStrategy != "replace" && configuration.Queue.DedupeStrategy != "skip" && configuration.Queue.DedupeStrategy != "parallel" {
 		return nil, fmt.Errorf("invalid dedupe strategy")

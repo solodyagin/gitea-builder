@@ -60,10 +60,13 @@ func id(requestContext *gin.Context, key string) (uint, bool) {
 	return uint(parsedID), true
 }
 
-// Router настраивает маршруты, защитные middleware, метрики и раздачу SPA.
+// Router настраивает маршруты, доверенные прокси, защитные middleware, метрики и раздачу SPA;
+// некорректный список прокси, переданный в обход config.Load, прерывает запуск.
 func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	router := gin.New()
-	router.SetTrustedProxies(nil)
+	if err := router.SetTrustedProxies(serverAPI.Config.Server.TrustedProxies); err != nil {
+		panic("invalid server.trusted_proxies: expected IP addresses or CIDR networks")
+	}
 	metricsHandler, metricsMiddleware := serverAPI.setupMetrics()
 	// Метрики оборачивают Recovery, чтобы учитывать HTTP 500 после перехваченной паники.
 	router.Use(metricsMiddleware, gin.Recovery(), func(requestContext *gin.Context) {

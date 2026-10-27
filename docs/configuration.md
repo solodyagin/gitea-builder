@@ -14,6 +14,7 @@
 | `server.host`, `server.port` | `0.0.0.0`, `8080` | Адрес HTTP-сервера |
 | `server.cors_origins` | не задан | Разрешённые origins; в примере есть `http://localhost:5173` |
 | `server.secure_cookie` | `false` | Включить за HTTPS-прокси |
+| `server.trusted_proxies` | `[]` | IP-адреса и CIDR-подсети доверенных прокси; только от них принимаются `X-Forwarded-For` и `X-Real-IP`. Пример для локального nginx: `["127.0.0.1", "::1"]` |
 | `server.access_token_ttl`, `server.refresh_token_ttl` | `15m`, `168h` | Время жизни токенов |
 | `database.driver`, `database.dsn` | `sqlite`, `./data/builder.db` | БД; Compose переопределяет на PostgreSQL |
 | `queue.max_concurrent` | `2` | Число worker, от 1 до 32 |
