@@ -227,6 +227,13 @@
 			/></label>
 			<p class="muted">
 				Git credentials: {{ gitConfigured ? 'настроены; пустые поля сохраняют прежние' : 'не настроены (публичный репозиторий)' }}. Для передачи credentials используйте HTTPS.
+				<RouterLink
+					class="help-context"
+					to="/help/private-repositories"
+					target="_blank"
+					rel="noopener noreferrer"
+					>Справка по приватным репозиториям ↗</RouterLink
+				>
 			</p>
 			<div class="form-row">
 				<label
@@ -271,6 +278,15 @@
 					type="textarea"
 			/></label>
 			<h3>Развёртывание</h3>
+			<p>
+				<RouterLink
+					class="help-context"
+					to="/help/deploy-host"
+					target="_blank"
+					rel="noopener noreferrer"
+					>Подготовка SSH-сервера и настройка деплоя ↗</RouterLink
+				>
+			</p>
 			<EnvironmentsEditor
 				v-model="form.environments"
 				:servers="availableSSHServers"

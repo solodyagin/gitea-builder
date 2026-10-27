@@ -46,6 +46,7 @@
 					><span aria-hidden="true">▥</span> <span>Журнал действий</span></RouterLink
 				>
 				<RouterLink to="/settings"><span aria-hidden="true">⚙</span> <span>Настройки</span></RouterLink>
+				<RouterLink to="/help"><span aria-hidden="true">?</span> <span>Справка</span></RouterLink>
 			</nav>
 			<div class="sidebar-bottom">
 				<span class="avatar">{{ auth.user?.username.slice(0, 1).toUpperCase() }}</span>
@@ -79,9 +80,11 @@
 											? 'Пользователи'
 											: route.path.startsWith('/projects')
 												? 'Проекты'
-												: route.path === '/settings'
-													? 'Настройки'
-													: 'Сборки'
+												: route.path.startsWith('/help')
+													? 'Справка'
+													: route.path === '/settings'
+														? 'Настройки'
+														: 'Сборки'
 						}}</span
 					></span
 				><span class="version">SELF-HOSTED · v0.1</span>

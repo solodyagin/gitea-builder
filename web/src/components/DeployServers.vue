@@ -272,6 +272,13 @@
 				/></label>
 				<p class="muted">
 					Укажите проверенный ключ сервера в формате OpenSSH (тип и base64). Если поле пустое, используется общий known_hosts. Проверка подлинности сервера обязательна.
+					<RouterLink
+						class="help-context"
+						to="/help/deploy-host#проверка-подлинности-сервера"
+						target="_blank"
+						rel="noopener noreferrer"
+						>Как проверить host key ↗</RouterLink
+					>
 				</p>
 			</template>
 			<ElCheckbox v-model="form.allow_personal_projects">Разрешить использование в личных проектах</ElCheckbox>

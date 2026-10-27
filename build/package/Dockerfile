@@ -5,6 +5,11 @@ RUN npm install -g pnpm@11.25.0
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
+COPY README.md AGENTS.md /src/
+COPY docs/ /src/docs/
+COPY configs/config.example.yaml /src/configs/config.example.yaml
+COPY examples/prometheus.yml examples/myapp.service /src/examples/
+COPY scripts/check-docs.mjs /src/scripts/check-docs.mjs
 RUN pnpm run build
 
 FROM golang:1.27-bookworm AS go

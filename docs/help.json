@@ -1,0 +1,46 @@
+[
+  {
+    "title": "Начало работы",
+    "articles": [
+      "index.md",
+      "quickstart.md"
+    ]
+  },
+  {
+    "title": "Установка и эксплуатация",
+    "articles": [
+      "installation.md",
+      "deploy-host.md",
+      "storage.md",
+      "metrics.md"
+    ]
+  },
+  {
+    "title": "Функционал",
+    "articles": [
+      "usage.md",
+      "private-repositories.md",
+      "environments.md",
+      "releases.md",
+      "rolling-deploy.md",
+      "gitea-statuses.md",
+      "notifications.md",
+      "auth-events.md",
+      "audit.md"
+    ]
+  },
+  {
+    "title": "Справочник",
+    "articles": [
+      "configuration.md",
+      "handbook.md",
+      "troubleshooting.md"
+    ]
+  },
+  {
+    "title": "Разработка",
+    "articles": [
+      "development.md"
+    ]
+  }
+]

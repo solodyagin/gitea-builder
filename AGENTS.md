@@ -44,11 +44,12 @@ Gitea Builder принимает события Gitea, выполняет сбо
 - `internal/gitea` — фоновая доставка commit statuses на явно разрешённый сервер/репозитории.
   Checkpoints в `gitea_deliveries`; токен только из `GITEA_TOKEN`/`GITEA_TOKEN_FILE`,
   без redirect и передачи сборкам. Описание: `docs/gitea-statuses.md`.
-- `internal/notifications` — подписанные исходящие webhook-уведомления без Telegram.
+- `internal/notifications` — почтовые SMTP и подписанные исходящие webhook-уведомления.
   Каналы и ключи задаёт администратор сервера; владелец проекта выбирает события/окружение.
   Журнал очереди читается в транзакционный outbox с курсором, повторы и попытки хранятся
   в `notification_*`; права API и тестовых отправок — администратор/владелец.
-  Не сохраняй URL, подписи, ключи или тела ответов в истории. Описание: `docs/notifications.md`.
+  SMTP и получателей задаёт администратор; AUTH требует TLS, пароль — только из env/файла.
+  Не сохраняй адреса почты, URL, подписи, ключи или тела ответов в истории. Описание: `docs/notifications.md`.
 - `internal/storage`, `internal/config`, `internal/log` — модели, хранение, конфигурация и логирование.
 - `internal/migrations/{sqlite,postgres}` — встроенные SQL-миграции для обеих СУБД.
 - `web/src` — компоненты, страницы и Pinia stores; `web/dist` — результат сборки SPA.
@@ -57,7 +58,11 @@ Gitea Builder принимает события Gitea, выполняет сбо
 - `build/package/Dockerfile` — образ приложения; контекст сборки — корень репозитория.
 - `deployments` — Compose-сервисы; корневой `docker-compose.yml` подключает их
   с путями относительно корня. Требуется Docker Compose 2.20+.
-- `scripts`, `examples`, `docs` — вспомогательные команды, примеры и документация проверок.
+- `docs/*.md` — единые исходники встроенной справки и документации репозитория;
+  `docs/help.json` задаёт разделы и статьи `/help/:slug` (для вошедших пользователей).
+  `web/src/help/content.ts` включает Markdown в SPA, ограничивает ссылки и отключает HTML/изображения.
+  При добавлении статьи обновляй оглавление; проверка ссылок и якорей — `make check-docs`.
+- `scripts`, `examples` — вспомогательные команды и примеры.
 
 Новые каталоги добавляй по необходимости. Публичного Go API в `pkg` нет.
 
@@ -72,6 +77,7 @@ Node.js 22+, pnpm; для контейнерных проверок — Docker.
 - `make run` — запустить бэкенд с Air; `pnpm --dir web dev` — Vite для интерфейса.
 - `make test` — Go-тесты с race detector и проверкой покрытия.
 - `make test-web` — Vitest.
+- `make check-docs` — оглавление справки, локальные ссылки и якоря; входит в frontend build/lint.
 - `make test-e2e` — Go-интеграционные тесты и Playwright. Заранее установи браузер:
   `pnpm --dir web exec playwright install chromium`.
 - `make fmt` — форматирование Go, включая E2E-пакет.

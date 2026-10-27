@@ -34,6 +34,7 @@ const router = createRouter({
 		{ path: '/auth-events', component: AuthEvents, meta: { admin: true } },
 		{ path: '/audit-events', component: AuditEvents, meta: { admin: true } },
 		{ path: '/settings', component: Settings },
+		{ path: '/help/:slug?', component: () => import('./views/Help.vue') },
 		{ path: '/:pathMatch(.*)*', redirect: '/builds' },
 	],
 });

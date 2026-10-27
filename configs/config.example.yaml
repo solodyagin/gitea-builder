@@ -64,7 +64,7 @@ gitea:
   builder_url: "" # Public Builder URL used for links to /builds/:id
   repositories: [] # Explicit allowlist, e.g. [team/app]; HTTP(S) clone URLs only
 
-# Optional signed outgoing webhooks; channel secrets come from environment/secret files only.
+# Optional email and signed webhooks; passwords/secrets come from environment/secret files only.
 notifications:
   enabled: false
   builder_url: "" # Public URL for links to build results
@@ -72,4 +72,15 @@ notifications:
   # - name: operations
   #   url: https://receiver.example.com/hooks/builder
   #   secret_env: BUILDER_NOTIFICATION_OPERATIONS_SECRET # Or use the same name + _FILE
+  #   allow_personal_projects: false
+  # smtp:
+  #   address: smtp.example.com:587
+  #   tls: starttls # starttls (default), tls (implicit TLS), none (trusted relay, no AUTH)
+  #   from: builder@example.com
+  #   username: builder@example.com # Omit username/password_env for a relay without AUTH
+  #   password_env: BUILDER_SMTP_PASSWORD # Or BUILDER_SMTP_PASSWORD_FILE
+  # Add to channels alongside webhook channels:
+  # - name: operations-email
+  #   type: email
+  #   to: [operations@example.com]
   #   allow_personal_projects: false

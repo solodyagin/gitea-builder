@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -23,17 +24,18 @@ import (
 var validCommit = regexp.MustCompile(`^[a-fA-F0-9]{40}([a-fA-F0-9]{24})?$`)
 
 type Worker struct {
-	db       *gorm.DB
-	settings config.Notifications
-	client   *http.Client
+	db            *gorm.DB
+	settings      config.Notifications
+	client        *http.Client
+	smtpTLSConfig *tls.Config
 }
 
 // New создаёт последовательный отправитель с собственным transport, тайм-аутом и запретом перенаправления подписанного запроса.
 func New(db *gorm.DB, settings config.Notifications) *Worker {
-	return &Worker{db: db, settings: settings, client: &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone(), Timeout: 5 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &Worker{db: db, settings: settings, smtpTLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}, client: &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone(), Timeout: 5 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
-// Run собирает завершения из журнала и доставляет outbox; остановка отменяет HTTP до закрытия БД.
+// Run собирает завершения из журнала и доставляет outbox; остановка отменяет сетевые операции до закрытия БД.
 func (worker *Worker) Run(ctx context.Context) {
 	if !worker.settings.Enabled {
 		return
@@ -138,8 +140,11 @@ func (worker *Worker) channelFor(ctx context.Context, delivery storage.Notificat
 	return channel, "", nil
 }
 
-// send отправляет только сохранённый безопасный JSON; тело ответа и транспортная ошибка не сохраняются и не выводятся.
+// send отправляет сохранённый безопасный payload через выбранный транспорт; тело ответа и транспортная ошибка не сохраняются и не выводятся.
 func (worker *Worker) send(ctx context.Context, channel config.NotificationChannel, delivery storage.NotificationDelivery) (int, string) {
+	if channel.Type == "email" {
+		return worker.sendEmail(ctx, channel, delivery)
+	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, channel.URL, strings.NewReader(delivery.Payload))
 	if err != nil {
 		return 0, "configuration_error"

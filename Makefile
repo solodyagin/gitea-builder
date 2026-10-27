@@ -1,4 +1,4 @@
-.PHONY: build build-web test test-e2e test-web lint migrate run docker init fmt
+.PHONY: build build-web test test-e2e test-web lint migrate run docker init fmt check-docs
 
 GO ?= go
 PNPM ?= pnpm
@@ -16,6 +16,9 @@ test:
 	$(GO) test -race -coverprofile=coverage.out ./...
 	$(GO) tool cover -func=coverage.out
 	python3 scripts/check-coverage.py coverage.out
+
+check-docs:
+	$(PNPM) --dir web run check:docs
 
 test-web:
 	$(PNPM) --dir web test

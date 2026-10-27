@@ -2,9 +2,12 @@ package config
 
 import (
 	"fmt"
+	"net"
+	"net/mail"
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -14,20 +17,32 @@ var (
 )
 
 type NotificationChannel struct {
-	Name                  string `yaml:"name" json:"name"`
-	URL                   string `yaml:"url" json:"-"`
-	SecretEnv             string `yaml:"secret_env" json:"-"`
-	Secret                string `yaml:"-" json:"-"`
-	AllowPersonalProjects bool   `yaml:"allow_personal_projects" json:"-"`
+	Name                  string   `yaml:"name" json:"name"`
+	Type                  string   `yaml:"type" json:"-"`
+	To                    []string `yaml:"to" json:"-"`
+	URL                   string   `yaml:"url" json:"-"`
+	SecretEnv             string   `yaml:"secret_env" json:"-"`
+	Secret                string   `yaml:"-" json:"-"`
+	AllowPersonalProjects bool     `yaml:"allow_personal_projects" json:"-"`
+}
+
+type NotificationSMTP struct {
+	Address     string `yaml:"address" json:"-"`
+	TLS         string `yaml:"tls" json:"-"`
+	From        string `yaml:"from" json:"-"`
+	Username    string `yaml:"username" json:"-"`
+	PasswordEnv string `yaml:"password_env" json:"-"`
+	Password    string `yaml:"-" json:"-"`
 }
 
 type Notifications struct {
+	SMTP       NotificationSMTP      `yaml:"smtp" json:"-"`
 	Enabled    bool                  `yaml:"enabled"`
 	BuilderURL string                `yaml:"builder_url"`
 	Channels   []NotificationChannel `yaml:"channels"`
 }
 
-// LoadSecrets проверяет каналы администратора и загружает ключи HMAC только из окружения или secret-файлов.
+// LoadSecrets проверяет каналы администратора и загружает ключи HMAC и SMTP-пароль только из окружения или secret-файлов.
 func (settings *Notifications) LoadSecrets() error {
 	if !settings.Enabled {
 		return nil
@@ -38,10 +53,31 @@ func (settings *Notifications) LoadSecrets() error {
 	seen := map[string]bool{}
 	for index := range settings.Channels {
 		channel := &settings.Channels[index]
-		if !notificationChannelName.MatchString(channel.Name) || seen[channel.Name] || !notificationURL(channel.URL) || !notificationSecretEnv.MatchString(channel.SecretEnv) {
+		if !notificationChannelName.MatchString(channel.Name) || seen[channel.Name] {
 			return fmt.Errorf("invalid or duplicate notification channel configuration")
 		}
 		seen[channel.Name] = true
+		switch channel.Type {
+		case "email":
+			if channel.URL != "" || channel.SecretEnv != "" || len(channel.To) == 0 || len(channel.To) > 50 {
+				return fmt.Errorf("invalid email notification channel configuration")
+			}
+			for _, recipient := range channel.To {
+				if !notificationMailbox(recipient) {
+					return fmt.Errorf("invalid notification recipient")
+				}
+			}
+			if err := settings.SMTP.load(); err != nil {
+				return err
+			}
+			continue
+		case "", "webhook":
+			if !notificationURL(channel.URL) || !notificationSecretEnv.MatchString(channel.SecretEnv) || len(channel.To) != 0 {
+				return fmt.Errorf("invalid webhook notification channel configuration")
+			}
+		default:
+			return fmt.Errorf("invalid notification channel type")
+		}
 		channel.Secret = os.Getenv(channel.SecretEnv)
 		if channel.Secret == "" && os.Getenv(channel.SecretEnv+"_FILE") != "" {
 			secret, err := os.ReadFile(os.Getenv(channel.SecretEnv + "_FILE"))
@@ -81,4 +117,52 @@ func (settings Notifications) Channel(name string, personal bool) (NotificationC
 		}
 	}
 	return NotificationChannel{}, false
+}
+
+// notificationMailbox допускает один ASCII-адрес без отображаемого имени и управляющих символов.
+func notificationMailbox(value string) bool {
+	for _, character := range value {
+		if character <= 32 || character >= 127 {
+			return false
+		}
+	}
+	address, err := mail.ParseAddress(value)
+	return err == nil && address.Name == "" && address.Address == value
+}
+
+// load проверяет SMTP и читает пароль только из окружения или secret-файла; AUTH требует TLS.
+func (settings *NotificationSMTP) load() error {
+	host, port, err := net.SplitHostPort(settings.Address)
+	number, portErr := strconv.Atoi(port)
+	if err != nil || host == "" || strings.ContainsAny(host, " /\\\r\n\t") || portErr != nil || number < 1 || number > 65535 || !notificationMailbox(settings.From) {
+		return fmt.Errorf("invalid notification SMTP address or sender")
+	}
+	if settings.TLS == "" {
+		settings.TLS = "starttls"
+	}
+	if settings.TLS != "starttls" && settings.TLS != "tls" && settings.TLS != "none" {
+		return fmt.Errorf("invalid notification SMTP TLS mode")
+	}
+	settings.Password = ""
+	if settings.Username == "" {
+		if settings.PasswordEnv != "" {
+			return fmt.Errorf("notification SMTP password requires username")
+		}
+		return nil
+	}
+	if settings.TLS == "none" || !notificationSecretEnv.MatchString(settings.PasswordEnv) {
+		return fmt.Errorf("notification SMTP authentication requires TLS and password_env")
+	}
+	settings.Password = os.Getenv(settings.PasswordEnv)
+	if settings.Password == "" && os.Getenv(settings.PasswordEnv+"_FILE") != "" {
+		password, err := os.ReadFile(os.Getenv(settings.PasswordEnv + "_FILE"))
+		if err != nil {
+			return fmt.Errorf("cannot read notification SMTP password file")
+		}
+		settings.Password = strings.TrimSpace(string(password))
+	}
+	if settings.Password == "" {
+		return fmt.Errorf("notification SMTP password is empty")
+	}
+	return nil
 }

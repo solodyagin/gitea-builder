@@ -144,7 +144,7 @@ func (serverAPI *API) saveNotificationRules(requestContext *gin.Context) {
 	requestContext.Status(204)
 }
 
-// testNotification ставит подписанный тест в outbox, не выполняя HTTP в API; лимит маршрута ограничивает повторные отправки.
+// testNotification ставит тест в outbox, не выполняя сетевую отправку в API; лимит маршрута ограничивает повторные отправки.
 func (serverAPI *API) testNotification(requestContext *gin.Context) {
 	serverAPI.serversMu.Lock()
 	defer serverAPI.serversMu.Unlock()

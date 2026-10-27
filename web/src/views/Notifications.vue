@@ -31,6 +31,7 @@
 	const statuses: Record<string, string> = { pending: 'В очереди', delivered: 'Доставлено', failed: 'Не доставлено', cancelled: 'Отменено' };
 	const errors: Record<string, string> = {
 		http_error: 'Получатель вернул ошибку HTTP',
+		smtp_error: 'Ошибка SMTP или защищённого соединения',
 		network_error: 'Сетевая ошибка или тайм-аут',
 		channel_unavailable: 'Канал отключён, изменён или недоступен проекту',
 		rule_disabled: 'Подписка удалена, отключена или изменена',
@@ -143,7 +144,7 @@
 		<div class="page-title">
 			<div>
 				<h1>Уведомления</h1>
-				<p class="muted">{{ project.name || `Проект #${projectID}` }} · Webhook</p>
+				<p class="muted">{{ project.name || `Проект #${projectID}` }} · Email / Webhook</p>
 			</div>
 		</div>
 		<ElAlert
@@ -155,7 +156,7 @@
 		<template v-if="authorized">
 			<ElAlert
 				v-if="!enabled && !busy"
-				title="Уведомления выключены на сервере. Администратор может настроить webhook-каналы."
+				title="Уведомления выключены на сервере. Администратор может настроить почтовые или webhook-каналы."
 				type="info"
 				:closable="false"
 			/>
@@ -299,7 +300,8 @@
 									v-for="attempt in row.attempts"
 									:key="attempt.id"
 								>
-									№{{ attempt.number }} · {{ date(attempt.created_at) }} · HTTP {{ attempt.status_code || '—' }} · {{ attempt.duration_ms }} мс ·
+									№{{ attempt.number }} · {{ date(attempt.created_at) }} · {{ attempt.status_code ? `HTTP ${attempt.status_code}` : 'Без HTTP-кода' }} ·
+									{{ attempt.duration_ms }} мс ·
 									{{ errors[attempt.error_kind] || 'Успешно' }}
 								</p>
 							</div>

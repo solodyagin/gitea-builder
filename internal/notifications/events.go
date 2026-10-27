@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -44,9 +45,16 @@ func Matches(subscriptions, events []string) bool {
 	return false
 }
 
-// EndpointHash привязывает отложенную доставку к адресу канала, не сохраняя сам URL или ключ подписи.
+// EndpointHash привязывает отложенную доставку к адресу канала, не сохраняя адреса получателей или ключ подписи.
 func EndpointHash(channel config.NotificationChannel) string {
-	hash := sha256.Sum256([]byte(channel.URL))
+	endpoint := channel.URL
+	if channel.Type == "email" {
+		recipients := append([]string(nil), channel.To...)
+		sort.Strings(recipients)
+		encoded, _ := json.Marshal(recipients)
+		endpoint = "email:" + string(encoded)
+	}
+	hash := sha256.Sum256([]byte(endpoint))
 	return hex.EncodeToString(hash[:])
 }
 

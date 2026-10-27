@@ -63,3 +63,61 @@ func TestNotificationChannelsAndSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestEmailNotificationConfiguration(t *testing.T) {
+	t.Setenv("GB_TEST_SMTP_PASSWORD", "private-smtp-password")
+	valid := func() Notifications {
+		return Notifications{Enabled: true, BuilderURL: "https://builder.example", SMTP: NotificationSMTP{Address: "smtp.example.com:587", From: "builder@example.com", Username: "builder", PasswordEnv: "GB_TEST_SMTP_PASSWORD"}, Channels: []NotificationChannel{{Name: "mail", Type: "email", To: []string{"recipient@example.com"}}}}
+	}
+	settings := valid()
+	if err := settings.LoadSecrets(); err != nil || settings.SMTP.TLS != "starttls" || settings.SMTP.Password != "private-smtp-password" {
+		t.Fatal("SMTP settings not loaded", err)
+	}
+	encoded, _ := json.Marshal(settings)
+	for _, private := range []string{"smtp.example.com", "recipient@example.com", "private-smtp-password", "GB_TEST_SMTP_PASSWORD"} {
+		if strings.Contains(string(encoded), private) {
+			t.Fatal("SMTP config serialized")
+		}
+	}
+	cases := map[string]func(*Notifications){
+		"recipient injection": func(settings *Notifications) {
+			settings.Channels[0].To[0] = "recipient@example.com\r\nBcc: stolen@example.com"
+		},
+		"display name":       func(settings *Notifications) { settings.Channels[0].To[0] = "Name <recipient@example.com>" },
+		"missing recipients": func(settings *Notifications) { settings.Channels[0].To = nil },
+		"mixed transport":    func(settings *Notifications) { settings.Channels[0].URL = "https://receiver.example" },
+		"unknown type":       func(settings *Notifications) { settings.Channels[0].Type = "telegram" },
+		"sender injection":   func(settings *Notifications) { settings.SMTP.From += "\nBcc: stolen@example.com" },
+		"no port":            func(settings *Notifications) { settings.SMTP.Address = "smtp.example.com" },
+		"invalid port":       func(settings *Notifications) { settings.SMTP.Address = "smtp.example.com:99999" },
+		"bad TLS":            func(settings *Notifications) { settings.SMTP.TLS = "insecure" },
+		"plaintext AUTH":     func(settings *Notifications) { settings.SMTP.TLS = "none" },
+		"missing password":   func(settings *Notifications) { settings.SMTP.PasswordEnv = "GB_MISSING_SMTP_PASSWORD" },
+	}
+	t.Setenv("GB_MISSING_SMTP_PASSWORD", "")
+	t.Setenv("GB_MISSING_SMTP_PASSWORD_FILE", "")
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			settings := valid()
+			mutate(&settings)
+			if settings.LoadSecrets() == nil {
+				t.Fatal("invalid SMTP config accepted")
+			}
+		})
+	}
+	passwordFile := filepath.Join(t.TempDir(), "smtp-password")
+	if err := os.WriteFile(passwordFile, []byte("file-password\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GB_TEST_SMTP_PASSWORD", "")
+	t.Setenv("GB_TEST_SMTP_PASSWORD_FILE", passwordFile)
+	settings = valid()
+	if err := settings.LoadSecrets(); err != nil || settings.SMTP.Password != "file-password" {
+		t.Fatal("SMTP file password not loaded", err)
+	}
+	settings = valid()
+	settings.SMTP.Username, settings.SMTP.PasswordEnv, settings.SMTP.TLS = "", "", "none"
+	if err := settings.LoadSecrets(); err != nil {
+		t.Fatal("trusted relay rejected", err)
+	}
+}

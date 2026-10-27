@@ -17,6 +17,7 @@ export default defineConfig({
 	],
 
 	server: {
+		fs: { allow: ['.', '../docs', '../configs/config.example.yaml', '../examples/prometheus.yml', '../examples/myapp.service'] },
 		proxy: {
 			'/api': {
 				target: 'http://localhost:8080',

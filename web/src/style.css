@@ -871,3 +871,9 @@ form label > .el-textarea {
 		grid-template-columns: 1fr;
 	}
 }
+
+.help-context {
+	color: var(--el-color-primary);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
