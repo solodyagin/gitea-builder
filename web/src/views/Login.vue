@@ -38,7 +38,13 @@
 	<div class="login-page">
 		<div class="login-intro">
 			<div class="brand">
-				<span class="brand-mark"><AppIcon name="external" /></span>Gitea Builder
+				<img
+					class="brand-mark"
+					src="/favicon.svg"
+					alt=""
+					width="32"
+					height="32"
+				/>Gitea Builder
 			</div>
 			<div>
 				<span class="eyebrow">ОТ КОММИТА ДО ПРОДАКШЕНА</span>

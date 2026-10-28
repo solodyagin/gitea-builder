@@ -74,6 +74,7 @@ Gitea Builder принимает события Gitea, выполняет сбо
 - `internal/storage`, `internal/config`, `internal/log` — модели, хранение, конфигурация и логирование.
 - `internal/migrations/{sqlite,postgres}` — встроенные SQL-миграции для обеих СУБД.
 - `web/src` — компоненты, страницы и Pinia stores; `web/dist` — результат сборки SPA.
+  `web/public/favicon.svg` — общий SVG-знак бренда в интерфейсе и favicon; Vite копирует его в `dist`.
   Создание и настройки проекта используют общую страницу `ProjectForm.vue`
   по маршрутам `/projects/new` и `/projects/:id/edit`; `Projects.vue` содержит список.
   `web/embed.go` должен оставаться рядом с `dist` для встраивания интерфейса в Go-бинарники.

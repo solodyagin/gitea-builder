@@ -48,7 +48,13 @@
 				class="brand"
 				to="/builds"
 			>
-				<span class="brand-mark"><AppIcon name="external" /></span><span>Gitea Builder</span>
+				<img
+					class="brand-mark"
+					src="/favicon.svg"
+					alt=""
+					width="32"
+					height="32"
+				/><span>Gitea Builder</span>
 			</RouterLink>
 			<div class="nav-label">WORKSPACE</div>
 			<nav>
