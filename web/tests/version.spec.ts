@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test('shows the running server version after login and page reload', async ({ page, request }) => {
 	await page.goto('/login');

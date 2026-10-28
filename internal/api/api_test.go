@@ -174,24 +174,37 @@ func TestRefreshRotationLogout(t *testing.T) {
 		t.Fatal(e)
 	}
 	toks, _ := a.Auth.Issue(cl.UserID)
-	refresh := func() *httptest.ResponseRecorder {
+	refresh := func(cookieName string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/api/auth/refresh", nil)
-		r.AddCookie(&http.Cookie{Name: "gb_refresh", Value: toks.Refresh})
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: toks.Refresh})
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		return w
 	}
-	if refresh().Code != 200 {
+	response := refresh("gb_refresh")
+	if response.Code != 200 {
 		t.Fatal("refresh failed")
 	}
-	if refresh().Code != 401 {
+	cookies := response.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != "gb_refresh" || cookies[0].Value == "" || cookies[0].Value == toks.Refresh {
+		t.Fatal("missing rotated refresh cookie")
+	}
+	if cookies[0].Path != "/api/auth" || !cookies[0].HttpOnly || cookies[0].Secure != a.Config.Server.SecureCookie || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].MaxAge != int(a.Config.Server.RefreshTTL/time.Second) {
+		t.Fatal("unexpected refresh cookie attributes")
+	}
+	if refresh("gb_refresh").Code != 401 {
 		t.Fatal("replayed refresh")
 	}
 	if _, e = a.Auth.Parse(toks.Access, "access"); e == nil {
 		t.Fatal("old access valid")
 	}
-	if req(h, "POST", "/api/auth/logout", token, "").Code != 204 {
+	response = req(h, "POST", "/api/auth/logout", token, "")
+	if response.Code != 204 {
 		t.Fatal("logout")
+	}
+	cookies = response.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != "gb_refresh" || cookies[0].Value != "" || cookies[0].MaxAge != -1 || cookies[0].Path != "/api/auth" {
+		t.Fatal("refresh cookie not deleted")
 	}
 	if req(h, "GET", "/api/me", token, "").Code != 401 {
 		t.Fatal("logout ineffective")

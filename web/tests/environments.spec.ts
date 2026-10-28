@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { generateKeyPairSync } from 'node:crypto';
 
 /** Входит в изолированный сервер для проверки настроек и продвижения окружений. */
@@ -29,11 +29,11 @@ test('independent environment plans and health checks are saved through the real
 	await page.goto('/projects');
 	const card = page.locator('article.project-card').filter({ hasText: 'Environments UI' });
 	await card.getByRole('button', { name: 'Настроить' }).click();
-	const dialog = page.getByRole('dialog');
-	await dialog.getByText('Разделить staging и production', { exact: true }).click();
+	const form = page.locator('form.project-form');
+	await form.getByText('Разделить staging и production', { exact: true }).click();
 	for (const name of ['staging', 'production']) {
-		const section = dialog.locator(`section[aria-label="Настройки ${name}"]`);
-		await section.getByRole('button', { name: '＋ Добавить цель SSH' }).click();
+		const section = form.locator(`section[aria-label="Настройки ${name}"]`);
+		await section.getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
 		await section.locator('.el-select').first().click();
 		await page.getByRole('option', { name: 'Environment SSH', exact: true }).click();
 		await section.getByLabel('Артефакт (относительно /artifacts)').fill('app');
@@ -42,9 +42,9 @@ test('independent environment plans and health checks are saved through the real
 		await section.getByText('Проверять HTTP-готовность приложения', { exact: true }).first().click();
 		await section.getByLabel('URL проверки (запрос с сервера Builder)').fill(`https://${name}.example.org/health`);
 	}
-	await dialog.locator('section[aria-label="Настройки production"]').getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
-	await dialog.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(dialog).not.toBeVisible();
+	await form.locator('section[aria-label="Настройки production"]').getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
+	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await expect(form).not.toBeVisible();
 	const saved = (await (await request.get('/api/projects', { headers })).json()).items.find((item: { id: number }) => item.id === project.id);
 	expect(saved.environments.staging.deploy_targets[0].deploy_path).toBe('/opt/staging/app');
 	expect(saved.environments.production.deploy_targets[0].deploy_path).toBe('/opt/production/app');
@@ -52,11 +52,11 @@ test('independent environment plans and health checks are saved through the real
 	expect(saved.environments.production.auto_rollback).toBe(true);
 	expect(saved.environments.staging.auto_rollback).toBe(false);
 	await card.getByRole('button', { name: 'Настроить' }).click();
-	await expect(dialog.locator('section[aria-label="Настройки production"]').getByLabel('Systemd-служба', { exact: true })).toHaveValue('app-production');
-	await dialog.locator('section[aria-label="Настройки production"]').getByRole('heading', { name: 'Production', exact: true }).scrollIntoViewIfNeeded();
+	await expect(form.locator('section[aria-label="Настройки production"]').getByLabel('Systemd-служба', { exact: true })).toHaveValue('app-production');
+	await form.locator('section[aria-label="Настройки production"]').getByRole('heading', { name: 'Production', exact: true }).scrollIntoViewIfNeeded();
 	await page.screenshot({ path: '/tmp/gb-environments-settings.png' });
 	await page.setViewportSize({ width: 390, height: 844 });
-	await dialog.locator('section[aria-label="Настройки production"]').getByRole('heading', { name: 'Production', exact: true }).scrollIntoViewIfNeeded();
+	await form.locator('section[aria-label="Настройки production"]').getByRole('heading', { name: 'Production', exact: true }).scrollIntoViewIfNeeded();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	await page.screenshot({ path: '/tmp/gb-environments-settings-mobile.png' });
 });

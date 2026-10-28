@@ -11,6 +11,7 @@ import Login from './views/Login.vue';
 import Builds from './views/Builds.vue';
 import Detail from './views/Detail.vue';
 import Projects from './views/Projects.vue';
+import ProjectForm from './views/ProjectForm.vue';
 import Notifications from './views/Notifications.vue';
 import Settings from './views/Settings.vue';
 import Users from './views/Users.vue';
@@ -30,6 +31,8 @@ const router = createRouter({
 		{ path: '/builds', component: Builds },
 		{ path: '/builds/:id', component: Detail },
 		{ path: '/projects', component: Projects },
+		{ path: '/projects/new', component: ProjectForm },
+		{ path: '/projects/:id/edit', component: ProjectForm },
 		{ path: '/projects/:id/notifications', component: Notifications },
 		{ path: '/users', component: Users, meta: { admin: true } },
 		{ path: '/auth-events', component: AuthEvents, meta: { admin: true } },

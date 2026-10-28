@@ -50,6 +50,7 @@ with tempfile.TemporaryDirectory(prefix='gb-browser-') as tmp:
     config.write_text(f'''server:
   host: 127.0.0.1
   port: 18080
+  trusted_proxies: [127.0.0.1]
 database:
   driver: sqlite
   dsn: {tmp}/builder.db

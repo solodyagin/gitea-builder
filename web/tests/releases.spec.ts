@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 /** Входит в изолированный тестовый сервер под администратором. */
 async function login(page: import('@playwright/test').Page) {
@@ -22,18 +22,18 @@ test('project saves optional application checks and automatic rollback', async (
 	await page.goto('/projects');
 	const row = page.locator('article.project-card').filter({ hasText: 'Health settings' });
 	await row.getByRole('button', { name: 'Настроить' }).click();
-	const dialog = page.getByRole('dialog');
-	await dialog.getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
-	await dialog.getByText('Проверять HTTP-готовность приложения', { exact: true }).click();
-	await dialog.getByLabel('URL проверки (запрос с сервера Builder)').fill('http://app.internal:3001/health');
-	await dialog.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(dialog).not.toBeVisible();
+	const form = page.locator('form.project-form');
+	await form.getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
+	await form.getByText('Проверять HTTP-готовность приложения', { exact: true }).click();
+	await form.getByLabel('URL проверки (запрос с сервера Builder)').fill('http://app.internal:3001/health');
+	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await expect(form).not.toBeVisible();
 	const saved = (await (await request.get('/api/projects', { headers })).json()).items.find((item: { id: number }) => item.id === project.id);
 	expect(saved.auto_rollback).toBe(true);
 	expect(saved.health_check).toEqual({ url: 'http://app.internal:3001/health', expected_status: 200, timeout_seconds: 30, successes: 2 });
 	await row.getByRole('button', { name: 'Настроить' }).click();
-	await expect(dialog.getByLabel('URL проверки (запрос с сервера Builder)')).toHaveValue('http://app.internal:3001/health');
-	await dialog.getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).scrollIntoViewIfNeeded();
+	await expect(form.getByLabel('URL проверки (запрос с сервера Builder)')).toHaveValue('http://app.internal:3001/health');
+	await form.getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).scrollIntoViewIfNeeded();
 	await page.screenshot({ path: 'test-results/release-health-settings.png', fullPage: true });
 });
 

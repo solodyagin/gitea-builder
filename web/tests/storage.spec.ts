@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 /** Входит в изолированный сервер для административных сценариев хранилища. */
 async function login(page: import('@playwright/test').Page) {

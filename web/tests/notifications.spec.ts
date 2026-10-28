@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { generateKeyPairSync } from 'node:crypto';
 
 test('project manager saves webhook subscriptions and verifies signed delivery through the real worker', async ({ page, request, browser }) => {
@@ -25,7 +25,7 @@ test('project manager saves webhook subscriptions and verifies signed delivery t
 	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
 	await page.getByRole('button', { name: /^Войти/ }).click();
 	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
-	await page.getByRole('button', { name: 'Уведомления', exact: true }).click();
+	await page.locator('.project-card').filter({ hasText: 'Webhook notifications' }).getByRole('button', { name: 'Уведомления', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Уведомления', exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Добавить правило', exact: true }).click();
 	await expect(page.getByLabel('Ошибка сборки или деплоя', { exact: true })).toBeChecked();

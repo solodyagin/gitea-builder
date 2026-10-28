@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test('Zitadel login shows a code and opens the workspace after confirmation', async ({ page }) => {
 	await page.route('**/api/auth/providers', (route) => route.fulfill({ json: { zitadel: true } }));
@@ -16,6 +16,7 @@ test('Zitadel login shows a code and opens the workspace after confirmation', as
 	);
 	await page.route('**/api/auth/zitadel/token', (route) => route.fulfill({ json: { access_token: 'local-session-token' } }));
 	await page.route('**/api/me', (route) => route.fulfill({ json: { id: 2, username: 'zitadel-user', role: 'viewer' } }));
+	await page.route('**/api/version', (route) => route.fulfill({ json: { version: 'browser-test' } }));
 	await page.route('**/api/builds?*', (route) => route.fulfill({ json: { items: [], next_cursor: '' } }));
 	await page.route('**/api/projects', (route) => route.fulfill({ json: { items: [] } }));
 	await page.goto('/login');
@@ -23,7 +24,8 @@ test('Zitadel login shows a code and opens the workspace after confirmation', as
 	await expect(page.getByRole('status')).toContainText('TEST-CODE');
 	await expect(page.getByRole('link', { name: 'Открыть Zitadel' })).toHaveAttribute('href', 'https://identity.example/device?user_code=TEST-CODE');
 	await page.screenshot({ path: 'test-results/zitadel-device-login.png', fullPage: true });
-	await expect(page).toHaveURL(/\/builds$/);
+	// Первый опрос выполняется через 5 секунд; ожидание должно учитывать и ответы API.
+	await expect(page).toHaveURL(/\/builds$/, { timeout: 15000 });
 	await expect(page.getByRole('heading', { name: /Сборки/ })).toBeVisible();
 	expect(await page.evaluate(() => localStorage.getItem('gb_access'))).toBe('local-session-token');
 });

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { createHmac, generateKeyPairSync } from 'node:crypto';
 
 test('login → timeline → webhook build → step logs', async ({ page, request }) => {
@@ -86,7 +86,7 @@ test('administrator creates a project owner and promotes them', async ({ page, b
 		.getByRole('button', { name: /Добавить проект/ })
 		.first()
 		.click();
-	const project = owner.getByRole('dialog');
+	const project = owner.locator('form.project-form');
 	await project.getByLabel('Название', { exact: true }).fill('Owner private project');
 	await project.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/private.git');
 	await project.getByRole('button', { name: 'Создать', exact: true }).click();
@@ -141,16 +141,17 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		.getByRole('button', { name: /Добавить проект/ })
 		.first()
 		.click();
-	await dialog.getByLabel('Название', { exact: true }).fill('Server-backed project');
-	await dialog.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/app.git');
-	await dialog.getByRole('button', { name: 'Создать', exact: true }).click();
-	await dialog.locator('.el-select').click();
+	const form = page.locator('form.project-form');
+	await form.getByLabel('Название', { exact: true }).fill('Server-backed project');
+	await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/app.git');
+	await form.getByRole('button', { name: 'Создать', exact: true }).click();
+	await form.locator('.el-select').click();
 	await page.getByRole('option', { name: /Browser deploy/ }).click();
-	await expect(dialog.getByLabel('Хост', { exact: true })).toHaveCount(0);
-	await dialog.getByLabel('Путь', { exact: true }).fill('/opt/app');
-	await dialog.getByLabel('Systemd-служба', { exact: true }).fill('app.service');
-	await dialog.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(dialog).not.toBeVisible();
+	await expect(form.getByLabel('Хост', { exact: true })).toHaveCount(0);
+	await form.getByLabel('Путь', { exact: true }).fill('/opt/app');
+	await form.getByLabel('Systemd-служба', { exact: true }).fill('app.service');
+	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await expect(form).not.toBeVisible();
 	const projects = await request.get('/api/projects', {
 		headers: { Authorization: `Bearer ${token}` },
 	});
@@ -171,15 +172,15 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		.getByRole('button', { name: /Добавить проект/ })
 		.first()
 		.click();
-	await dialog.getByLabel('Название', { exact: true }).fill('S3 website');
-	await dialog.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/site.git');
-	await dialog.getByRole('button', { name: 'Создать', exact: true }).click();
-	await dialog.locator('.el-select').click();
+	await form.getByLabel('Название', { exact: true }).fill('S3 website');
+	await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/site.git');
+	await form.getByRole('button', { name: 'Создать', exact: true }).click();
+	await form.locator('.el-select').click();
 	await page.getByRole('option', { name: /Browser S3/ }).click();
-	await expect(dialog.getByLabel('Systemd-служба')).toHaveCount(0);
-	await dialog.getByLabel('Префикс объектов (можно пустой)').fill('site/');
-	await dialog.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(dialog).not.toBeVisible();
+	await expect(form.getByLabel('Systemd-служба')).toHaveCount(0);
+	await form.getByLabel('Префикс объектов (можно пустой)').fill('site/');
+	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await expect(form).not.toBeVisible();
 	await expect(page.getByRole('heading', { name: 'S3 website' })).toBeVisible();
 	await page.screenshot({ path: 'test-results/s3-project.png', fullPage: true });
 
@@ -204,14 +205,14 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 			.getByRole('button', { name: /Добавить проект/ })
 			.first()
 			.click();
-		const dialog = page.getByRole('dialog');
-		await dialog.getByLabel('Название', { exact: true }).fill('Rolling myapp');
-		await dialog.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/myapp.git');
-		await dialog.getByLabel('Артефакты (glob)').fill('myapp');
-		await dialog.getByRole('button', { name: 'Создать', exact: true }).click();
+		const form = page.locator('form.project-form');
+		await form.getByLabel('Название', { exact: true }).fill('Rolling myapp');
+		await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/myapp.git');
+		await form.getByLabel('Артефакты (glob)').fill('myapp');
+		await form.getByRole('button', { name: 'Создать', exact: true }).click();
 		for (const instance of [3001, 3002]) {
-			await dialog.getByRole('button', { name: '＋ Добавить цель SSH' }).click();
-			const target = dialog.locator('.deploy-target').last();
+			await form.getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
+			const target = form.locator('.deploy-target').last();
 			await target.locator('.el-select').first().click();
 			await page.getByRole('option', { name: 'Rolling SSH', exact: true }).click();
 			await target.getByLabel('Полный путь файла на сервере').fill(`/opt/myapp-${instance}`);
@@ -220,17 +221,17 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 			await target.getByLabel('Backend', { exact: true }).fill('apps');
 			await target.getByLabel('Server', { exact: true }).fill(`myapp-${instance}`);
 		}
-		await dialog.screenshot({ path: 'test-results/rolling-deploy.png' });
-		await dialog.getByRole('button', { name: 'Сохранить проект' }).click();
-		await expect(dialog).not.toBeVisible();
+		await form.screenshot({ path: 'test-results/rolling-deploy.png' });
+		await form.getByRole('button', { name: 'Сохранить проект' }).click();
+		await expect(form).not.toBeVisible();
 		const card = page.locator('.project-card').filter({ hasText: 'Rolling myapp' });
 		await expect(card).toContainText('2 целей (последовательно)');
 		await card.getByRole('button', { name: 'Настроить' }).click();
-		await expect(dialog.locator('.deploy-target')).toHaveCount(2);
-		await dialog.locator('.deploy-target').last().getByRole('button', { name: '↑ Выше' }).click();
-		await expect(dialog.locator('.deploy-target').first().getByLabel('Systemd-служба', { exact: true })).toHaveValue('myapp@3002.service');
-		await dialog.getByRole('button', { name: 'Сохранить проект' }).click();
-		await expect(dialog).not.toBeVisible();
+		await expect(form.locator('.deploy-target')).toHaveCount(2);
+		await form.locator('.deploy-target').last().getByRole('button', { name: '↑ Выше' }).click();
+		await expect(form.locator('.deploy-target').first().getByLabel('Systemd-служба', { exact: true })).toHaveValue('myapp@3002.service');
+		await form.getByRole('button', { name: 'Сохранить проект' }).click();
+		await expect(form).not.toBeVisible();
 		const projects = await request.get('/api/projects', { headers });
 		const project = (await projects.json()).items.find((p: { name: string }) => p.name === 'Rolling myapp');
 		expect(project.deploy_targets.map((t: { service_name: string }) => t.service_name)).toEqual(['myapp@3002.service', 'myapp@3001.service']);

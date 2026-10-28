@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test('administrator searches authentication events and sees logout', async ({ page, request }) => {
 	const failed = await request.post('/api/auth/login', { data: { username: 'audit-unknown', password: 'incorrect-password' } });
@@ -6,7 +6,7 @@ test('administrator searches authentication events and sees logout', async ({ pa
 	await page.goto('/login');
 	await page.locator('input[autocomplete="username"]').fill('admin');
 	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
-	await page.getByRole('button', { name: 'Войти →', exact: true }).click();
+	await page.getByRole('button', { name: 'Войти', exact: true }).click();
 	await expect(page).toHaveURL(/builds/);
 	const token = await page.evaluate(() => localStorage.getItem('gb_access'));
 	await page.getByRole('link', { name: 'Журнал входов', exact: true }).click();
@@ -20,7 +20,7 @@ test('administrator searches authentication events and sees logout', async ({ pa
 	await page.getByRole('button', { name: 'Найти', exact: true }).click();
 	await expect(page.getByText('События не найдены', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
-	await expect(page.getByRole('row').filter({ hasText: 'admin' })).toContainText('Успешно');
+	await expect(page.getByRole('row').filter({ hasText: 'admin' }).first()).toContainText('Успешно');
 	await page.screenshot({ path: 'test-results/auth-events-desktop.png', fullPage: true });
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.screenshot({ path: 'test-results/auth-events-mobile.png', fullPage: true });

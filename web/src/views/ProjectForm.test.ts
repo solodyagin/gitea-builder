@@ -1,0 +1,273 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { ElOption, ElSelect } from 'element-plus';
+import ProjectForm from './ProjectForm.vue';
+import Projects from './Projects.vue';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
+import { http } from '../api';
+
+vi.mock('element-plus/es/components/base/style/css', () => ({}));
+vi.mock('element-plus/es/components/message/style/css', () => ({}));
+vi.mock('element-plus/es/components/message-box/style/css', () => ({}));
+vi.mock('element-plus/es/components/alert/style/css', () => ({}));
+vi.mock('element-plus/es/components/button/style/css', () => ({}));
+vi.mock('element-plus/es/components/checkbox/style/css', () => ({}));
+vi.mock('element-plus/es/components/dialog/style/css', () => ({}));
+vi.mock('element-plus/es/components/input/style/css', () => ({}));
+vi.mock('element-plus/es/components/input-number/style/css', () => ({}));
+vi.mock('element-plus/es/components/option/style/css', () => ({}));
+vi.mock('element-plus/es/components/select/style/css', () => ({}));
+vi.mock('element-plus/es/components/tag/style/css', () => ({}));
+vi.mock('../components/HealthCheckEditor.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('../components/DeployTargetsEditor.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('../components/EnvironmentsEditor.vue', () => ({ default: { template: '<div />' } }));
+
+vi.mock('../api', () => ({ http: { get: vi.fn(), patch: vi.fn(), post: vi.fn() }, errorText: (error: Error) => error.message }));
+const auth = vi.hoisted(() => ({ isAdmin: true, canCreateProjects: true, canManage: vi.fn(() => true), user: { id: 3 } }));
+vi.mock('../stores/auth', () => ({ useAuthStore: () => auth }));
+
+let wrapper: ReturnType<typeof mount>;
+let router: ReturnType<typeof createRouter>;
+let project: Record<string, unknown>;
+const servers = [
+	{ id: 1, name: 'SSH server', kind: 'ssh', host: 'example.org', user: 'deploy', port: 22 },
+	{ id: 2, name: 'S3 server', kind: 's3', s3_bucket: 'artifacts' },
+];
+
+async function openProject() {
+	await router.push('/projects/7/edit');
+	await flushPromises();
+}
+
+async function chooseServer(serverID: number | null) {
+	const select = wrapper.findComponent(ElSelect);
+	const option = select.findAllComponents(ElOption).find((item) => item.props('value') === (serverID ?? ''))!;
+	await option.trigger('click');
+	await flushPromises();
+}
+
+describe('project routes and form', () => {
+	beforeEach(async () => {
+		vi.resetAllMocks();
+		auth.isAdmin = true;
+		auth.canCreateProjects = true;
+		auth.canManage.mockReturnValue(true);
+		project = { id: 7, name: 'Project', repo_url: 'https://example.org/repo.git', deploy_server_id: 1, deploy_host: '', deploy_path: '/opt/app', service_name: 'app.service' };
+		vi.mocked(http.get).mockImplementation(async (url) => ({ data: { items: url === '/projects' ? [project] : servers } }));
+		vi.mocked(http.patch).mockImplementation(async (_url, data) => {
+			project = { ...project, ...(data as Record<string, unknown>) };
+			return { data: project };
+		});
+		router = createRouter({
+			history: createMemoryHistory(),
+			routes: [
+				{ path: '/projects', component: Projects },
+				{ path: '/help/:slug', component: { template: '<div />' } },
+				{ path: '/projects/:id/notifications', component: { template: '<div />' } },
+				{ path: '/projects/new', component: ProjectForm },
+				{ path: '/projects/:id/edit', component: ProjectForm },
+			],
+		});
+		await router.push('/projects');
+		wrapper = mount(RouterView, {
+			global: {
+				plugins: [router],
+				stubs: {
+					AppIcon: true,
+					HealthCheckEditor: true,
+					DeployTargetsEditor: true,
+					EnvironmentsEditor: true,
+				},
+			},
+		});
+		await flushPromises();
+	});
+
+	afterEach(() => wrapper.unmount());
+
+	it.each([1, 2])('detaches server %s and preserves project settings after saving and reopening', async (serverID) => {
+		project.deploy_server_id = serverID;
+		await openProject();
+		expect(wrapper.findComponent(ElSelect).findAllComponents(ElOption)[0].props('label')).toBe('Без сервера');
+		await chooseServer(null);
+		expect(http.patch).not.toHaveBeenCalled();
+		expect(wrapper.text()).toContain('Пустой хост отключает деплой');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith(
+			'/projects/7',
+			expect.objectContaining({ deploy_server_id: null, deploy_host: '', deploy_path: '/opt/app', service_name: 'app.service' }),
+			expect.objectContaining({ signal: expect.any(AbortSignal) })
+		);
+		await openProject();
+		expect(wrapper.findComponent(ElSelect).props('modelValue')).toBe('');
+	});
+
+	it('edits Go module settings and restores server inheritance with empty fields', async () => {
+		project.go_proxy = 'https://proxy.example.org,direct';
+		project.go_no_proxy = 'none';
+		project.go_no_sum_db = 'private.example.org/*';
+		await openProject();
+		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe(project.go_proxy);
+		expect((wrapper.get('input[name="go_no_proxy"]').element as HTMLInputElement).value).toBe('none');
+		expect((wrapper.get('input[name="go_no_sum_db"]').element as HTMLInputElement).value).toBe(project.go_no_sum_db);
+		await wrapper.get('input[name="go_proxy"]').setValue('direct');
+		await wrapper.get('input[name="go_no_proxy"]').setValue('git.example.org/*');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith(
+			'/projects/7',
+			expect.objectContaining({ go_proxy: 'direct', go_no_proxy: 'git.example.org/*', go_no_sum_db: 'private.example.org/*' }),
+			expect.objectContaining({ signal: expect.any(AbortSignal) })
+		);
+		await openProject();
+		for (const name of ['go_proxy', 'go_no_proxy', 'go_no_sum_db']) await wrapper.get(`input[name="${name}"]`).setValue('');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenLastCalledWith(
+			'/projects/7',
+			expect.objectContaining({ go_proxy: '', go_no_proxy: '', go_no_sum_db: '' }),
+			expect.objectContaining({ signal: expect.any(AbortSignal) })
+		);
+		await openProject();
+		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe('');
+	});
+
+	it('saves another server selected after clearing', async () => {
+		await openProject();
+		await chooseServer(null);
+		await chooseServer(2);
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ deploy_server_id: 2 }), expect.objectContaining({ signal: expect.any(AbortSignal) }));
+	});
+
+	it('preserves manual SSH settings when detaching a catalog server', async () => {
+		project.deploy_host = 'manual.example.org';
+		project.deploy_user = 'manual-deploy';
+		await openProject();
+		await chooseServer(null);
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith(
+			'/projects/7',
+			expect.objectContaining({ deploy_server_id: null, deploy_host: 'manual.example.org', deploy_user: 'manual-deploy' }),
+			expect.objectContaining({ signal: expect.any(AbortSignal) })
+		);
+	});
+
+	it('discards an unsaved cleared selection when reopening the project', async () => {
+		await openProject();
+		await chooseServer(null);
+		await wrapper
+			.findAll('button')
+			.find((button) => button.text() === 'К списку проектов')!
+			.trigger('click');
+		await flushPromises();
+		await openProject();
+		expect(http.patch).not.toHaveBeenCalled();
+		expect(wrapper.findComponent(ElSelect).props('modelValue')).toBe(1);
+	});
+
+	it('opens creation through both list buttons and saves with existing defaults', async () => {
+		vi.mocked(http.get).mockImplementation(async (url) => ({ data: { items: url === '/projects' ? [] : servers } }));
+		await router.push('/projects/new');
+		await router.push('/projects');
+		await flushPromises();
+		for (const index of [0, 1]) {
+			const buttons = wrapper.findAll('button').filter((button) => button.text().includes('Добавить проект'));
+			await buttons[index]!.trigger('click');
+			await flushPromises();
+			expect(router.currentRoute.value.path).toBe('/projects/new');
+			expect(wrapper.get('h1').text()).toBe('Новый проект');
+			if (index === 0) {
+				await wrapper
+					.findAll('button')
+					.find((button) => button.text() === 'К списку проектов')!
+					.trigger('click');
+				await flushPromises();
+			}
+		}
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.post).toHaveBeenCalledWith(
+			'/projects',
+			expect.objectContaining({ target_branch: 'main', build_command: 'make clean && make all', deploy_server_id: null }),
+			expect.anything()
+		);
+		expect(router.currentRoute.value.path).toBe('/projects');
+	});
+
+	it('navigates from the project card to its settings', async () => {
+		await wrapper
+			.findAll('button')
+			.find((button) => button.text() === 'Настроить')!
+			.trigger('click');
+		await flushPromises();
+		expect(router.currentRoute.value.path).toBe('/projects/7/edit');
+		expect(wrapper.get('h1').text()).toBe('Настройки проекта');
+	});
+
+	it('keeps entered values and the route after a failed save', async () => {
+		await openProject();
+		await wrapper.get('input[name="go_proxy"]').setValue('direct');
+		vi.mocked(http.patch).mockRejectedValueOnce(new Error('Ошибка сохранения'));
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(router.currentRoute.value.path).toBe('/projects/7/edit');
+		expect(wrapper.text()).toContain('Ошибка сохранения');
+		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe('direct');
+	});
+
+	it.each(['creation', 'editing', 'missing', 'invalid', 'loading'])('hides the form when %s is unavailable', async (scenario) => {
+		auth.canCreateProjects = scenario !== 'creation';
+		auth.canManage.mockReturnValue(scenario !== 'editing');
+		if (scenario === 'loading') vi.mocked(http.get).mockRejectedValue(new Error('Ошибка загрузки'));
+		await router.push(
+			scenario === 'creation' ? '/projects/new' : scenario === 'missing' ? '/projects/99/edit' : scenario === 'invalid' ? '/projects/bad/edit' : '/projects/7/edit'
+		);
+		await flushPromises();
+		expect(wrapper.find('form').exists()).toBe(false);
+		expect(wrapper.text()).toMatch(/Нет прав|Проект не найден|Ошибка загрузки/);
+		expect(http.patch).not.toHaveBeenCalled();
+		expect(http.post).not.toHaveBeenCalled();
+	});
+
+	it('allows owners to edit after creation permission is revoked', async () => {
+		auth.canCreateProjects = false;
+		await openProject();
+		expect(wrapper.find('form').exists()).toBe(true);
+	});
+
+	it('resets fields and credentials when navigating from editing to creation', async () => {
+		project.git_credentials_configured = true;
+		await openProject();
+		const password = wrapper.get('input[autocomplete="new-password"]');
+		await password.setValue('temporary-token');
+		await wrapper.get('input[name="go_proxy"]').setValue('direct');
+		await router.push('/projects/new');
+		await flushPromises();
+		expect((wrapper.get('input[autocomplete="new-password"]').element as HTMLInputElement).value).toBe('');
+		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe('');
+		expect(wrapper.text()).toContain('не настроены (публичный репозиторий)');
+	});
+
+	it('aborts stale loads and ignores their results after navigating to another project', async () => {
+		let resolveRequest!: (value: { data: { items: Record<string, unknown>[] } }) => void;
+		const pending = new Promise<{ data: { items: Record<string, unknown>[] } }>((resolve) => {
+			resolveRequest = resolve;
+		});
+		vi.mocked(http.get).mockReturnValueOnce(pending);
+		await router.push('/projects/7/edit');
+		await flushPromises();
+		const signal = vi.mocked(http.get).mock.calls.at(-1)![1]!.signal!;
+		expect(wrapper.find('form').exists()).toBe(false);
+		await router.push('/projects/99/edit');
+		await flushPromises();
+		expect(signal.aborted).toBe(true);
+		resolveRequest({ data: { items: [project] } });
+		await flushPromises();
+		expect(wrapper.text()).toContain('Проект не найден или недоступен');
+		expect(wrapper.find('form').exists()).toBe(false);
+	});
+});

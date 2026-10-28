@@ -143,15 +143,17 @@
 			>
 			<ElTableColumn
 				label="Действия"
-				width="205"
+				width="230"
 				><template #default="{ row }"
-					><ElButton @click="edit(row)">Изменить</ElButton
-					><ElButton
-						type="danger"
-						text
-						@click="remove(row)"
-						>Удалить</ElButton
-					></template
+					><div class="actions">
+						<ElButton @click="edit(row)">Изменить</ElButton
+						><ElButton
+							type="danger"
+							text
+							@click="remove(row)"
+							>Удалить</ElButton
+						>
+					</div></template
 				></ElTableColumn
 			>
 		</ElTable>

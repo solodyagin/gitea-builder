@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test('administrator reviews real actions and failures without exposing secrets; viewer cannot read audit', async ({ page, request, browser }) => {
 	await page.goto('/login');
@@ -8,6 +8,8 @@ test('administrator reviews real actions and failures without exposing secrets; 
 	await expect(page).toHaveURL(/builds/);
 	const token = await page.evaluate(() => localStorage.getItem('gb_access'));
 	const headers = { Authorization: `Bearer ${token}` };
+	// Сервер общий для набора: период включает только действия этого сценария.
+	const actionsStartedAt = new Date().toISOString();
 	const secret = 'browser-audit-secret-must-stay-private';
 	const projectResponse = await request.post('/api/projects', {
 		headers,
@@ -38,7 +40,7 @@ test('administrator reviews real actions and failures without exposing secrets; 
 	const items = (await audit.json()).items;
 	const period = await request.get('/api/audit-events', {
 		headers,
-		params: { from: new Date(Date.now() - 3600000).toISOString(), to: new Date(Date.now() + 3600000).toISOString() },
+		params: { from: actionsStartedAt, to: new Date(Date.now() + 3600000).toISOString() },
 	});
 	expect(period.status()).toBe(200);
 	expect((await period.json()).items).toHaveLength(5);
@@ -55,7 +57,7 @@ test('administrator reviews real actions and failures without exposing secrets; 
 	await page.getByRole('link', { name: 'Журнал действий', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
 	await expect(page.getByRole('row').filter({ hasText: 'action-audit-viewer' })).toContainText('Неудачно');
-	await expect(page.getByRole('row').filter({ hasText: 'Создание проекта' })).toContainText('git_token');
+	await expect(page.getByRole('row').filter({ hasText: projectResponse.headers()['x-request-id'] })).toContainText('git_token');
 	await page.screenshot({ path: '/tmp/gb-audit-desktop.png', fullPage: true });
 	const search = page.getByPlaceholder('Пользователь, IP или ID запроса');
 	await search.fill('action-audit-viewer');
@@ -72,7 +74,7 @@ test('administrator reviews real actions and failures without exposing secrets; 
 	await page.getByRole('button', { name: 'Найти', exact: true }).click();
 	await expect(page.getByText('События не найдены', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
-	await expect(page.locator('.el-table__row')).toHaveCount(5);
+	await expect(page.locator('.el-table__row')).toHaveCount(items.length);
 	await page.setViewportSize({ width: 390, height: 844 });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	await page.screenshot({ path: '/tmp/gb-audit-mobile.png', fullPage: true });

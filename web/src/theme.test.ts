@@ -66,8 +66,7 @@ describe('theme preference', () => {
 		expect(document.documentElement.classList.contains('dark')).toBe(saved === 'dark');
 	});
 
-	it.each([null, '', 'invalid'])('ignores the legacy key and treats %s as no preference', (saved) => {
-		localStorage.setItem('gb_theme', 'dark');
+	it.each([null, '', 'invalid'])('treats %s as no theme preference', (saved) => {
 		if (saved !== null) localStorage.setItem('builder_theme', saved);
 		dispose = initializeTheme();
 		expect(useTheme().value).toBe(false);

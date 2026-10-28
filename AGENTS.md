@@ -68,6 +68,8 @@ Gitea Builder принимает события Gitea, выполняет сбо
 - `internal/storage`, `internal/config`, `internal/log` — модели, хранение, конфигурация и логирование.
 - `internal/migrations/{sqlite,postgres}` — встроенные SQL-миграции для обеих СУБД.
 - `web/src` — компоненты, страницы и Pinia stores; `web/dist` — результат сборки SPA.
+  Создание и настройки проекта используют общую страницу `ProjectForm.vue`
+  по маршрутам `/projects/new` и `/projects/:id/edit`; `Projects.vue` содержит список.
   `web/embed.go` должен оставаться рядом с `dist` для встраивания интерфейса в Go-бинарники.
 - `internal/testutil`, `test/e2e`, `web/tests` — тестовые помощники и интеграционные сценарии.
 - `build/package/Dockerfile` — образ приложения; контекст сборки — корень репозитория.
@@ -102,6 +104,9 @@ Node.js 22+, pnpm; для контейнерных проверок — Docker.
 - `make check-docs` — оглавление справки, локальные ссылки и якоря; входит в frontend build/lint.
 - `make test-e2e` — Go-интеграционные тесты и Playwright. Заранее установи браузер:
   `pnpm --dir web exec playwright install chromium`.
+  Браузерные сценарии импортируют `test`/`expect` из `web/tests/fixtures.ts` для
+  раздельного учёта IP в лимитах входа. Playwright включает локальный получатель
+  уведомлений; только изолированный тестовый сервер доверяет loopback-прокси.
 - `go test -tags=e2e -run '^TestBuildToolchainDocker$' -v -timeout=10m ./internal/builder` —
   проверка предустановленных Go/CGO, `go install`, Node.js и pnpm в Docker от root и произвольного UID;
   сначала выполните `make builder-image`. `BUILDER_IMAGE` выбирает проверяемый образ.
