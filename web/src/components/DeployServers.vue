@@ -298,3 +298,9 @@
 		</form>
 	</ElDialog>
 </template>
+
+<style scoped>
+	.form-row label > .el-input-number {
+		display: flex;
+	}
+</style>

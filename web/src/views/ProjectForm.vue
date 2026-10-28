@@ -375,6 +375,9 @@
 	.project-form {
 		max-width: 900px;
 	}
+	.form-row label > .el-input-number {
+		display: flex;
+	}
 	.project-form :deep(.el-checkbox) {
 		height: auto;
 		max-width: 100%;
