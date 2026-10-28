@@ -11,6 +11,10 @@
 	const dialog = ref(false);
 	const busy = ref(false);
 	const error = ref('');
+	const deletingUser = ref<User>();
+	const transferOwnerId = ref<number>();
+	const deleting = ref(false);
+	const deleteError = ref('');
 	/** Создаёт начальные значения формы пользователя с ролью наблюдателя. */
 	const defaults = () => ({
 		id: 0,
@@ -60,6 +64,32 @@
 			error.value = errorText(e);
 		} finally {
 			busy.value = false;
+		}
+	}
+
+	/** Открывает подтверждение удаления без заранее выбранного преемника. */
+	function confirmDelete(user: User) {
+		deletingUser.value = user;
+		transferOwnerId.value = undefined;
+		deleteError.value = '';
+	}
+
+	/** Удаляет пользователя и передаёт проекты; при отказе сохраняет диалог для исправления выбора. */
+	async function removeUser() {
+		if (!deletingUser.value || deleting.value) return;
+		deleting.value = true;
+		deleteError.value = '';
+		try {
+			await http.delete(`/users/${deletingUser.value.id}`, {
+				data: transferOwnerId.value ? { transfer_owner_id: transferOwnerId.value } : undefined,
+			});
+			deletingUser.value = undefined;
+			await load();
+			ElMessage.success('Пользователь удалён');
+		} catch (e) {
+			deleteError.value = errorText(e);
+		} finally {
+			deleting.value = false;
 		}
 	}
 
@@ -119,11 +149,75 @@
 			>
 			<ElTableColumn
 				label=""
-				width="130"
-				><template #default="{ row }"><ElButton @click="edit(row)">Изменить</ElButton></template></ElTableColumn
+				width="250"
+				><template #default="{ row }">
+					<ElButton @click="edit(row)">Изменить</ElButton>
+					<ElButton
+						type="danger"
+						:disabled="row.id === auth.user?.id"
+						@click="confirmDelete(row)"
+						>Удалить</ElButton
+					>
+				</template></ElTableColumn
 			>
 		</ElTable>
 	</section>
+	<ElDialog
+		:model-value="!!deletingUser"
+		title="Удаление пользователя"
+		width="min(600px, 95vw)"
+		:close-on-click-modal="!deleting"
+		:close-on-press-escape="!deleting"
+		:show-close="!deleting"
+		@update:model-value="!deleting && (deletingUser = undefined)"
+	>
+		<form
+			class="project-form"
+			@submit.prevent="removeUser"
+		>
+			<p>Удалить пользователя «{{ deletingUser?.username }}»? Его доступ будет отозван, все сессии завершатся.</p>
+			<p class="muted">
+				Если у пользователя есть личные проекты, выберите нового владельца. Проекты, история сборок, настройки и артефакты сохранятся. Учётная запись в Zitadel не удаляется.
+			</p>
+			<ElAlert
+				v-if="deleteError"
+				:title="deleteError"
+				type="error"
+				:closable="false"
+			/>
+			<label
+				>Новый владелец проектов
+				<ElSelect
+					v-model="transferOwnerId"
+					aria-label="Новый владелец проектов"
+					placeholder="Выберите пользователя"
+					clearable
+					:disabled="deleting"
+					@change="deleteError = ''"
+				>
+					<ElOption
+						v-for="user in users.filter((candidate) => candidate.id !== deletingUser?.id)"
+						:key="user.id"
+						:label="user.username"
+						:value="user.id"
+					/>
+				</ElSelect>
+			</label>
+			<div>
+				<ElButton
+					:disabled="deleting"
+					@click="deletingUser = undefined"
+					>Отмена</ElButton
+				>
+				<ElButton
+					native-type="submit"
+					type="danger"
+					:loading="deleting"
+					>Удалить пользователя</ElButton
+				>
+			</div>
+		</form>
+	</ElDialog>
 	<ElDialog
 		v-model="dialog"
 		:title="form.id ? 'Права пользователя' : 'Новый пользователь'"

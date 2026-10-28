@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"gitea-builder/internal/config"
 	"gitea-builder/internal/storage"
@@ -80,7 +81,16 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 	defer serverAPI.serversMu.Unlock()
 	project := storage.Project{}
 	create := requestContext.Param("id") == ""
-	user := currentUser(requestContext)
+	// Повторно читаем пользователя под блокировкой: удаление могло завершиться после JWT middleware.
+	var user storage.User
+	if err := serverAPI.DB.WithContext(requestContext.Request.Context()).First(&user, currentUser(requestContext).ID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			fail(requestContext, 401, "user no longer exists")
+		} else {
+			dbError(requestContext, err)
+		}
+		return
+	}
 	if create && user.Role != "admin" && !user.CanCreateProjects {
 		fail(requestContext, 403, "project creation not permitted")
 		return

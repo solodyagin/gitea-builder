@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -180,4 +181,105 @@ func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
 	}
 	requestContext.Set("audit_resource_id", user.ID)
 	requestContext.JSON(code, user)
+}
+
+// deleteUser удаляет чужую учётную запись и сессии, атомарно передавая личные проекты выбранному владельцу.
+func (serverAPI *API) deleteUser(requestContext *gin.Context) {
+	userID, ok := id(requestContext, "id")
+	if !ok {
+		return
+	}
+	if userID == currentUser(requestContext).ID {
+		fail(requestContext, 403, "cannot delete yourself")
+		return
+	}
+	var input struct {
+		TransferOwnerID *uint `json:"transfer_owner_id"`
+	}
+	// Пустое тело допустимо для пользователя без проектов; остальные тела разбираем строго.
+	decoder := json.NewDecoder(requestContext.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil && !errors.Is(err, io.EOF) {
+		fail(requestContext, 400, "invalid user deletion request")
+		return
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		fail(requestContext, 400, "invalid user deletion request")
+		return
+	}
+	if input.TransferOwnerID != nil {
+		if *input.TransferOwnerID == 0 || *input.TransferOwnerID == userID {
+			fail(requestContext, 400, "invalid transfer owner")
+			return
+		}
+		auditFields(requestContext, map[string]json.RawMessage{"transfer_owner_id": nil})
+	}
+	serverAPI.usersMu.Lock()
+	defer serverAPI.usersMu.Unlock()
+	// Порядок usersMu → serversMu исключает перезапись владельца параллельным сохранением проекта.
+	serverAPI.serversMu.Lock()
+	defer serverAPI.serversMu.Unlock()
+	forbidden := errors.New("administrator access required")
+	ownerRequired := errors.New("select a new owner for personal projects")
+	invalidOwner := errors.New("invalid transfer owner")
+	var transferred int64
+	err := serverAPI.DB.WithContext(requestContext.Request.Context()).Transaction(func(transaction *gorm.DB) error {
+		var caller storage.User
+		if err := transaction.First(&caller, currentUser(requestContext).ID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return forbidden
+			}
+			return err
+		}
+		if caller.Role != "admin" {
+			return forbidden
+		}
+		var user storage.User
+		if err := transaction.First(&user, userID).Error; err != nil {
+			return err
+		}
+		if input.TransferOwnerID != nil {
+			var owner storage.User
+			if err := transaction.First(&owner, *input.TransferOwnerID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return invalidOwner
+				}
+				return err
+			}
+		}
+		var projectCount int64
+		if err := transaction.Model(&storage.Project{}).Where("owner_id = ?", userID).Count(&projectCount).Error; err != nil {
+			return err
+		}
+		if projectCount > 0 {
+			if input.TransferOwnerID == nil {
+				return ownerRequired
+			}
+			result := transaction.Model(&storage.Project{}).Where("owner_id = ?", userID).Update("owner_id", *input.TransferOwnerID)
+			if result.Error != nil {
+				return result.Error
+			}
+			transferred = result.RowsAffected
+		}
+		if err := transaction.Where("user_id = ?", userID).Delete(&storage.Session{}).Error; err != nil {
+			return err
+		}
+		return transaction.Delete(&user).Error
+	})
+	switch {
+	case errors.Is(err, forbidden):
+		fail(requestContext, 403, err.Error())
+	case errors.Is(err, ownerRequired):
+		fail(requestContext, 409, err.Error())
+	case errors.Is(err, invalidOwner):
+		fail(requestContext, 400, err.Error())
+	case err != nil:
+		dbError(requestContext, err)
+	default:
+		if input.TransferOwnerID != nil {
+			requestContext.Set("audit_count", int(transferred))
+		}
+		requestContext.Status(204)
+	}
 }
