@@ -6,7 +6,7 @@
 	import { errorText } from '../api';
 	import { useDeviceLogin } from '../device';
 
-	const username = ref('admin');
+	const username = ref('');
 	const password = ref('');
 	const error = ref('');
 	const busy = ref(false);

@@ -36,3 +36,65 @@ test('administrator searches authentication events and sees logout', async ({ pa
 	expect(events.status()).toBe(200);
 	expect((await events.json()).items[0]).toMatchObject({ username: 'admin', event: 'auth.logout', outcome: 'success' });
 });
+
+test('authentication table loads older events inside its viewport and resets on refresh', async ({ page }) => {
+	await page.goto('/login');
+	await page.locator('input[autocomplete="username"]').fill('admin');
+	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
+	await page.getByRole('button', { name: /^Войти/ }).click();
+	await expect(page).toHaveURL(/builds/);
+	const cursors: string[] = [];
+	await page.route('**/api/auth-events**', async (route) => {
+		const cursor = new URL(route.request().url()).searchParams.get('cursor') || '';
+		cursors.push(cursor);
+		const top = cursor ? Number(cursor) - 1 : 120;
+		const items = Array.from({ length: Math.min(50, top) }, (_, index) => ({
+			id: top - index,
+			username: `auth-user-${top - index}`,
+			event: 'auth.login',
+			auth_method: 'password',
+			outcome: 'success',
+			ip: '127.0.0.1',
+			request_id: `auth-request-${top - index}`,
+			created_at: '2026-01-01T12:00:00Z',
+		}));
+		await route.fulfill({ json: { items, next_cursor: top > 50 ? String(top - 49) : '' } });
+	});
+	await page.goto('/auth-events');
+	const rows = page.locator('.el-table__row');
+	const viewport = page.locator('.el-table__body-wrapper .el-scrollbar__wrap');
+	const header = page.locator('.el-table__header-wrapper');
+	await expect(rows).toHaveCount(50);
+	const headerBefore = await header.boundingBox();
+	const scrollTop = await viewport.evaluate((element) => {
+		element.scrollTop = element.scrollHeight - element.clientHeight - 100;
+		return element.scrollTop;
+	});
+	await expect(rows).toHaveCount(100);
+	expect(cursors).toEqual(['', '71']);
+	await expect(header).toBeVisible();
+	expect((await header.boundingBox())!.y).toBe(headerBefore!.y);
+	expect(scrollTop).toBeGreaterThan(0);
+	expect(await viewport.evaluate((element) => element.scrollTop)).toBe(scrollTop);
+	await viewport.evaluate((element) => {
+		element.scrollTop = element.scrollHeight;
+	});
+	await expect(rows).toHaveCount(120);
+	await expect(page.getByRole('button', { name: 'Загрузить ещё' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+	await expect(rows).toHaveCount(50);
+	expect(await viewport.evaluate((element) => element.scrollTop)).toBe(0);
+	await page.screenshot({ path: '/tmp/gb-auth-scroll-desktop.png', fullPage: true });
+	await page.setViewportSize({ width: 390, height: 844 });
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	expect(await viewport.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+	await viewport.evaluate((element) => {
+		element.scrollLeft = 300;
+	});
+	expect(await viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+	await viewport.evaluate((element) => {
+		element.scrollTop = element.scrollHeight;
+	});
+	await expect(rows).toHaveCount(100);
+	await page.screenshot({ path: '/tmp/gb-auth-scroll-mobile.png', fullPage: true });
+});

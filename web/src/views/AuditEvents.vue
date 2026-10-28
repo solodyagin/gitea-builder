@@ -1,5 +1,6 @@
 <script setup lang="ts">
-	import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+	import { onBeforeUnmount, onMounted, reactive, ref, watchPostEffect } from 'vue';
+	import type { TableInstance } from 'element-plus';
 	import { http, errorText } from '../api';
 	import type { AuditEvent } from '../types';
 
@@ -36,6 +37,8 @@
 		queue: 'Очередь',
 		storage: 'Хранилище',
 	};
+	const table = ref<TableInstance>();
+	const marker = ref<HTMLElement>();
 	const items = ref<AuditEvent[]>([]);
 	const cursor = ref('');
 	const busy = ref(false);
@@ -46,7 +49,13 @@
 
 	/** Загружает страницу применённого поиска; отменённый запрос не заменяет новые результаты. */
 	async function load(more = false) {
+		if (more && (busy.value || !cursor.value)) return;
 		controller?.abort();
+		if (!more) {
+			items.value = [];
+			cursor.value = '';
+			table.value?.setScrollTop(0);
+		}
 		const request = new AbortController();
 		controller = request;
 		busy.value = true;
@@ -78,8 +87,6 @@
 		};
 		if (filters.from) applied.from = new Date(filters.from).toISOString();
 		if (filters.to) applied.to = new Date(filters.to).toISOString();
-		items.value = [];
-		cursor.value = '';
 		void load();
 	}
 
@@ -94,6 +101,25 @@
 		return new Date(value).toLocaleString('ru-RU');
 	}
 
+	// После каждой страницы наблюдаем заново: видимый маркер должен заполнить короткую таблицу.
+	watchPostEffect((cleanup) => {
+		if (!marker.value || busy.value || error.value || !cursor.value) return;
+		const root = marker.value.closest('.el-scrollbar__wrap');
+		if (!root) return;
+		let active = true;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (active && entries.some((entry) => entry.isIntersecting)) void load(true);
+			},
+			{ root, rootMargin: '0px 0px 200px 0px' }
+		);
+		observer.observe(marker.value);
+		cleanup(() => {
+			active = false;
+			observer.disconnect();
+		});
+	});
+
 	onMounted(search);
 	onBeforeUnmount(() => controller?.abort());
 </script>
@@ -106,11 +132,7 @@
 				<h1>Журнал действий</h1>
 				<p class="muted">Изменения настроек и запросы запуска, продвижения и отмены. Успешный API-запрос не означает успешное завершение задания.</p>
 			</div>
-			<ElButton
-				:disabled="busy"
-				@click="load()"
-				>Обновить</ElButton
-			>
+			<ElButton @click="load()">Обновить</ElButton>
 		</div>
 		<form
 			class="audit-filters"
@@ -198,14 +220,9 @@
 			<ElButton
 				native-type="submit"
 				type="primary"
-				:loading="busy"
 				>Найти</ElButton
 			>
-			<ElButton
-				:disabled="busy"
-				@click="reset"
-				>Сбросить</ElButton
-			>
+			<ElButton @click="reset">Сбросить</ElButton>
 		</form>
 		<ElAlert
 			v-if="error"
@@ -214,6 +231,9 @@
 			:closable="false"
 		/>
 		<ElTable
+			ref="table"
+			height="60vh"
+			row-key="id"
 			:data="items"
 			:empty-text="busy ? 'Загрузка…' : error ? 'Не удалось загрузить журнал' : 'События не найдены'"
 			style="width: 100%"
@@ -277,21 +297,38 @@
 				label="ID запроса"
 				min-width="210"
 			/>
+			<template #append>
+				<div
+					v-if="cursor && !busy && !error"
+					ref="marker"
+					class="audit-scroll-marker"
+					aria-hidden="true"
+				/>
+			</template>
 		</ElTable>
+		<p
+			v-if="busy"
+			role="status"
+		>
+			Загрузка…
+		</p>
 		<div
-			v-if="cursor"
+			v-if="cursor || error"
 			class="load-more"
 		>
 			<ElButton
 				:loading="busy"
-				@click="load(true)"
-				>Загрузить ещё</ElButton
+				@click="load(!!cursor)"
+				>{{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton
 			>
 		</div>
 	</section>
 </template>
 
 <style scoped>
+	.audit-scroll-marker {
+		height: 1px;
+	}
 	.audit-filters {
 		display: flex;
 		flex-wrap: wrap;
