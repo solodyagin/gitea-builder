@@ -67,7 +67,7 @@ test('administrator creates a project owner and promotes them', async ({ page, b
 	await dialog.getByText('Отменять задачи в очереди общих проектов', { exact: true }).click();
 	await expect(dialog.getByRole('checkbox', { name: 'Отменять задачи в очереди общих проектов', exact: true })).toBeChecked();
 	await dialog.getByRole('button', { name: 'Сохранить пользователя' }).click();
-	await expect(dialog).not.toBeVisible();
+	await expect(dialog).toBeHidden();
 	const row = page.getByRole('row').filter({ hasText: 'browser-owner' });
 	await expect(row).toContainText('Свои проекты');
 	await expect(row).toContainText('Отмена задач в очереди');
@@ -91,7 +91,7 @@ test('administrator creates a project owner and promotes them', async ({ page, b
 	await project.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/private.git');
 	await project.getByRole('button', { name: 'Создать', exact: true }).click();
 	await project.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(project).not.toBeVisible();
+	await expect(project).toBeHidden();
 	await expect(owner.getByText('Мой проект', { exact: true })).toBeVisible();
 
 	await row.getByRole('button', { name: 'Изменить' }).click();
@@ -126,7 +126,7 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 	await dialog.getByLabel('SSH host', { exact: true }).fill('deploy.example.org');
 	await dialog.getByLabel('Приватный SSH-ключ (обязательно)', { exact: true }).fill(key);
 	await dialog.getByRole('button', { name: 'Сохранить сервер' }).click();
-	await expect(dialog).not.toBeVisible();
+	await expect(dialog).toBeHidden();
 	await expect(page.getByRole('row').filter({ hasText: 'Browser deploy' })).toContainText('deploy@deploy.example.org:22');
 	await page.screenshot({ path: 'test-results/deploy-servers.png', fullPage: true });
 	const token = await page.evaluate(() => localStorage.getItem('gb_access'));
@@ -151,7 +151,7 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 	await form.getByLabel('Путь', { exact: true }).fill('/opt/app');
 	await form.getByLabel('Systemd-служба', { exact: true }).fill('app.service');
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(form).not.toBeVisible();
+	await expect(form).toBeHidden();
 	const projects = await request.get('/api/projects', {
 		headers: { Authorization: `Bearer ${token}` },
 	});
@@ -165,7 +165,7 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 	await dialog.getByLabel('Access key ID', { exact: true }).fill('test-access');
 	await dialog.getByLabel('Secret access key', { exact: true }).fill('test-secret');
 	await dialog.getByRole('button', { name: 'Сохранить сервер' }).click();
-	await expect(dialog).not.toBeVisible();
+	await expect(dialog).toBeHidden();
 	await expect(page.getByRole('row').filter({ hasText: 'Browser S3' })).toContainText('s3://browser-bucket');
 	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
 	await page
@@ -180,7 +180,7 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 	await expect(form.getByLabel('Systemd-служба')).toHaveCount(0);
 	await form.getByLabel('Префикс объектов (можно пустой)').fill('site/');
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(form).not.toBeVisible();
+	await expect(form).toBeHidden();
 	await expect(page.getByRole('heading', { name: 'S3 website' })).toBeVisible();
 	await page.screenshot({ path: 'test-results/s3-project.png', fullPage: true });
 
@@ -213,8 +213,11 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		for (const instance of [3001, 3002]) {
 			await form.getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
 			const target = form.locator('.deploy-target').last();
+			const serverSelect = target.getByRole('combobox').first();
 			await target.locator('.el-select').first().click();
-			await page.getByRole('option', { name: 'Rolling SSH', exact: true }).click();
+			// При закрытии предыдущего списка Element Plus ещё держит его в DOM для анимации.
+			const listboxID = await serverSelect.getAttribute('aria-controls');
+			await page.locator(`[id="${listboxID}"]`).getByRole('option', { name: 'Rolling SSH', exact: true }).click();
 			await target.getByLabel('Полный путь файла на сервере').fill(`/opt/myapp-${instance}`);
 			await target.getByLabel('Systemd-служба', { exact: true }).fill(`myapp@${instance}.service`);
 			await target.getByText('Переключать HAProxy MAINT/READY', { exact: true }).click();
@@ -223,7 +226,7 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		}
 		await form.screenshot({ path: 'test-results/rolling-deploy.png' });
 		await form.getByRole('button', { name: 'Сохранить проект' }).click();
-		await expect(form).not.toBeVisible();
+		await expect(form).toBeHidden();
 		const card = page.locator('.project-card').filter({ hasText: 'Rolling myapp' });
 		await expect(card).toContainText('2 целей (последовательно)');
 		await card.getByRole('button', { name: 'Настроить' }).click();
@@ -231,7 +234,7 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		await form.locator('.deploy-target').last().getByRole('button', { name: '↑ Выше' }).click();
 		await expect(form.locator('.deploy-target').first().getByLabel('Systemd-служба', { exact: true })).toHaveValue('myapp@3002.service');
 		await form.getByRole('button', { name: 'Сохранить проект' }).click();
-		await expect(form).not.toBeVisible();
+		await expect(form).toBeHidden();
 		const projects = await request.get('/api/projects', { headers });
 		const project = (await projects.json()).items.find((p: { name: string }) => p.name === 'Rolling myapp');
 		expect(project.deploy_targets.map((t: { service_name: string }) => t.service_name)).toEqual(['myapp@3002.service', 'myapp@3001.service']);

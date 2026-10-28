@@ -41,7 +41,7 @@ Gitea Builder принимает события Gitea, выполняет сбо
 - `internal/queue`, `internal/builder`, `internal/deployer` — очередь, сборка и деплой.
   Готовый образ билдера задаётся `builder.image` / `BUILDER_IMAGE` и собирается вручную
   из `build/builder/Dockerfile` командой `make builder-image`. Содержит Go 1.27.3,
-  Node.js 22.22.0, pnpm 11.25.0 и системные инструменты; приложение не собирает
+  Node.js 24.22.1, pnpm 12.16.1 и системные инструменты; приложение не собирает
   и не скачивает этот образ, а запускает локальный image ID. nvm не используется.
   Глобальные утилиты устанавливаются в образ вне `/go`; зависимости, кеши и временные
   файлы задания — в отдельном дисковом Docker-томе `/go`, удаляемом после задания.
@@ -92,7 +92,7 @@ Gitea Builder принимает события Gitea, выполняет сбо
 ## Окружение и команды
 
 Версию Go бери из `go.mod` (сейчас 1.27). Нужны C-компилятор для SQLite/CGO,
-Node.js 22+, pnpm; для контейнерных проверок — Docker.
+Node.js 24.15+, pnpm; для контейнерных проверок — Docker.
 
 - `make init` — создать локальные настройки и секреты, не перезаписывая существующие файлы.
   Перед локальным запуском загрузи `.env` в окружение.
@@ -107,6 +107,10 @@ Node.js 22+, pnpm; для контейнерных проверок — Docker.
 - `make run` — запустить бэкенд с Air; `pnpm --dir web dev` — Vite для интерфейса.
 - `make test` — Go-тесты с race detector и проверкой покрытия.
 - `make test-web` — Vitest.
+- `pnpm --dir web type-check` — проверка приложения, конфигураций, Vitest и Playwright
+  через отдельные TypeScript projects; включает `noUncheckedIndexedAccess` для приложения.
+- `pnpm --dir web lint` — документация, Oxlint, ESLint и Prettier без записи;
+  `lint:fix` явно исправляет код, `format` форматирует frontend.
 - `make check-docs` — оглавление справки, локальные ссылки и якоря; входит в frontend build/lint.
 - `make test-e2e` — Go-интеграционные тесты и Playwright. Заранее установи браузер:
   `pnpm --dir web exec playwright install chromium`.

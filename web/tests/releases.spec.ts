@@ -27,7 +27,7 @@ test('project saves optional application checks and automatic rollback', async (
 	await form.getByText('Проверять HTTP-готовность приложения', { exact: true }).click();
 	await form.getByLabel('URL проверки (запрос с сервера Builder)').fill('http://app.internal:3001/health');
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(form).not.toBeVisible();
+	await expect(form).toBeHidden();
 	const saved = (await (await request.get('/api/projects', { headers })).json()).items.find((item: { id: number }) => item.id === project.id);
 	expect(saved.auto_rollback).toBe(true);
 	expect(saved.health_check).toEqual({ url: 'http://app.internal:3001/health', expected_status: 200, timeout_seconds: 30, successes: 2 });

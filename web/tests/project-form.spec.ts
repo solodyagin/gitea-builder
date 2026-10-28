@@ -11,6 +11,14 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await page.goto('/projects/new');
 	const form = page.locator('form.project-form');
 	await expect(page.getByRole('heading', { name: 'Новый проект', exact: true })).toBeVisible();
+	let saves = 0;
+	page.on('request', (request) => {
+		if (/\/api\/projects(?:\/\d+)?$/.test(request.url()) && ['POST', 'PATCH'].includes(request.method())) saves++;
+	});
+	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await expect(form.getByText('Введите название проекта', { exact: true })).toBeVisible();
+	await expect(form.getByText('Введите URL репозитория', { exact: true })).toBeVisible();
+	expect(saves).toBe(0);
 	await form.getByLabel('Название', { exact: true }).fill('Discarded project');
 	await page.reload();
 	await expect(form.getByLabel('Название', { exact: true })).toHaveValue('');
@@ -23,6 +31,11 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await form.getByLabel('Название', { exact: true }).fill('Routed project');
 	await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/routed.git');
 	await form.getByRole('button', { name: 'Создать', exact: true }).click();
+	await expect(form.getByLabel('Секрет вебхука', { exact: true })).toHaveValue(/^[a-f0-9]{64}$/);
+	await form.getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
+	await expect(form.getByLabel('Артефакт (относительно /artifacts)')).toHaveValue('myapp');
+	expect(saves).toBe(0);
+	await form.getByRole('button', { name: 'Удалить цель', exact: true }).click();
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(page).toHaveURL(/\/projects$/);
 
@@ -40,9 +53,10 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await page.screenshot({ path: 'test-results/project-settings-page-mobile.png', fullPage: true });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	await form.getByLabel('Название', { exact: true }).fill('Updated routed project');
-	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await form.getByLabel('Название', { exact: true }).press('Enter');
 	await expect(page).toHaveURL(/\/projects$/);
 	await expect(page.getByRole('heading', { name: 'Updated routed project', exact: true })).toBeVisible();
+	expect(saves).toBe(2);
 
 	await page.goto('/projects/2147483647/edit');
 	await expect(page.getByText('Проект не найден или недоступен', { exact: false })).toBeVisible();

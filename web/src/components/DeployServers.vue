@@ -141,6 +141,7 @@
 				min-width="170"
 				><template #default="{ row }">{{ row.allow_personal_projects ? 'Общие и личные проекты' : 'Общие проекты' }}</template></ElTableColumn
 			>
+			<!-- @vue-generic {DeployServer} -->
 			<ElTableColumn
 				label="Действия"
 				width="230"

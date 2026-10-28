@@ -5,37 +5,58 @@
 
 <template>
 	<div>
-		<ElCheckbox
-			:model-value="!!check"
-			@update:model-value="check = $event ? { url: '', expected_status: 200, timeout_seconds: 30, successes: 2 } : null"
-			>Проверять HTTP-готовность приложения</ElCheckbox
-		>
+		<ElFormItem>
+			<ElCheckbox
+				:model-value="!!check"
+				@update:model-value="check = $event ? { url: '', expected_status: 200, timeout_seconds: 30, successes: 2 } : null"
+				>Проверять HTTP-готовность приложения</ElCheckbox
+			>
+		</ElFormItem>
 		<template v-if="check">
-			<label
-				>URL проверки (запрос с сервера Builder)<ElInput
-					v-model="check.url"
+			<ElFormItem label="URL проверки (запрос с сервера Builder)">
+				<ElInput
+					v-model="check!.url"
 					placeholder="http://app.internal:3001/health"
-			/></label>
-			<div class="form-row">
-				<label
-					>Ожидаемый HTTP-код<ElInputNumber
-						v-model="check.expected_status"
-						:min="200"
-						:max="599"
-				/></label>
-				<label
-					>Таймаут, секунд<ElInputNumber
-						v-model="check.timeout_seconds"
-						:min="1"
-						:max="300"
-				/></label>
-				<label
-					>Успехов подряд<ElInputNumber
-						v-model="check.successes"
-						:min="1"
-						:max="10"
-				/></label>
-			</div>
+				/>
+			</ElFormItem>
+			<ElRow :gutter="16">
+				<ElCol
+					:xs="24"
+					:sm="8"
+				>
+					<ElFormItem label="Ожидаемый HTTP-код">
+						<ElInputNumber
+							v-model="check!.expected_status"
+							:min="200"
+							:max="599"
+						/>
+					</ElFormItem>
+				</ElCol>
+				<ElCol
+					:xs="24"
+					:sm="8"
+				>
+					<ElFormItem label="Таймаут, секунд">
+						<ElInputNumber
+							v-model="check!.timeout_seconds"
+							:min="1"
+							:max="300"
+						/>
+					</ElFormItem>
+				</ElCol>
+				<ElCol
+					:xs="24"
+					:sm="8"
+				>
+					<ElFormItem label="Успехов подряд">
+						<ElInputNumber
+							v-model="check!.successes"
+							:min="1"
+							:max="10"
+						/>
+					</ElFormItem>
+				</ElCol>
+			</ElRow>
 		</template>
 	</div>
 </template>

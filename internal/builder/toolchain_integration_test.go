@@ -42,7 +42,7 @@ func TestBuildToolchainDocker(t *testing.T) {
 	configuration := new(config.Config)
 	configuration.Builder.Image = os.Getenv("BUILDER_IMAGE")
 	if configuration.Builder.Image == "" {
-		configuration.Builder.Image = "gitea-builder:2026-10-27.1"
+		configuration.Builder.Image = "gitea-builder:2026-10-28.1"
 	}
 	configuration.Builder.EnableCache = true
 	// Готовые инструменты должны работать без доступа к registry и серверам загрузки.
@@ -93,8 +93,8 @@ test "$(main)" = 42
 rm /tmp/toolchain-fill
 trap - EXIT
 cd /tmp
-test "$(node --version)" = v22.22.0
-test "$(pnpm --version)" = 11.25.0
+test "$(node --version)" = v24.22.1
+test "$(pnpm --version)" = 12.16.1
 npm --version
 test "$(pnpm store path)" = /go/cache/pnpm/v11
 mkdir -p /src/node-test

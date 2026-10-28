@@ -9,7 +9,7 @@
 	onMounted(() => {
 		observer = new IntersectionObserver(
 			(entries) => {
-				if (entries[0].isIntersecting) emit('load');
+				if (entries[0]?.isIntersecting) emit('load');
 			},
 			{ rootMargin: '200px' }
 		);

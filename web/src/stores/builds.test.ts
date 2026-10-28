@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { http } from '../api';
 import { useBuildsStore } from './builds';
 
-vi.mock('../api', () => ({ http: { get: vi.fn() } }));
+vi.mock('../api', () => ({ http: { get: vi.fn<typeof http.get>() } }));
 
 beforeEach(() => {
 	setActivePinia(createPinia());

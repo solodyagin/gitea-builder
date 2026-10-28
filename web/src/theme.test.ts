@@ -12,7 +12,7 @@ vi.mock('element-plus/es/components/button/style/css', () => ({}));
 vi.mock('./components/DeployServers.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('./components/StorageSettings.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('./stores/auth', () => ({ useAuthStore: () => ({ isAdmin: false }) }));
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn<() => void>() }) }));
 
 let preference: EventTarget & { matches: boolean };
 let dispose: (() => void) | undefined;

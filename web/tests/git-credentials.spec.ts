@@ -21,7 +21,7 @@ test('project credentials are write-only, preserved on edit, rotated and removed
 	await form.getByLabel('Git username', { exact: true }).fill('fixture-user');
 	await form.getByLabel('Git token / пароль', { exact: true }).fill('browser-test-private-token');
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(form).not.toBeVisible();
+	await expect(form).toBeHidden();
 	await card.getByRole('button', { name: 'Настроить' }).click();
 	await expect(form.getByText(/Git credentials: настроены/)).toBeVisible();
 	await expect(form.getByLabel('Git username', { exact: true })).toHaveValue('');
@@ -32,7 +32,7 @@ test('project credentials are write-only, preserved on edit, rotated and removed
 	await page.screenshot({ path: '/tmp/gb-git-project-mobile.png' });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(form).not.toBeVisible();
+	await expect(form).toBeHidden();
 	let saved = (await (await request.get('/api/projects', { headers })).json()).items.find((item: { id: number }) => item.id === project.id);
 	expect(saved.git_credentials_configured).toBe(true);
 	expect(saved.git_token).toBeUndefined();
@@ -44,12 +44,12 @@ test('project credentials are write-only, preserved on edit, rotated and removed
 	await form.getByLabel('Git username', { exact: true }).fill('replacement-user');
 	await form.getByLabel('Git token / пароль', { exact: true }).fill('browser-test-rotated-token');
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(form).not.toBeVisible();
+	await expect(form).toBeHidden();
 	await card.getByRole('button', { name: 'Настроить' }).click();
 	await form.getByText('Удалить Git credentials', { exact: true }).click();
 	await expect(form.getByLabel('Git token / пароль', { exact: true })).toBeDisabled();
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(form).not.toBeVisible();
+	await expect(form).toBeHidden();
 	saved = (await (await request.get('/api/projects', { headers })).json()).items.find((item: { id: number }) => item.id === project.id);
 	expect(saved.git_credentials_configured).toBe(false);
 });

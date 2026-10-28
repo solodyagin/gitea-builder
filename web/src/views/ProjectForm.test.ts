@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { ElOption, ElSelect } from 'element-plus';
+import { ElForm, ElOption, ElSelect } from 'element-plus';
 import ProjectForm from './ProjectForm.vue';
 import Projects from './Projects.vue';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
@@ -18,12 +18,19 @@ vi.mock('element-plus/es/components/input-number/style/css', () => ({}));
 vi.mock('element-plus/es/components/option/style/css', () => ({}));
 vi.mock('element-plus/es/components/select/style/css', () => ({}));
 vi.mock('element-plus/es/components/tag/style/css', () => ({}));
+vi.mock('element-plus/es/components/form/style/css', () => ({}));
+vi.mock('element-plus/es/components/form-item/style/css', () => ({}));
+vi.mock('element-plus/es/components/row/style/css', () => ({}));
+vi.mock('element-plus/es/components/col/style/css', () => ({}));
 vi.mock('../components/HealthCheckEditor.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('../components/DeployTargetsEditor.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('../components/EnvironmentsEditor.vue', () => ({ default: { template: '<div />' } }));
 
-vi.mock('../api', () => ({ http: { get: vi.fn(), patch: vi.fn(), post: vi.fn() }, errorText: (error: Error) => error.message }));
-const auth = vi.hoisted(() => ({ isAdmin: true, canCreateProjects: true, canManage: vi.fn(() => true), user: { id: 3 } }));
+vi.mock('../api', () => ({
+	http: { get: vi.fn<typeof http.get>(), patch: vi.fn<typeof http.patch>(), post: vi.fn<typeof http.post>() },
+	errorText: (error: Error) => error.message,
+}));
+const auth = vi.hoisted(() => ({ isAdmin: true, canCreateProjects: true, canManage: vi.fn<() => boolean>(() => true), user: { id: 3 } }));
 vi.mock('../stores/auth', () => ({ useAuthStore: () => auth }));
 
 let wrapper: ReturnType<typeof mount>;
@@ -49,6 +56,7 @@ async function chooseServer(serverID: number | null) {
 describe('project routes and form', () => {
 	beforeEach(async () => {
 		vi.resetAllMocks();
+		Element.prototype.scrollIntoView = vi.fn<Element['scrollIntoView']>();
 		auth.isAdmin = true;
 		auth.canCreateProjects = true;
 		auth.canManage.mockReturnValue(true);
@@ -88,7 +96,7 @@ describe('project routes and form', () => {
 	it.each([1, 2])('detaches server %s and preserves project settings after saving and reopening', async (serverID) => {
 		project.deploy_server_id = serverID;
 		await openProject();
-		expect(wrapper.findComponent(ElSelect).findAllComponents(ElOption)[0].props('label')).toBe('Без сервера');
+		expect(wrapper.findComponent(ElSelect).findAllComponents(ElOption)[0]!.props('label')).toBe('Без сервера');
 		await chooseServer(null);
 		expect(http.patch).not.toHaveBeenCalled();
 		expect(wrapper.text()).toContain('Пустой хост отключает деплой');
@@ -188,6 +196,8 @@ describe('project routes and form', () => {
 				await flushPromises();
 			}
 		}
+		await wrapper.get('input[name="name"]').setValue('New project');
+		await wrapper.get('input[name="repo_url"]').setValue('https://example.org/new.git');
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
 		expect(http.post).toHaveBeenCalledWith(
@@ -195,6 +205,64 @@ describe('project routes and form', () => {
 			expect.objectContaining({ target_branch: 'main', build_command: 'make clean && make all', deploy_server_id: null }),
 			expect.anything()
 		);
+		expect(router.currentRoute.value.path).toBe('/projects');
+	});
+
+	it.each(['creation', 'editing'])('validates required fields before %s and allows correction', async (mode) => {
+		await router.push(mode === 'creation' ? '/projects/new' : '/projects/7/edit');
+		await flushPromises();
+		await wrapper.get('input[name="name"]').setValue('');
+		await wrapper.get('input[name="repo_url"]').setValue('');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		await vi.waitFor(() => expect(wrapper.text()).toContain('Введите название проекта'));
+		await vi.waitFor(() => expect(wrapper.text()).toContain('Введите URL репозитория'));
+		expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+		expect(http.post).not.toHaveBeenCalled();
+		expect(http.patch).not.toHaveBeenCalled();
+		await wrapper.get('input[name="name"]').setValue('Corrected project');
+		await wrapper.get('input[name="repo_url"]').setValue('https://example.org/corrected.git');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(mode === 'creation' ? http.post : http.patch).toHaveBeenCalledTimes(1);
+		expect(router.currentRoute.value.path).toBe('/projects');
+	});
+
+	it('does not submit a new route after validation of the previous route completes', async () => {
+		await openProject();
+		let finishValidation!: (valid: boolean) => void;
+		vi.spyOn(wrapper.findComponent(ElForm).vm.$.exposed!, 'validate').mockImplementationOnce(
+			() =>
+				new Promise<boolean>((resolve) => {
+					finishValidation = resolve;
+				})
+		);
+		await wrapper.get('form').trigger('submit');
+		await router.push('/projects/new');
+		await flushPromises();
+		finishValidation(true);
+		await flushPromises();
+		expect(http.post).not.toHaveBeenCalled();
+		expect(http.patch).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.path).toBe('/projects/new');
+	});
+
+	it('prevents duplicate saves while a request is pending', async () => {
+		await openProject();
+		let finishSave!: (result: { data: Record<string, unknown> }) => void;
+		vi.mocked(http.patch).mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishSave = resolve;
+				})
+		);
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledTimes(1);
+		finishSave({ data: project });
+		await flushPromises();
 		expect(router.currentRoute.value.path).toBe('/projects');
 	});
 

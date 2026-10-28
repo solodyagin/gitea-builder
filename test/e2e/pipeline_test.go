@@ -13,6 +13,13 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"gitea-builder/internal/api"
+	"gitea-builder/internal/builder"
+	"gitea-builder/internal/config"
+	"gitea-builder/internal/notifications"
+	"gitea-builder/internal/queue"
+	"gitea-builder/internal/storage"
+	"gitea-builder/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -30,14 +37,6 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 	"golang.org/x/crypto/ssh"
 	"gorm.io/gorm"
-
-	"gitea-builder/internal/api"
-	"gitea-builder/internal/builder"
-	"gitea-builder/internal/config"
-	"gitea-builder/internal/notifications"
-	"gitea-builder/internal/queue"
-	"gitea-builder/internal/storage"
-	"gitea-builder/internal/testutil"
 )
 
 func TestWebhookDockerSSH(t *testing.T) {
@@ -121,7 +120,7 @@ int main(int argc, char **argv) {
 	c.Builder.DockerHost = docker.DaemonHost()
 	c.Builder.Image = os.Getenv("BUILDER_IMAGE")
 	if c.Builder.Image == "" {
-		c.Builder.Image = "gitea-builder:2026-10-27.1"
+		c.Builder.Image = "gitea-builder:2026-10-28.1"
 	}
 	c.Builder.ContainerUser = "root"
 	c.Builder.Network = networkName

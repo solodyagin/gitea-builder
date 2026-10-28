@@ -1,3 +1,2 @@
-allowBuilds:
-  esbuild: true
-  vue-demi: true
+# Текущее дерево зависимостей не требует install-скриптов.
+allowBuilds: {}

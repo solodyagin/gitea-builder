@@ -10,7 +10,7 @@ SQLite/PostgreSQL и интерфейс Vue 3.
 
 ```sh
 mkdir -p secrets
-docker build -f build/builder/Dockerfile -t gitea-builder:2026-10-27.1 .
+docker build -f build/builder/Dockerfile -t gitea-builder:2026-10-28.1 .
 docker compose up --build -d
 # Получить начальный пароль admin локально, не публикуя вывод:
 docker compose run --rm --no-deps --entrypoint cat secrets-init /secrets/admin_password
@@ -38,7 +38,7 @@ Compose создаёт БД и секреты однократно. Не уда�
 ## Разработка
 
 Версию Go берите из `go.mod` (сейчас 1.27). Нужны C-компилятор для SQLite/CGO,
-Node.js 22+, pnpm 11.25+ и Docker для контейнерных проверок.
+Node.js 24.15+, pnpm 11.25+ и Docker для контейнерных проверок.
 
 ```sh
 make init

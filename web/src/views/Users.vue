@@ -147,6 +147,7 @@
 					</div>
 				</template></ElTableColumn
 			>
+			<!-- @vue-generic {User} -->
 			<ElTableColumn
 				label=""
 				width="250"

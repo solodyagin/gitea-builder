@@ -32,10 +32,15 @@ export default defineConfig(({ mode }) => {
 
 		server: {
 			fs: {
-				allow: ['.', '../docs', '../configs/config.example.yaml', '../examples/prometheus.yml', '../examples/myapp.service'],
+				// Vite проверяет и путь файла, и полный ID импорта с query; разрешаем только вложения справки.
+				allow: [
+					'.',
+					'../docs',
+					...['../configs/config.example.yaml', '../examples/prometheus.yml', '../examples/myapp.service'].flatMap((file) => [file, `${file}?url&no-inline`]),
+				],
 			},
 			proxy: {
-				[env.VITE_APP_API]: {
+				[env.VITE_APP_API || '/api']: {
 					target: env.VITE_APP_DEV_SERVER,
 					changeOrigin: true,
 					secure: false,

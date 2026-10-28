@@ -19,11 +19,13 @@
 </script>
 <template>
 	<div class="environment-editor">
-		<ElCheckbox
-			:model-value="!!environments"
-			@update:model-value="toggle"
-			>Разделить staging и production</ElCheckbox
-		>
+		<ElFormItem>
+			<ElCheckbox
+				:model-value="!!environments"
+				@update:model-value="toggle"
+				>Разделить staging и production</ElCheckbox
+			>
+		</ElFormItem>
 		<template v-if="environments">
 			<p class="muted">
 				Сборки развёртываются в staging. В production владелец проекта или администратор продвигает готовый успешный релиз без пересборки. Для каждого окружения добавьте хотя бы
@@ -35,7 +37,9 @@
 				:aria-label="`Настройки ${name}`"
 			>
 				<h3>{{ name === 'staging' ? 'Staging' : 'Production' }}</h3>
-				<ElCheckbox v-model="environments[name].auto_rollback">Автоматически восстановить текущую цель SSH при ошибке</ElCheckbox>
+				<ElFormItem>
+					<ElCheckbox v-model="environments[name].auto_rollback">Автоматически восстановить текущую цель SSH при ошибке</ElCheckbox>
+				</ElFormItem>
 				<HealthCheckEditor v-model="environments[name].health_check" />
 				<DeployTargetsEditor
 					v-model="environments[name].deploy_targets"
@@ -45,25 +49,3 @@
 		</template>
 	</div>
 </template>
-
-<style scoped>
-	.environment-editor,
-	.environment-editor section {
-		display: grid;
-		gap: 12px;
-	}
-	.environment-editor :deep(.el-checkbox) {
-		height: auto;
-		max-width: 100%;
-		white-space: normal;
-		align-items: flex-start;
-	}
-	.environment-editor :deep(.el-checkbox__label) {
-		white-space: normal;
-		overflow-wrap: anywhere;
-		line-height: 1.5;
-	}
-	.environment-editor :deep(.el-checkbox__input) {
-		margin-top: 3px;
-	}
-</style>

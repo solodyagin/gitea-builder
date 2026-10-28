@@ -14,9 +14,9 @@ vi.mock('element-plus/es/components/input/style/css', () => ({}));
 vi.mock('element-plus/es/components/select/style/css', () => ({}));
 vi.mock('element-plus/es/components/option/style/css', () => ({}));
 
-vi.mock('../api', () => ({ http: { get: vi.fn() }, errorText: (error: Error) => error.message }));
+vi.mock('../api', () => ({ http: { get: vi.fn<typeof http.get>() }, errorText: (error: Error) => error.message }));
 
-const setScrollTop = vi.fn();
+const setScrollTop = vi.fn<(top: number) => void>();
 const observers: { fire: () => void; disconnect: ReturnType<typeof vi.fn>; options: IntersectionObserverInit }[] = [];
 const Table = defineComponent({
 	props: ['data'],
@@ -66,8 +66,8 @@ describe('authentication table pagination', () => {
 						options,
 					});
 				}
-				observe = vi.fn();
-				disconnect = vi.fn();
+				observe = vi.fn<() => void>();
+				disconnect = vi.fn<() => void>();
 			}
 		);
 	});
@@ -82,17 +82,17 @@ describe('authentication table pagination', () => {
 			.mockResolvedValueOnce(page([2], '2'))
 			.mockResolvedValueOnce(page([1]));
 		await open();
-		expect(observers[0].options.root).toBe(wrapper.find('.el-scrollbar__wrap').element);
-		expect(observers[0].options.rootMargin).toBe('0px 0px 200px 0px');
-		observers[0].fire();
-		observers[0].fire();
+		expect(observers[0]!.options.root).toBe(wrapper.find('.el-scrollbar__wrap').element);
+		expect(observers[0]!.options.rootMargin).toBe('0px 0px 200px 0px');
+		observers[0]!.fire();
+		observers[0]!.fire();
 		await flushPromises();
 		expect(http.get).toHaveBeenCalledTimes(2);
 		expect(http.get).toHaveBeenLastCalledWith('/auth-events', expect.objectContaining({ params: expect.objectContaining({ cursor: '3' }) }));
 		expect(wrapper.findAll('.event').map((row) => row.text())).toEqual(['3', '2']);
 		expect(setScrollTop).toHaveBeenCalledTimes(1);
-		expect(observers[0].disconnect).toHaveBeenCalled();
-		observers[1].fire();
+		expect(observers[0]!.disconnect).toHaveBeenCalled();
+		observers[1]!.fire();
 		await flushPromises();
 		expect(wrapper.findAll('.event').map((row) => row.text())).toEqual(['3', '2', '1']);
 		expect(wrapper.find('.audit-scroll-marker').exists()).toBe(false);
@@ -105,11 +105,11 @@ describe('authentication table pagination', () => {
 			.mockRejectedValueOnce(new Error('offline'))
 			.mockResolvedValueOnce(page([1]));
 		await open();
-		observers[0].fire();
+		observers[0]!.fire();
 		await flushPromises();
 		expect(wrapper.findAll('.event')).toHaveLength(1);
 		expect(wrapper.find('.audit-scroll-marker').exists()).toBe(false);
-		observers[0].fire();
+		observers[0]!.fire();
 		expect(http.get).toHaveBeenCalledTimes(2);
 		await click('Повторить');
 		expect(http.get).toHaveBeenLastCalledWith('/auth-events', expect.objectContaining({ params: expect.objectContaining({ cursor: '2' }) }));
@@ -128,9 +128,9 @@ describe('authentication table pagination', () => {
 			)
 			.mockResolvedValueOnce(page([9]));
 		await open();
-		observers[0].fire();
+		observers[0]!.fire();
 		await flushPromises();
-		const signal = vi.mocked(http.get).mock.calls[1][1]!.signal!;
+		const signal = vi.mocked(http.get).mock.calls[1]![1]!.signal!;
 		if (action === 'search') {
 			wrapper.findComponent({ name: 'ElInput' }).vm.$emit('update:modelValue', ' operator ');
 			await wrapper.find('form').trigger('submit');
@@ -139,7 +139,7 @@ describe('authentication table pagination', () => {
 		expect(signal.aborted).toBe(true);
 		expect(setScrollTop).toHaveBeenLastCalledWith(0);
 		expect(http.get).toHaveBeenLastCalledWith('/auth-events', expect.objectContaining({ params: expect.objectContaining({ cursor: undefined }) }));
-		if (action === 'search') expect(http.get).toHaveBeenLastCalledWith('/auth-events', expect.objectContaining({ params: expect.objectContaining({ q: 'operator' }) }));
+		expect(http.get).toHaveBeenLastCalledWith('/auth-events', expect.objectContaining({ params: expect.objectContaining({ q: action === 'search' ? 'operator' : '' }) }));
 		resolveOld(page([2], '2'));
 		await flushPromises();
 		expect(wrapper.findAll('.event').map((row) => row.text())).toEqual(['9']);
@@ -159,12 +159,12 @@ describe('authentication table pagination', () => {
 			.mockResolvedValueOnce(page([2], '2'))
 			.mockImplementationOnce(() => new Promise(() => {}));
 		await open();
-		observers[0].fire();
-		const signal = vi.mocked(http.get).mock.calls[1][1]!.signal!;
+		observers[0]!.fire();
+		const signal = vi.mocked(http.get).mock.calls[1]![1]!.signal!;
 		wrapper.unmount();
 		expect(signal.aborted).toBe(true);
-		expect(observers[0].disconnect).toHaveBeenCalled();
-		observers[0].fire();
+		expect(observers[0]!.disconnect).toHaveBeenCalled();
+		observers[0]!.fire();
 		expect(http.get).toHaveBeenCalledTimes(2);
 	});
 });

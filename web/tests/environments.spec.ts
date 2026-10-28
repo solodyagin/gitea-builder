@@ -34,31 +34,50 @@ test('independent environment plans and health checks are saved through the real
 	for (const name of ['staging', 'production']) {
 		const section = form.locator(`section[aria-label="Настройки ${name}"]`);
 		await section.getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
+		const serverSelect = section.getByLabel('SSH-сервер', { exact: true });
+		await expect(serverSelect).toHaveAttribute('role', 'combobox');
 		await section.locator('.el-select').first().click();
-		await page.getByRole('option', { name: 'Environment SSH', exact: true }).click();
+		await page
+			.locator(`[id="${await serverSelect.getAttribute('aria-controls')}"]`)
+			.getByRole('option', { name: 'Environment SSH', exact: true })
+			.click();
 		await section.getByLabel('Артефакт (относительно /artifacts)').fill('app');
 		await section.getByLabel('Полный путь файла на сервере').fill(`/opt/${name}/app`);
 		await section.getByLabel('Systemd-служба', { exact: true }).fill(`app-${name}`);
+		await section.getByText('Переключать HAProxy MAINT/READY', { exact: true }).click();
+		await expect(section.getByRole('checkbox', { name: 'Переключать HAProxy MAINT/READY', exact: true })).toBeChecked();
+		const haproxySelect = section.getByLabel('SSH-сервер HAProxy', { exact: true });
+		await expect(haproxySelect).toHaveAttribute('role', 'combobox');
+		await section.locator('.el-select').nth(1).click();
+		await page
+			.locator(`[id="${await haproxySelect.getAttribute('aria-controls')}"]`)
+			.getByRole('option', { name: 'Environment SSH', exact: true })
+			.click();
+		await section.getByLabel('Backend', { exact: true }).fill('app');
+		await section.getByLabel('Server', { exact: true }).fill(`app-${name}`);
+		await section.getByLabel('Пауза после MAINT, секунд', { exact: true }).fill('5');
 		await section.getByText('Проверять HTTP-готовность приложения', { exact: true }).first().click();
 		await section.getByLabel('URL проверки (запрос с сервера Builder)').fill(`https://${name}.example.org/health`);
 	}
 	await form.locator('section[aria-label="Настройки production"]').getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(form).not.toBeVisible();
+	await expect(form).toBeHidden();
 	const saved = (await (await request.get('/api/projects', { headers })).json()).items.find((item: { id: number }) => item.id === project.id);
 	expect(saved.environments.staging.deploy_targets[0].deploy_path).toBe('/opt/staging/app');
 	expect(saved.environments.production.deploy_targets[0].deploy_path).toBe('/opt/production/app');
 	expect(saved.environments.production.health_check.url).toBe('https://production.example.org/health');
 	expect(saved.environments.production.auto_rollback).toBe(true);
+	expect(saved.environments.production.deploy_targets[0].haproxy).toEqual(expect.objectContaining({ backend: 'app', server: 'app-production', wait_seconds: 5 }));
 	expect(saved.environments.staging.auto_rollback).toBe(false);
 	await card.getByRole('button', { name: 'Настроить' }).click();
 	await expect(form.locator('section[aria-label="Настройки production"]').getByLabel('Systemd-служба', { exact: true })).toHaveValue('app-production');
-	await form.locator('section[aria-label="Настройки production"]').getByRole('heading', { name: 'Production', exact: true }).scrollIntoViewIfNeeded();
-	await page.screenshot({ path: '/tmp/gb-environments-settings.png' });
+	await page.evaluate(() => window.scrollTo(0, 0));
+	await expect(page.getByText('Проект сохранён', { exact: true })).toBeHidden();
+	await page.screenshot({ path: 'test-results/project-environments-settings.png', fullPage: true });
 	await page.setViewportSize({ width: 390, height: 844 });
-	await form.locator('section[aria-label="Настройки production"]').getByRole('heading', { name: 'Production', exact: true }).scrollIntoViewIfNeeded();
+	await page.evaluate(() => window.scrollTo(0, 0));
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-	await page.screenshot({ path: '/tmp/gb-environments-settings-mobile.png' });
+	await page.screenshot({ path: 'test-results/project-environments-settings-mobile.png', fullPage: true });
 });
 
 test('release history filters environments and confirms promotion without a rebuild', async ({ page }) => {
@@ -106,7 +125,7 @@ test('release history filters environments and confirms promotion without a rebu
 	await page.getByRole('option', { name: 'Staging', exact: true }).click();
 	await history.getByRole('button', { name: 'Продвинуть в production', exact: true }).click();
 	await page.getByRole('button', { name: 'Отмена', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'Продвижение в production' })).not.toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'Продвижение в production' })).toBeHidden();
 	expect(promotions).toBe(0);
 	await page.screenshot({ path: '/tmp/gb-environments-releases.png', fullPage: true });
 	await history.getByRole('button', { name: 'Продвинуть в production', exact: true }).click();

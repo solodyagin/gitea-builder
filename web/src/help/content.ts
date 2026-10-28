@@ -57,9 +57,10 @@ export const helpArticles: HelpArticle[] = manifest.flatMap((group) =>
 		if (!content) throw new Error(`Не найдена статья справки: ${filename}`);
 		const tokens = markdown.parse(content, {});
 		const heading = tokens.findIndex((token) => token.type === 'heading_open');
+		const titleToken = heading >= 0 ? tokens[heading + 1] : undefined;
 		return {
 			slug: filename.replace(/\.md$/, ''),
-			title: heading >= 0 ? headingText(tokens[heading + 1]) : filename,
+			title: titleToken ? headingText(titleToken) : filename,
 			group: group.title,
 			content,
 			source_path: `/docs/${filename}`,
@@ -94,24 +95,28 @@ export function renderHelp(content: string, sourcePath: string): { html: string;
 	const used = new Map<string, number>();
 	const tokens = renderer.parse(content, {});
 	for (let index = 0; index < tokens.length; index++) {
-		if (tokens[index].type !== 'heading_open') continue;
-		const title = headingText(tokens[index + 1]);
+		const token = tokens[index];
+		const inline = tokens[index + 1];
+		if (token?.type !== 'heading_open' || !inline) continue;
+		const title = headingText(inline);
 		const id = headingID(title, used);
-		const level = Number(tokens[index].tag.slice(1));
+		const level = Number(token.tag.slice(1));
 		headings.push({ id, title, level });
-		tokens[index].attrSet('id', id);
+		token.attrSet('id', id);
 	}
 	renderer.renderer.rules.link_open = (tokens, index, options, environment, self) => {
-		const href = helpLink(String(tokens[index].attrGet('href') || ''), sourcePath);
-		if (href) tokens[index].attrSet('href', href);
-		else tokens[index].attrSet('href', '#');
+		const token = tokens[index];
+		if (!token) return '';
+		const href = helpLink(String(token.attrGet('href') || ''), sourcePath);
+		if (href) token.attrSet('href', href);
+		else token.attrSet('href', '#');
 		if (href && /^https?:\/\//i.test(href)) {
-			tokens[index].attrSet('target', '_blank');
-			tokens[index].attrSet('rel', 'noopener noreferrer');
+			token.attrSet('target', '_blank');
+			token.attrSet('rel', 'noopener noreferrer');
 		}
 		return self.renderToken(tokens, index, options);
 	};
-	renderer.renderer.rules.image = (tokens, index) => renderer.utils.escapeHtml(tokens[index].content);
+	renderer.renderer.rules.image = (tokens, index) => renderer.utils.escapeHtml(tokens[index]?.content ?? '');
 	const titleEnd = tokens[0]?.type === 'heading_open' && tokens[0].tag === 'h1' ? 3 : 0;
 	const title_html = renderer.renderer.render(tokens.slice(0, titleEnd), renderer.options, {});
 	const body_html = renderer.renderer.render(tokens.slice(titleEnd), renderer.options, {});

@@ -53,7 +53,7 @@ export async function accessToken() {
 	const token = localStorage.getItem('gb_access');
 	if (token) {
 		try {
-			const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+			const claims = JSON.parse(atob((token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/')));
 			if (claims.exp * 1000 > Date.now() + 30000) return token;
 		} catch {
 			/* Refresh malformed or expired tokens. */

@@ -2,7 +2,7 @@
 	import AppIcon from '../components/AppIcon.vue';
 	import { computed, onBeforeUnmount, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
-	import { ElMessage } from 'element-plus';
+	import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 	import { http, errorText } from '../api';
 	import HealthCheckEditor from '../components/HealthCheckEditor.vue';
 	import DeployTargetsEditor from '../components/DeployTargetsEditor.vue';
@@ -54,6 +54,11 @@
 		clear_git_credentials: false,
 	});
 	const form = ref(defaults());
+	const formRef = ref<FormInstance>();
+	const rules: FormRules = {
+		name: [{ required: true, message: 'Введите название проекта', trigger: 'blur' }],
+		repo_url: [{ required: true, message: 'Введите URL репозитория', trigger: 'blur' }],
+	};
 	/** Преобразует пустой пункт Element Plus в null для снятия привязки через API. */
 	const deployServerSelection = computed({
 		get: () => form.value.deploy_server_id ?? '',
@@ -112,13 +117,15 @@
 		form.value.webhook_secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) => v.toString(16).padStart(2, '0')).join('');
 	}
 
-	/** Сохраняет доступный проект и возвращает к списку; при ошибке сохраняет введённые данные. */
+	/** Проверяет обязательные поля и сохраняет доступный проект; при ошибке сохраняет введённые данные. */
 	async function save() {
-		if (busy.value || loading.value || !ready.value || !authorized.value || !controller) return;
+		if (busy.value || loading.value || !ready.value || !authorized.value || !controller || !formRef.value) return;
 		const { signal } = controller;
 		busy.value = true;
 		error.value = '';
 		try {
+			const valid = await formRef.value.validate().catch(() => false);
+			if (!valid || signal.aborted || !authorized.value) return;
 			const { id, ...data } = form.value;
 			if (id) await http.patch(`/projects/${id}`, data, { signal });
 			else await http.post('/projects', data, { signal });
@@ -147,7 +154,11 @@
 				<h1>{{ route.params.id ? 'Настройки проекта' : 'Новый проект' }}</h1>
 				<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
 			</div>
-			<ElButton @click="router.push('/projects')">К списку проектов</ElButton>
+			<ElButton
+				native-type="button"
+				@click="router.push('/projects')"
+				>К списку проектов</ElButton
+			>
 		</div>
 		<ElAlert
 			v-if="error"
@@ -161,33 +172,49 @@
 		>
 			Загрузка проекта…
 		</p>
-		<form
+		<ElForm
 			v-if="!loading && authorized && ready"
+			ref="formRef"
+			:model="form"
+			:rules="rules"
+			label-position="top"
+			scroll-to-error
+			novalidate
 			@submit.prevent="save"
 			class="project-form"
 		>
-			<ElCheckbox
-				v-if="auth.isAdmin && !form.id"
-				:model-value="form.owner_id == null"
-				@update:model-value="form.owner_id = $event ? null : auth.user!.id"
-				>Общий проект (виден всем пользователям)</ElCheckbox
-			>
+			<ElFormItem v-if="auth.isAdmin && !form.id">
+				<ElCheckbox
+					:model-value="form.owner_id == null"
+					@update:model-value="form.owner_id = $event ? null : auth.user!.id"
+					>Общий проект (виден всем пользователям)</ElCheckbox
+				>
+			</ElFormItem>
 			<p
 				v-if="!auth.isAdmin"
 				class="muted"
 			>
 				Личный проект доступен вам и администраторам. Для деплоя выберите разрешённый сервер или укажите собственный SSH-ключ.
 			</p>
-			<label
-				>Название<ElInput
+			<ElFormItem
+				label="Название"
+				prop="name"
+			>
+				<ElInput
 					v-model="form.name"
-					required /></label
-			><label
-				>URL репозитория (HTTP/HTTPS)<ElInput
+					name="name"
+				/>
+			</ElFormItem>
+			<ElFormItem
+				label="URL репозитория (HTTP/HTTPS)"
+				prop="repo_url"
+			>
+				<ElInput
 					v-model="form.repo_url"
+					name="repo_url"
 					placeholder="https://gitea.example.org/team/app.git"
-					required
-			/></label>
+				/>
+			</ElFormItem>
 			<p class="muted">
 				Git credentials: {{ gitConfigured ? 'настроены; пустые поля сохраняют прежние' : 'не настроены (публичный репозиторий)' }}. Для передачи credentials используйте HTTPS.
 				<RouterLink
@@ -198,68 +225,105 @@
 					>Справка по приватным репозиториям <AppIcon name="external"
 				/></RouterLink>
 			</p>
-			<div class="form-row">
-				<label
-					>Git username<ElInput
-						v-model="form.git_username"
-						autocomplete="off"
-						:disabled="form.clear_git_credentials"
-				/></label>
-				<label
-					>Git token / пароль<ElInput
-						v-model="form.git_token"
-						type="password"
-						show-password
-						autocomplete="new-password"
-						:disabled="form.clear_git_credentials"
-				/></label>
-			</div>
-			<ElCheckbox
-				v-if="gitConfigured"
-				v-model="form.clear_git_credentials"
-				@change="
-					form.git_username = '';
-					form.git_token = '';
-				"
-				>Удалить Git credentials</ElCheckbox
-			>
-			<div class="form-row">
-				<label>Целевая ветка<ElInput v-model="form.target_branch" /></label><label>Артефакты (glob)<ElInput v-model="form.artifact_glob" /></label>
-			</div>
-			<label
-				>Секрет вебхука {{ form.id ? '(пусто — сохранить прежний)' : '' }}
-				<div class="secret-field">
+			<ElRow :gutter="16">
+				<ElCol
+					:xs="24"
+					:sm="12"
+				>
+					<ElFormItem label="Git username">
+						<ElInput
+							v-model="form.git_username"
+							autocomplete="off"
+							:disabled="form.clear_git_credentials"
+						/>
+					</ElFormItem>
+				</ElCol>
+				<ElCol
+					:xs="24"
+					:sm="12"
+				>
+					<ElFormItem label="Git token / пароль">
+						<ElInput
+							v-model="form.git_token"
+							type="password"
+							show-password
+							autocomplete="new-password"
+							:disabled="form.clear_git_credentials"
+						/>
+					</ElFormItem>
+				</ElCol>
+			</ElRow>
+			<ElFormItem v-if="gitConfigured">
+				<ElCheckbox
+					v-model="form.clear_git_credentials"
+					@change="
+						form.git_username = '';
+						form.git_token = '';
+					"
+					>Удалить Git credentials</ElCheckbox
+				>
+			</ElFormItem>
+			<ElRow :gutter="16">
+				<ElCol
+					:xs="24"
+					:sm="12"
+				>
+					<ElFormItem label="Целевая ветка">
+						<ElInput v-model="form.target_branch" />
+					</ElFormItem>
+				</ElCol>
+				<ElCol
+					:xs="24"
+					:sm="12"
+				>
+					<ElFormItem label="Артефакты (glob)">
+						<ElInput v-model="form.artifact_glob" />
+					</ElFormItem>
+				</ElCol>
+			</ElRow>
+			<ElFormItem :label="`Секрет вебхука ${form.id ? '(пусто — сохранить прежний)' : ''}`">
+				<div class="webhook-secret-field">
 					<ElInput
 						v-model="form.webhook_secret"
 						show-password
 						type="password"
-					/><ElButton @click="secret">Создать</ElButton>
-				</div></label
-			><label
-				>Команда сборки<ElInput
+					/>
+					<ElButton
+						native-type="button"
+						@click="secret"
+						>Создать</ElButton
+					>
+				</div>
+			</ElFormItem>
+			<ElFormItem label="Команда сборки">
+				<ElInput
 					v-model="form.build_command"
 					type="textarea"
-			/></label>
+				/>
+			</ElFormItem>
 			<h3>Go-модули</h3>
 			<p class="muted">Пустое поле наследует настройку сервера, затем значение Go в образе. Значения доступны сборке через go env. URL — без логина и токена.</p>
-			<label
-				>GOPROXY<ElInput
+			<ElFormItem label="GOPROXY">
+				<ElInput
 					v-model="form.go_proxy"
 					name="go_proxy"
 					placeholder="https://proxy.company.local,direct"
-			/></label>
-			<label
-				>GONOPROXY<ElInput
+				/>
+			</ElFormItem>
+			<ElFormItem label="GONOPROXY">
+				<ElInput
 					v-model="form.go_no_proxy"
 					name="go_no_proxy"
 					placeholder="git.company.local/*"
-			/></label>
-			<label
-				>GONOSUMDB<ElInput
+				/>
+			</ElFormItem>
+			<ElFormItem label="GONOSUMDB">
+				<ElInput
 					v-model="form.go_no_sum_db"
 					name="go_no_sum_db"
 					placeholder="git.company.local/*"
-			/></label>
+				/>
+			</ElFormItem>
 			<p class="muted">GONOPROXY загружает модули напрямую из Git. Для закрытого прокси укажите none; none также отключает унаследованные шаблоны GONOSUMDB.</p>
 			<h3>Развёртывание</h3>
 			<p>
@@ -278,7 +342,9 @@
 			/>
 			<template v-if="!form.environments">
 				<template v-if="!isS3 || form.deploy_targets.length">
-					<ElCheckbox v-model="form.auto_rollback">Автоматически восстановить текущую цель SSH при ошибке</ElCheckbox>
+					<ElFormItem>
+						<ElCheckbox v-model="form.auto_rollback">Автоматически восстановить текущую цель SSH при ошибке</ElCheckbox>
+					</ElFormItem>
 					<HealthCheckEditor v-model="form.health_check" />
 					<p class="muted">Общая HTTP-проверка применяется к каждой цели без собственной проверки. При откате проверяется и восстановленная версия.</p>
 				</template>
@@ -291,8 +357,8 @@
 					:servers="availableSSHServers"
 				/>
 				<template v-if="!form.deploy_targets.length">
-					<label
-						>Сервер для деплоя<ElSelect
+					<ElFormItem label="Сервер для деплоя">
+						<ElSelect
 							v-model="deployServerSelection"
 							clearable
 							:value-on-clear="null"
@@ -307,8 +373,9 @@
 								:key="s.id"
 								:label="s.kind === 's3' ? `${s.name} (S3: ${s.s3_bucket})` : `${s.name} (${s.user}@${s.host}:${s.port})`"
 								:value="s.id"
-							/> </ElSelect
-					></label>
+							/>
+						</ElSelect>
+					</ElFormItem>
 					<p
 						v-if="isS3"
 						class="muted"
@@ -328,38 +395,75 @@
 					>
 						Можно указать SSH-подключение вручную. Пустой хост отключает деплой.
 					</p>
-					<div class="form-row">
-						<label v-if="!form.deploy_server_id">Хост<ElInput v-model="form.deploy_host" /></label
-						><label v-if="!form.deploy_server_id"
-							>Порт<ElInputNumber
-								v-model="form.deploy_port"
-								:min="1"
-								:max="65535"
-						/></label>
-					</div>
-					<div class="form-row">
-						<label v-if="!form.deploy_server_id">Пользователь<ElInput v-model="form.deploy_user" /></label
-						><label
-							>{{ isS3 ? 'Префикс объектов (можно пустой)' : 'Путь'
-							}}<ElInput
-								v-model="form.deploy_path"
-								:placeholder="isS3 ? 'releases/myapp/' : '/opt/myapp/bin'"
-						/></label>
-					</div>
-					<label v-if="!isS3"
-						>Systemd-служба<ElInput
-							v-model="form.service_name"
-							placeholder="myapp.service" /></label
-					><ElCheckbox
+					<ElRow :gutter="16">
+						<ElCol
+							:xs="24"
+							:sm="12"
+							v-if="!form.deploy_server_id"
+						>
+							<ElFormItem label="Хост">
+								<ElInput v-model="form.deploy_host" />
+							</ElFormItem>
+						</ElCol>
+						<ElCol
+							:xs="24"
+							:sm="12"
+							v-if="!form.deploy_server_id"
+						>
+							<ElFormItem label="Порт">
+								<ElInputNumber
+									v-model="form.deploy_port"
+									:min="1"
+									:max="65535"
+								/>
+							</ElFormItem>
+						</ElCol>
+					</ElRow>
+					<ElRow :gutter="16">
+						<ElCol
+							:xs="24"
+							:sm="12"
+							v-if="!form.deploy_server_id"
+						>
+							<ElFormItem label="Пользователь">
+								<ElInput v-model="form.deploy_user" />
+							</ElFormItem>
+						</ElCol>
+						<ElCol
+							:xs="24"
+							:sm="12"
+						>
+							<ElFormItem :label="isS3 ? 'Префикс объектов (можно пустой)' : 'Путь'">
+								<ElInput
+									v-model="form.deploy_path"
+									:placeholder="isS3 ? 'releases/myapp/' : '/opt/myapp/bin'"
+								/>
+							</ElFormItem>
+						</ElCol>
+					</ElRow>
+					<ElFormItem
 						v-if="!isS3"
-						v-model="form.rootless"
-						>Использовать systemctl --user</ElCheckbox
-					><label v-if="!form.deploy_server_id"
-						>Приватный SSH-ключ (пусто — глобальный/текущий)<ElInput
+						label="Systemd-служба"
+					>
+						<ElInput
+							v-model="form.service_name"
+							placeholder="myapp.service"
+						/>
+					</ElFormItem>
+					<ElFormItem v-if="!isS3">
+						<ElCheckbox v-model="form.rootless">Использовать systemctl --user</ElCheckbox>
+					</ElFormItem>
+					<ElFormItem
+						v-if="!form.deploy_server_id"
+						label="Приватный SSH-ключ (пусто — глобальный/текущий)"
+					>
+						<ElInput
 							v-model="form.ssh_key"
 							type="textarea"
-							:rows="3" /></label
-				></template>
+							:rows="3"
+						/>
+					</ElFormItem>
+				</template>
 			</template>
 			<ElButton
 				native-type="submit"
@@ -367,7 +471,7 @@
 				:loading="busy"
 				>Сохранить проект</ElButton
 			>
-		</form>
+		</ElForm>
 	</section>
 </template>
 
@@ -375,10 +479,32 @@
 	.project-form {
 		max-width: 900px;
 	}
-	.form-row label > .el-input-number {
+	.project-form :deep(label) {
+		margin: 0;
+		font-size: var(--el-font-size-base);
+	}
+	.project-form :deep(.el-form-item__label) {
+		height: auto;
+		line-height: 1.5;
+		margin-bottom: 8px;
+	}
+	.project-form :deep(.el-col),
+	.project-form :deep(.el-form-item__content) {
+		min-width: 0;
+	}
+	.project-form :deep(.el-input-number) {
+		max-width: 100%;
+	}
+	.webhook-secret-field {
 		display: flex;
+		gap: 8px;
+		width: 100%;
+	}
+	.webhook-secret-field > .el-input {
+		min-width: 0;
 	}
 	.project-form :deep(.el-checkbox) {
+		display: inline-flex;
 		height: auto;
 		max-width: 100%;
 		white-space: normal;

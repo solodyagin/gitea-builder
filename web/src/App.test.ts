@@ -5,9 +5,9 @@ import App from './App.vue';
 import { http } from './api';
 
 const state = vi.hoisted(() => ({ auth: {} as { user: { id: number; username: string; role: string } | null; isAdmin: boolean }, route: {} as { path: string } }));
-vi.mock('./api', () => ({ http: { get: vi.fn() } }));
+vi.mock('./api', () => ({ http: { get: vi.fn<typeof http.get>() } }));
 vi.mock('./stores/auth', () => ({ useAuthStore: () => state.auth }));
-vi.mock('vue-router', () => ({ useRoute: () => state.route, useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('vue-router', () => ({ useRoute: () => state.route, useRouter: () => ({ push: vi.fn<() => void>() }) }));
 
 function renderApp() {
 	return mount(App, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, RouterView: true, AppIcon: true } } });

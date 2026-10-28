@@ -10,7 +10,7 @@ Self-hosted CI/CD для Gitea: Go API, персистентная очеред�
 
 ```sh
 mkdir -p secrets
-docker build -f build/builder/Dockerfile -t gitea-builder:2026-10-27.1 .
+docker build -f build/builder/Dockerfile -t gitea-builder:2026-10-28.1 .
 docker compose up --build -d
 # Показать сгенерированный пароль администратора:
 docker compose run --rm --no-deps --entrypoint cat secrets-init /secrets/admin_password
@@ -28,7 +28,7 @@ Gitea доступен на `http://localhost:3000`. Завершите нача
 
 ## Локальная установка
 
-Зависимости: Go **1.27+**, C-компилятор (SQLite использует CGO), Node.js 22+, pnpm 11.25+, Docker 20.10+ с совместимым API. На Debian/Ubuntu установите `build-essential`, `git`, `ca-certificates`; Docker установите по официальной инструкции дистрибутива.
+Зависимости: Go **1.27+**, C-компилятор (SQLite использует CGO), Node.js 24.15+, pnpm 11.25+, Docker 20.10+ с совместимым API. На Debian/Ubuntu установите `build-essential`, `git`, `ca-certificates`; Docker установите по официальной инструкции дистрибутива.
 
 ```sh
 make init                      # config.yaml, .env, secrets/; существующие не изменяет
@@ -154,7 +154,7 @@ queue:
   task_timeout: 30m
 builder:
   docker_host: unix:///var/run/docker.sock
-  image: gitea-builder:2026-10-27.1
+  image: gitea-builder:2026-10-28.1
   container_user: root
   artifacts_dir: ./data/artifacts
   enable_cache: true # Устаревшее поле совместимости, не влияет на выполнение

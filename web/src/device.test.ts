@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http } from './api';
 import { useDeviceLogin } from './device';
 
-vi.mock('./api', () => ({ http: { get: vi.fn(), post: vi.fn() }, errorText: (error: unknown) => String(error) }));
+vi.mock('./api', () => ({ http: { get: vi.fn<typeof http.get>(), post: vi.fn<typeof http.post>() }, errorText: (error: unknown) => String(error) }));
 
 const authorization = {
 	flow_id: 'opaque-flow',
@@ -23,7 +23,7 @@ afterEach(() => vi.useRealTimers());
 
 /** Монтирует composable с настоящим жизненным циклом Vue. */
 function setup() {
-	const complete = vi.fn().mockResolvedValue(undefined);
+	const complete = vi.fn<(token: string) => Promise<void>>().mockResolvedValue(undefined);
 	let device!: ReturnType<typeof useDeviceLogin>;
 	const wrapper = mount(
 		defineComponent({

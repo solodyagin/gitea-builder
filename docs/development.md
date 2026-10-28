@@ -6,7 +6,7 @@
 ## Зависимости
 
 Версия Go указана в `go.mod` (сейчас 1.27). Нужны C-компилятор для SQLite/CGO,
-Git, Node.js 22+, pnpm 11.25+, Docker для настоящих сборок и контейнерных E2E.
+Git, Node.js 24.15+, pnpm 11.25+, Docker для настоящих сборок и контейнерных E2E.
 Для тестов SCP нужен `scp` из OpenSSH client. Требования Compose — 2.20+.
 
 ## Первый запуск
@@ -40,6 +40,7 @@ pnpm --dir web dev
 ## Проверки
 
 ```sh
+pnpm --dir web type-check
 make test-web
 make check-docs
 make lint
@@ -48,6 +49,15 @@ make builder-image
 pnpm --dir web exec playwright install chromium
 make test-e2e
 ```
+
+Frontend использует отдельные TypeScript projects для приложения, конфигураций,
+Vitest и Playwright. `pnpm --dir web lint` последовательно проверяет документацию,
+Oxlint, ESLint и форматирование без изменения файлов. Для явного исправления
+используйте `pnpm --dir web lint:fix`, для форматирования — `pnpm --dir web format`.
+`build-only` собирает SPA без проверок; обычный `build` обязательно проверяет
+документацию и типы. TypeScript закреплён на версии 6 для совместимости
+с `typescript-eslint`; Node.js используется из ветки 24. Рекомендуемые расширения
+редактора перечислены в `web/.vscode`.
 
 Go-тесты запускаются с race detector; порог покрытия queue/builder/deployer — 70%.
 Контейнерные E2E требуют Docker и загрузки образов. Playwright поднимает отдельный

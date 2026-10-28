@@ -3,6 +3,9 @@
     "dbaeumer.vscode-eslint",
     "editorconfig.editorconfig",
     "esbenp.prettier-vscode",
-    "vue.volar"
+    "vue.volar",
+    "vitest.explorer",
+    "ms-playwright.playwright",
+    "oxc.oxc-vscode"
   ]
 }
