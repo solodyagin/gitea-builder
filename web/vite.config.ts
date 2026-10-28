@@ -1,33 +1,47 @@
-import { defineConfig } from 'vitest/config';
+import { fileURLToPath, URL } from 'node:url';
+
+import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import vueDevTools from 'vite-plugin-vue-devtools';
 
 import Components from 'unplugin-vue-components/vite';
 import AutoImport from 'unplugin-auto-import/vite';
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers';
 
-export default defineConfig({
-	plugins: [
-		vue(),
-		AutoImport({
-			resolvers: [ElementPlusResolver()],
-		}),
-		Components({
-			resolvers: [ElementPlusResolver()],
-		}),
-	],
+// https://vitejs.dev/config/
+export default defineConfig(({ mode }) => {
+	const env = loadEnv(mode, process.cwd(), '');
 
-	server: {
-		fs: { allow: ['.', '../docs', '../configs/config.example.yaml', '../examples/prometheus.yml', '../examples/myapp.service'] },
-		proxy: {
-			'/api': {
-				target: 'http://localhost:8080',
-				ws: true,
+	return {
+		plugins: [
+			vue(),
+			vueDevTools(),
+			AutoImport({
+				resolvers: [ElementPlusResolver()],
+			}),
+			Components({
+				resolvers: [ElementPlusResolver()],
+			}),
+		],
+
+		resolve: {
+			alias: {
+				'@': fileURLToPath(new URL('./src', import.meta.url)),
 			},
 		},
-	},
 
-	test: {
-		environment: 'jsdom',
-		include: ['src/**/*.test.ts'],
-	},
+		server: {
+			fs: {
+				allow: ['.', '../docs', '../configs/config.example.yaml', '../examples/prometheus.yml', '../examples/myapp.service'],
+			},
+			proxy: {
+				[env.VITE_APP_API]: {
+					target: env.VITE_APP_DEV_SERVER,
+					changeOrigin: true,
+					secure: false,
+					ws: true,
+				},
+			},
+		},
+	};
 });
