@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { http } from '../api';
+import { http } from '@/api';
 import { useBuildsStore } from './builds';
 
-vi.mock('../api', () => ({ http: { get: vi.fn<typeof http.get>() } }));
+vi.mock('@/api', () => ({ http: { get: vi.fn<typeof http.get>() } }));
 
 beforeEach(() => {
 	setActivePinia(createPinia());

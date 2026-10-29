@@ -3,7 +3,7 @@
 	import { useRouter } from 'vue-router';
 	import { http, errorText } from '../api';
 	import { useAuthStore } from '../stores/auth';
-	import { useTheme } from '../theme';
+	import { useTheme } from '../composables/theme.ts';
 	import DeployServers from '../components/DeployServers.vue';
 	import StorageSettings from '../components/StorageSettings.vue';
 
@@ -37,52 +37,34 @@
 	<section class="page">
 		<div class="eyebrow">WORKSPACE / ПРЕДПОЧТЕНИЯ</div>
 		<h1>Настройки</h1>
+
 		<DeployServers v-if="auth.isAdmin" />
+
 		<StorageSettings v-if="auth.isAdmin" />
+
 		<div class="settings-card">
 			<h2>Внешний вид</h2>
-			<ElSwitch
-				v-model="dark"
-				active-text="Тёмная тема"
-			/>
+			<ElSwitch v-model="dark" active-text="Тёмная тема" />
 		</div>
+
 		<div class="settings-card">
 			<h2>Смена пароля</h2>
 			<p class="muted">После смены пароля все сеансы будут завершены.</p>
-			<ElAlert
-				v-if="error"
-				:title="error"
-				type="error"
-			/>
-			<form @submit.prevent="save">
-				<label>Текущий пароль</label
-				><ElInput
-					v-model="current"
-					type="password"
-					show-password
-					autocomplete="current-password"
-				/><label>Новый пароль (не менее 12 символов)</label
-				><ElInput
-					v-model="password"
-					type="password"
-					show-password
-					autocomplete="new-password"
-					minlength="12"
-				/><ElButton
-					native-type="submit"
-					type="primary"
-					:loading="busy"
-					>Сменить пароль</ElButton
-				>
-			</form>
+			<ElAlert v-if="error" :title="error" type="error" />
+			<ElForm label-position="top" @submit.prevent="save">
+				<ElFormItem label="Текущий пароль">
+					<ElInput v-model="current" type="password" show-password autocomplete="current-password" />
+				</ElFormItem>
+				<ElFormItem label="Новый пароль (не менее 12 символов)">
+					<ElInput v-model="password" type="password" show-password autocomplete="new-password" minlength="12" />
+				</ElFormItem>
+				<ElButton native-type="submit" type="primary" :loading="busy"> Сменить пароль </ElButton>
+			</ElForm>
 		</div>
+
 		<div class="settings-card">
 			<h2>Уведомления</h2>
-			<RouterLink
-				class="help-context"
-				to="/help/notifications"
-				>Настройка SMTP и webhook-уведомлений</RouterLink
-			>
+			<RouterLink class="help-context" to="/help/notifications">Настройка SMTP и webhook-уведомлений</RouterLink>
 			<p class="muted">Администратор задаёт SMTP и webhook-каналы в конфигурации сервера. Подписки на события находятся в разделе «Уведомления» каждого проекта.</p>
 		</div>
 	</section>

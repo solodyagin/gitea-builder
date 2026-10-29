@@ -50,8 +50,5 @@
 </script>
 
 <template>
-	<FontAwesomeIcon
-		:icon="icons[name]"
-		aria-hidden="true"
-	/>
+	<FontAwesomeIcon :icon="icons[name]" class="fa-fw" aria-hidden="true" />
 </template>

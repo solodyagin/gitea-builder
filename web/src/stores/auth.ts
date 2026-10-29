@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
-import { http, refreshToken } from '../api';
-import type { User, Project, Build } from '../types';
+import { http, refreshToken } from '@/api';
+import type { User, Project, Build } from '@/types';
 
 /** Хранит текущего пользователя и доступные ему действия в интерфейсе. */
 export const useAuthStore = defineStore('auth', () => {

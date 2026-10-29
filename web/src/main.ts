@@ -6,20 +6,20 @@ import ElementPlus from 'element-plus';
 import 'element-plus/dist/index.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 
-import App from './App.vue';
-import Login from './views/Login.vue';
-import Builds from './views/Builds.vue';
-import Detail from './views/Detail.vue';
-import Projects from './views/Projects.vue';
-import ProjectForm from './views/ProjectForm.vue';
-import Notifications from './views/Notifications.vue';
-import Settings from './views/Settings.vue';
-import Users from './views/Users.vue';
-import AuthEvents from './views/AuthEvents.vue';
-import AuditEvents from './views/AuditEvents.vue';
-import { useAuthStore } from './stores/auth';
-import { initializeTheme } from './theme';
-import './style.css';
+import App from '@/App.vue';
+import Login from '@/views/Login.vue';
+import Builds from '@/views/Builds.vue';
+import Detail from '@/views/Detail.vue';
+import Projects from '@/views/Projects.vue';
+import ProjectForm from '@/views/ProjectForm.vue';
+import Notifications from '@/views/Notifications.vue';
+import Settings from '@/views/Settings.vue';
+import Users from '@/views/Users.vue';
+import AuthEvents from '@/views/AuthEvents.vue';
+import AuditEvents from '@/views/AuditEvents.vue';
+import { useAuthStore } from '@/stores/auth';
+import { initializeTheme } from '@/composables/theme.ts';
+import '@/assets/style.css';
 
 const pinia = createPinia();
 

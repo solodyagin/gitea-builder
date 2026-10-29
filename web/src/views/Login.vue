@@ -1,15 +1,12 @@
 <script setup lang="ts">
-	import AppIcon from '../components/AppIcon.vue';
 	import { ref } from 'vue';
 	import { useRouter } from 'vue-router';
-	import { useAuthStore } from '../stores/auth';
-	import { errorText } from '../api';
-	import { useDeviceLogin } from '../device';
+	import { useAuthStore } from '@/stores/auth';
+	import { errorText } from '@/api';
+	import { useDeviceLogin } from '@/composables/device';
+	import AppIcon from '@/components/AppIcon.vue';
 
-	const username = ref('');
-	const password = ref('');
-	const error = ref('');
-	const busy = ref(false);
+	// Composables
 	const router = useRouter();
 	const auth = useAuthStore();
 	const device = useDeviceLogin(async (token) => {
@@ -17,6 +14,15 @@
 		await router.push('/builds');
 	});
 	const { enabled: zitadelEnabled, authorization, error: deviceError, busy: deviceBusy } = device;
+
+	// Refs
+	const username = ref('');
+	const password = ref('');
+	const error = ref('');
+	const busy = ref(false);
+
+	// Consts
+	const appTitle = import.meta.env.VITE_APP_TITLE;
 
 	/** Выполняет вход и переводит пользователя к списку сборок. */
 	async function submit() {
@@ -38,13 +44,8 @@
 	<div class="login-page">
 		<div class="login-intro">
 			<div class="brand">
-				<img
-					class="brand-mark"
-					src="/favicon.svg"
-					alt=""
-					width="32"
-					height="32"
-				/>Gitea Builder
+				<img class="brand-mark" src="/favicon.svg" alt="" width="32" height="32" />
+				{{ appTitle }}
 			</div>
 			<div>
 				<span class="eyebrow">ОТ КОММИТА ДО ПРОДАКШЕНА</span>
@@ -57,68 +58,26 @@
 			<span class="eyebrow">ДОБРО ПОЖАЛОВАТЬ</span>
 			<h2>Вход в рабочее пространство</h2>
 			<p class="muted">Используйте учётную запись Gitea Builder.</p>
-			<ElAlert
-				v-if="error"
-				:title="error"
-				type="error"
-				:closable="false"
-			/>
+			<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 			<form @submit.prevent="submit">
-				<label>Имя пользователя</label
-				><ElInput
-					id="username"
-					v-model="username"
-					autocomplete="username"
-					size="large"
-					required
-				/><label>Пароль</label
-				><ElInput
-					id="password"
-					v-model="password"
-					type="password"
-					autocomplete="current-password"
-					show-password
-					size="large"
-					required
-				/><ElButton
-					native-type="submit"
-					type="primary"
-					size="large"
-					:loading="busy"
-					>Войти <AppIcon name="right"
-				/></ElButton>
+				<label>Имя пользователя</label>
+				<ElInput id="username" v-model="username" autocomplete="username" size="large" required />
+				<label>Пароль</label>
+				<ElInput id="password" v-model="password" type="password" autocomplete="current-password" show-password size="large" required />
+				<ElButton native-type="submit" type="primary" size="large" :loading="busy">Войти <AppIcon name="right" /></ElButton>
 			</form>
-			<div
-				v-if="zitadelEnabled"
-				class="device-login"
-			>
-				<ElButton
-					:disabled="busy"
-					:loading="deviceBusy && !authorization"
-					@click="device.start"
-					>Войти через Zitadel</ElButton
-				>
-				<div
-					v-if="authorization"
-					role="status"
-				>
+			<div v-if="zitadelEnabled" class="device-login">
+				<ElButton :disabled="busy" :loading="deviceBusy && !authorization" @click="device.start">Войти через Zitadel</ElButton>
+				<div v-if="authorization" role="status">
 					<p>Откройте Zitadel и подтвердите код:</p>
 					<p class="device-code">{{ authorization.user_code }}</p>
-					<a
-						:href="authorization.verification_uri_complete || authorization.verification_uri"
-						target="_blank"
-						rel="noopener noreferrer"
-						>Открыть Zitadel <AppIcon name="external"
-					/></a>
+					<a :href="authorization.verification_uri_complete || authorization.verification_uri" target="_blank" rel="noopener noreferrer">
+						Открыть Zitadel <AppIcon name="external" />
+					</a>
 					<p class="muted">Ожидаем подтверждения. Введите этот код только для начатого вами входа.</p>
 					<ElButton @click="device.cancel">Отменить вход</ElButton>
 				</div>
-				<ElAlert
-					v-if="deviceError"
-					:title="deviceError"
-					type="error"
-					:closable="false"
-				/>
+				<ElAlert v-if="deviceError" :title="deviceError" type="error" :closable="false" />
 			</div>
 			<p class="hint">Учётная запись администратора создаётся при первом запуске сервера.</p>
 		</div>

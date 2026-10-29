@@ -2,20 +2,28 @@
 	import { ref, watch } from 'vue';
 	import { useRouter } from 'vue-router';
 	import { ElMessageBox } from 'element-plus';
-	import type { Project, Release } from '../types';
-	import { http, errorText } from '../api';
-	import { useAuthStore } from '../stores/auth';
-	import { useLive } from '../live';
+	import type { Project, Release } from '@/types';
+	import { http, errorText } from '@/api';
+	import { useAuthStore } from '@/stores/auth';
+	import { useLive } from '@/composables/live';
 
-	const props = defineProps<{ project: Project }>();
+	// Composables
 	const router = useRouter();
 	const auth = useAuthStore();
+
+	// Props
+	const props = defineProps<{ project: Project }>();
+
+	// Refs
 	const releases = ref<Release[]>([]);
 	const error = ref('');
 	const busy = ref(false);
 	const cursor = ref('');
 	const environment = ref('');
+
+	// Consts & vars
 	let generation = 0;
+
 	const labels: Record<string, string> = {
 		pending: 'Ожидает',
 		deploying: 'Развёртывается',
@@ -101,96 +109,47 @@
 		},
 		{ immediate: true }
 	);
+
 	useLive(() => load());
 </script>
 
 <template>
-	<section
-		class="steps-panel release-history"
-		aria-label="История релизов"
-	>
+	<section class="steps-panel release-history" aria-label="История релизов">
 		<h2>Релизы SSH</h2>
-		<label
-			>Окружение релизов<ElSelect
-				v-model="environment"
-				@change="load()"
-			>
-				<ElOption
-					label="Все окружения"
-					value=""
-				/><ElOption
-					label="Staging"
-					value="staging"
-				/><ElOption
-					label="Production"
-					value="production"
-				/> </ElSelect
-		></label>
-		<ElAlert
-			v-if="error"
-			:title="error"
-			type="error"
-			:closable="false"
-		/>
-		<p
-			v-if="!releases.length && !error"
-			class="muted"
-		>
-			Релиз появится после запуска SSH-деплоя.
-		</p>
-		<div
-			v-for="release in releases"
-			:key="release.id"
-			class="release-card"
-		>
+		<ElFormItem label="Окружение релизов">
+			<ElSelect v-model="environment" @change="load()">
+				<ElOption label="Все окружения" value="" />
+				<ElOption label="Staging" value="staging" />
+				<ElOption label="Production" value="production" />
+			</ElSelect>
+		</ElFormItem>
+		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
+		<p v-if="!releases.length && !error" class="muted">Релиз появится после запуска SSH-деплоя.</p>
+		<div v-for="release in releases" :key="release.id" class="release-card">
 			<p>
 				<strong>Релиз #{{ release.id }}</strong> · {{ release.environment || 'Без окружения' }} · {{ labels[release.status] || release.status }} ·
 				<code>{{ release.commit_sha.slice(0, 12) }}</code> ·
 				<RouterLink :to="`/builds/${release.build_id}`">Задание #{{ release.build_id }}</RouterLink>
 			</p>
-			<p
-				v-if="release.pinned"
-				class="muted"
-			>
-				Закреплён: артефакты защищены от очистки
-			</p>
-			<p
-				v-if="release.artifacts_expired_at"
-				class="muted"
-			>
-				Артефакты удалены по политике хранения
-			</p>
-			<p
-				v-if="release.source_release_id"
-				class="muted"
-			>
-				Артефакты релиза #{{ release.source_release_id }}, без пересборки
-			</p>
+			<p v-if="release.pinned" class="muted">Закреплён: артефакты защищены от очистки</p>
+			<p v-if="release.artifacts_expired_at" class="muted">Артефакты удалены по политике хранения</p>
+			<p v-if="release.source_release_id" class="muted">Артефакты релиза #{{ release.source_release_id }}, без пересборки</p>
 			<ul>
-				<li
-					v-for="(target, index) in release.targets"
-					:key="index"
-				>
+				<li v-for="(target, index) in release.targets" :key="index">
 					{{ target.host }}:{{ target.deploy_path }} · {{ target.service_name }} — {{ labels[target.status] || target.status }}
 				</li>
 			</ul>
 			<details>
 				<summary>Артефакты и SHA-256</summary>
 				<ul>
-					<li
-						v-for="artifact in release.artifacts"
-						:key="artifact.path"
-					>
+					<li v-for="artifact in release.artifacts" :key="artifact.path">
 						{{ artifact.path }} · {{ artifact.size }} байт · <code>{{ artifact.sha256 }}</code>
 					</li>
 				</ul>
 			</details>
-			<ElButton
-				v-if="auth.canManage(project) && release.status === 'success' && !release.artifacts_expired_at"
-				:disabled="busy"
-				@click="pin(release)"
-				>{{ release.pinned ? 'Снять закрепление' : 'Закрепить релиз' }}</ElButton
-			>
+			<ElButton v-if="auth.canManage(project) && release.status === 'success' && !release.artifacts_expired_at" :disabled="busy" @click="pin(release)">
+				{{ release.pinned ? 'Снять закрепление' : 'Закрепить релиз' }}
+			</ElButton>
 			<ElButton
 				v-if="
 					auth.canRun(project) &&
@@ -201,20 +160,18 @@
 				"
 				:disabled="busy"
 				@click="rollback(release)"
-				>Откатить к этому релизу</ElButton
 			>
+				Откатить к этому релизу
+			</ElButton>
 			<ElButton
 				v-if="auth.canManage(project) && project.environments && release.environment === 'staging' && release.status === 'success' && !release.artifacts_expired_at"
 				:disabled="busy"
 				@click="promote(release)"
-				>Продвинуть в production</ElButton
 			>
+				Продвинуть в production
+			</ElButton>
 		</div>
-		<ElButton
-			v-if="cursor"
-			@click="load(true)"
-			>Показать ещё</ElButton
-		>
+		<ElButton v-if="cursor" @click="load(true)"> Показать ещё </ElButton>
 	</section>
 </template>
 

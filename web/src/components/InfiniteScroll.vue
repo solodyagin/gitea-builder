@@ -20,10 +20,7 @@
 </script>
 
 <template>
-	<div
-		ref="el"
-		class="load-more"
-	>
+	<div ref="el" class="load-more">
 		<slot />
 	</div>
 </template>

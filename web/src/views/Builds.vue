@@ -1,26 +1,31 @@
 <script setup lang="ts">
-	import AppIcon from '../components/AppIcon.vue';
 	import { computed, onMounted, reactive, ref, watch } from 'vue';
 	import { useRouter } from 'vue-router';
 	import { ElMessage } from 'element-plus';
-	import { http, errorText } from '../api';
-	import { useBuildsStore } from '../stores/builds';
-	import { useAuthStore } from '../stores/auth';
-	import { useLive } from '../live';
-	import { duration, type Project, type Build } from '../types';
-	import BuildStatusBadge from '../components/BuildStatusBadge.vue';
-	import InfiniteScroll from '../components/InfiniteScroll.vue';
+	import { http, errorText } from '@/api';
+	import { useBuildsStore } from '@/stores/builds';
+	import { useAuthStore } from '@/stores/auth';
+	import { useLive } from '@/composables/live';
+	import { duration, type Project, type Build } from '@/types';
+	import AppIcon from '@/components/AppIcon.vue';
+	import BuildStatusBadge from '@/components/BuildStatusBadge.vue';
+	import InfiniteScroll from '@/components/InfiniteScroll.vue';
 
+	// Composables
 	const store = useBuildsStore();
 	const auth = useAuthStore();
 	const router = useRouter();
+	const live = useLive(() => store.update());
+
+	// Refs
 	const projects = ref<Project[]>([]);
 	const error = ref('');
 	const trigger = ref(false);
 	const triggerProject = ref<number>();
 	const triggering = ref(false);
 	const filters = reactive({ project_id: '', status: '', environment: '', branch: '', from: '', to: '' });
-	const live = useLive(() => store.update());
+
+	// Computed
 	const runnableProjects = computed(() => projects.value.filter(auth.canRun));
 	const running = computed(() => store.items.filter((b) => b.status === 'running').length);
 
@@ -102,21 +107,11 @@
 				<div class="eyebrow">PIPELINES / ОБЗОР</div>
 				<h1>
 					Сборки
-					<span
-						class="live-state"
-						:class="{ online: live }"
-						><AppIcon name="circle" /> {{ live ? 'Live' : 'Переподключение' }}</span
-					>
+					<span class="live-state" :class="{ online: live }"><AppIcon name="circle" /> {{ live ? 'Live' : 'Переподключение' }}</span>
 				</h1>
 				<p class="muted">Отслеживайте путь каждого коммита до развёртывания.</p>
 			</div>
-			<ElButton
-				v-if="runnableProjects.length"
-				type="primary"
-				size="large"
-				@click="trigger = true"
-				><AppIcon name="plus" /> Запустить сборку</ElButton
-			>
+			<ElButton v-if="runnableProjects.length" type="primary" size="large" @click="trigger = true"><AppIcon name="plus" /> Запустить сборку</ElButton>
 		</div>
 		<div class="summary-grid">
 			<div>
@@ -137,86 +132,33 @@
 			</div>
 		</div>
 		<div class="filters">
-			<ElSelect
-				v-model="filters.project_id"
-				placeholder="Все проекты"
-				clearable
-				><ElOption
-					v-for="p in projects"
-					:key="p.id"
-					:label="p.name"
-					:value="String(p.id)" /></ElSelect
-			><ElSelect
-				v-model="filters.status"
-				placeholder="Все статусы"
-				clearable
-				><ElOption
-					v-for="s in ['pending', 'running', 'success', 'failed', 'cancelled', 'cancel_requested']"
-					:key="s"
-					:label="s"
-					:value="s" /></ElSelect
-			><ElSelect
-				v-model="filters.environment"
-				placeholder="Окружение"
-				clearable
-				aria-label="Окружение сборок"
-				><ElOption
-					label="Staging"
-					value="staging" /><ElOption
-					label="Production"
-					value="production" /></ElSelect
-			><ElInput
-				v-model="filters.branch"
-				placeholder="Ветка"
-				clearable
-			/><input
-				v-model="filters.from"
-				type="datetime-local"
-				aria-label="С даты"
-			/><input
+			<ElSelect v-model="filters.project_id" placeholder="Все проекты" clearable><ElOption v-for="p in projects" :key="p.id" :label="p.name" :value="String(p.id)" /></ElSelect
+			><ElSelect v-model="filters.status" placeholder="Все статусы" clearable
+				><ElOption v-for="s in ['pending', 'running', 'success', 'failed', 'cancelled', 'cancel_requested']" :key="s" :label="s" :value="s" /></ElSelect
+			><ElSelect v-model="filters.environment" placeholder="Окружение" clearable aria-label="Окружение сборок"
+				><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect
+			><ElInput v-model="filters.branch" placeholder="Ветка" clearable /><input v-model="filters.from" type="datetime-local" aria-label="С даты" /><input
 				v-model="filters.to"
 				type="datetime-local"
 				aria-label="По дату"
 			/>
 		</div>
-		<ElAlert
-			v-if="error"
-			:title="error"
-			type="error"
-		/>
+		<ElAlert v-if="error" :title="error" type="error" />
 		<div class="section-heading">
 			<span>ИСТОРИЯ СБОРОК</span><span>Новые сверху <AppIcon name="down" /></span>
 		</div>
-		<div
-			v-if="!store.items.length && !store.busy"
-			class="empty"
-		>
+		<div v-if="!store.items.length && !store.busy" class="empty">
 			<span class="empty-icon"><AppIcon name="external" /></span>
 			<h2>Здесь начнётся история сборок</h2>
 			<p>Добавьте проект и отправьте push из Gitea<br />или запустите первую сборку вручную.</p>
-			<ElButton
-				v-if="auth.canCreateProjects"
-				@click="router.push('/projects')"
-				>Перейти к проектам</ElButton
-			>
+			<ElButton v-if="auth.canCreateProjects" @click="router.push('/projects')">Перейти к проектам</ElButton>
 		</div>
-		<article
-			v-for="b in store.items"
-			:key="b.id"
-			class="build-card"
-			:class="b.status"
-		>
+		<article v-for="b in store.items" :key="b.id" class="build-card" :class="b.status">
 			<div class="build-card-main">
 				<div class="build-head">
-					<RouterLink
-						:to="`/builds/${b.id}`"
-						class="build-name"
+					<RouterLink :to="`/builds/${b.id}`" class="build-name"
 						>{{ b.project.name }}
-						<small
-							v-if="b.environment"
-							class="muted"
-							>{{ b.environment }}</small
-						>
+						<small v-if="b.environment" class="muted">{{ b.environment }}</small>
 						<span class="muted">#{{ b.id }}</span></RouterLink
 					><BuildStatusBadge :status="b.status" />
 				</div>
@@ -228,73 +170,25 @@
 					><span>{{ new Date(b.queued_at).toLocaleString('ru') }}</span>
 				</div>
 				<div class="mini-steps">
-					<span
-						v-for="s in b.steps"
-						:key="s.id"
-						:class="s.status"
-						:title="`${s.name}: ${s.status}`"
-					/>
+					<span v-for="s in b.steps" :key="s.id" :class="s.status" :title="`${s.name}: ${s.status}`" />
 				</div>
 			</div>
 			<div class="build-card-side">
 				<span class="duration"><AppIcon name="clock" /> {{ duration(b.started_at, b.finished_at) }}</span>
 				<div>
-					<ElButton
-						v-if="auth.canCancel(b)"
-						size="small"
-						@click="action(b, 'cancel')"
-						>{{ b.status === 'running' ? 'Остановить' : 'Отменить задачу' }}</ElButton
-					><ElButton
-						v-if="auth.canRun(b.project) && ['failed', 'success', 'cancelled'].includes(b.status)"
-						size="small"
-						@click="action(b, 'retry')"
-						>Повторить</ElButton
-					><RouterLink
-						class="open-link"
-						:to="`/builds/${b.id}`"
-						>Открыть <AppIcon name="external"
-					/></RouterLink>
+					<ElButton v-if="auth.canCancel(b)" size="small" @click="action(b, 'cancel')">{{ b.status === 'running' ? 'Остановить' : 'Отменить задачу' }}</ElButton
+					><ElButton v-if="auth.canRun(b.project) && ['failed', 'success', 'cancelled'].includes(b.status)" size="small" @click="action(b, 'retry')">Повторить</ElButton
+					><RouterLink class="open-link" :to="`/builds/${b.id}`">Открыть <AppIcon name="external" /></RouterLink>
 				</div>
 			</div>
 		</article>
-		<InfiniteScroll
-			v-if="store.more"
-			@load="next"
-			><ElButton
-				:loading="store.busy"
-				@click="next"
-				>Загрузить ещё</ElButton
-			></InfiniteScroll
-		>
-		<p
-			v-else-if="store.items.length"
-			class="end-list"
-		>
-			Вся история загружена
-		</p>
+		<InfiniteScroll v-if="store.more" @load="next"><ElButton :loading="store.busy" @click="next">Загрузить ещё</ElButton></InfiniteScroll>
+		<p v-else-if="store.items.length" class="end-list">Вся история загружена</p>
 	</section>
-	<ElDialog
-		v-model="trigger"
-		title="Запуск сборки"
-		width="440px"
+	<ElDialog v-model="trigger" title="Запуск сборки" width="440px"
 		><p>Будет собран последний коммит целевой ветки проекта.</p>
-		<ElSelect
-			v-model="triggerProject"
-			placeholder="Выберите проект"
-			style="width: 100%"
-			><ElOption
-				v-for="p in runnableProjects"
-				:key="p.id"
-				:label="p.name"
-				:value="p.id" /></ElSelect
-		><template #footer
-			><ElButton
-				type="primary"
-				:disabled="!triggerProject"
-				:loading="triggering"
-				@click="start"
-				>Запустить</ElButton
-			></template
-		></ElDialog
+		<ElSelect v-model="triggerProject" placeholder="Выберите проект" style="width: 100%"
+			><ElOption v-for="p in runnableProjects" :key="p.id" :label="p.name" :value="p.id" /></ElSelect
+		><template #footer><ElButton type="primary" :disabled="!triggerProject" :loading="triggering" @click="start">Запустить</ElButton></template></ElDialog
 	>
 </template>

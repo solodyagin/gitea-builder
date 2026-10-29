@@ -1,21 +1,23 @@
 <script setup lang="ts">
-	import AppIcon from './AppIcon.vue';
-	import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 	import Convert from 'ansi-to-html';
+	import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 	import type { InputInstance } from 'element-plus';
-	import { http, errorText, accessToken } from '../api';
-	import { terminal, type Step, type LogLine } from '../types';
+	import { http, errorText, accessToken } from '@/api';
+	import { terminal, type Step, type LogLine } from '@/types';
+	import AppIcon from '@/components/AppIcon.vue';
 
 	const props = defineProps<{ buildId: number; step: Step }>();
-	const lines = ref<LogLine[]>([]),
-		query = ref(''),
-		error = ref(''),
-		live = ref(false),
-		truncated = ref(false),
-		follow = ref(true),
-		box = ref<HTMLElement>(),
-		loading = ref(false);
+
+	const lines = ref<LogLine[]>([]);
+	const query = ref('');
+	const error = ref('');
+	const live = ref(false);
+	const truncated = ref(false);
+	const follow = ref(true);
+	const box = ref<HTMLElement>();
+	const loading = ref(false);
 	const searchInput = ref<InputInstance>();
+
 	/** Перехватывает сочетание поиска и переводит фокус в фильтр журнала. */
 	function searchShortcut(e: KeyboardEvent) {
 		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
@@ -28,11 +30,13 @@
 	onUnmounted(() => window.removeEventListener('keydown', searchShortcut));
 
 	const ansi = new Convert({ escapeXML: true, newline: false });
+
 	const filtered = computed(() => lines.value.filter((l) => !query.value || l.line.toLowerCase().includes(query.value.toLowerCase())));
-	let source: EventSource | undefined,
-		generation = 0,
-		cursor = 0,
-		reconnect: ReturnType<typeof setTimeout> | undefined;
+
+	let source: EventSource | undefined;
+	let generation = 0;
+	let cursor = 0;
+	let reconnect: ReturnType<typeof setTimeout> | undefined;
 
 	/** Возобновляет автоматическую прокрутку к последним строкам. */
 	function resumeScroll() {
@@ -178,74 +182,33 @@
 <template>
 	<div class="log-panel">
 		<header>
-			<span
-				><strong>{{ step.name }}</strong>
-				<span
-					v-if="live"
-					class="log-live"
-					><AppIcon name="circle" /> LIVE</span
-				></span
-			>
+			<span>
+				<strong>{{ step.name }}</strong>
+				<span v-if="live" class="log-live"><AppIcon name="circle" />LIVE</span>
+			</span>
 			<div>
-				<ElButton
-					size="small"
-					@click="copy"
-					>Копировать</ElButton
-				><ElButton
-					size="small"
-					@click="download"
-					>Скачать</ElButton
-				>
+				<ElButton size="small" @click="copy">Копировать</ElButton>
+				<ElButton size="small" @click="download">Скачать</ElButton>
 			</div>
 		</header>
-		<ElInput
-			ref="searchInput"
-			v-model="query"
-			placeholder="Поиск по логу"
-			clearable
-		/><ElAlert
-			v-if="error"
-			:title="error"
-			type="error"
-		/><ElAlert
-			v-if="truncated"
-			title="Достигнут лимит 10 МБ. Дальнейший вывод не сохраняется."
-			type="warning"
-			:closable="false"
-		/>
-		<div
-			ref="box"
-			class="log-output"
-			@scroll="onScroll"
-		>
-			<p
-				v-if="!lines.length"
-				class="muted"
-			>
+		<ElInput ref="searchInput" v-model="query" placeholder="Поиск по логу" clearable />
+		<ElAlert v-if="error" :title="error" type="error" />
+		<ElAlert v-if="truncated" title="Достигнут лимит 10 МБ. Дальнейший вывод не сохраняется." type="warning" :closable="false" />
+		<div ref="box" class="log-output" @scroll="onScroll">
+			<p v-if="!lines.length" class="muted">
 				{{ props.step.log_expired_at ? 'Логи удалены по политике хранения' : loading ? 'Загрузка логов…' : 'Ожидание вывода шага…' }}
 			</p>
-			<div
-				v-for="(l, i) in filtered"
-				:key="i"
-				class="log-line"
-			>
-				<span class="line-number">{{ i + 1 }}</span
-				><time>{{ new Date(l.ts).toLocaleTimeString() }}</time>
-				<pre
-					:class="l.stream"
-					v-html="ansi.toHtml(l.line)"
-				/>
+			<div v-for="(l, i) in filtered" :key="i" class="log-line">
+				<span class="line-number">{{ i + 1 }}</span>
+				<time>{{ new Date(l.ts).toLocaleTimeString() }}</time>
+				<pre :class="l.stream" v-html="ansi.toHtml(l.line)" />
 			</div>
 		</div>
 		<footer>
 			<span
-				>{{ lines.length }} строк <span v-if="query">· найдено {{ filtered.length }}</span></span
-			><button
-				class="text-button"
-				@click="resumeScroll"
-			>
-				<AppIcon :name="follow ? 'check' : 'down'" /> {{ follow ? 'Автопрокрутка' : 'Прокрутить вниз' }}
-			</button>
+				>{{ lines.length }} строк <span v-if="query">· найдено {{ filtered.length }}</span>
+			</span>
+			<button class="text-button" @click="resumeScroll"><AppIcon :name="follow ? 'check' : 'down'" /> {{ follow ? 'Автопрокрутка' : 'Прокрутить вниз' }}</button>
 		</footer>
 	</div>
 </template>

@@ -2,7 +2,7 @@
 	import { onBeforeUnmount, onMounted, reactive, ref, watchPostEffect } from 'vue';
 	import type { TableInstance } from 'element-plus';
 	import { http, errorText } from '../api';
-	import type { AuditEvent } from '../types';
+	import type { AuditEvent } from '@/types';
 
 	const actions: Record<string, string> = {
 		'notification.update': 'Настройка уведомлений',
@@ -134,102 +134,33 @@
 			</div>
 			<ElButton @click="load()">Обновить</ElButton>
 		</div>
-		<form
-			class="audit-filters"
-			@submit.prevent="search"
-		>
-			<label class="audit-search"
-				>Поиск<ElInput
-					v-model="filters.q"
-					placeholder="Пользователь, IP или ID запроса"
-					maxlength="256"
-					clearable
-			/></label>
+		<form class="audit-filters" @submit.prevent="search">
+			<label class="audit-search">Поиск<ElInput v-model="filters.q" placeholder="Пользователь, IP или ID запроса" maxlength="256" clearable /></label>
 
 			<label
-				>Действие<ElSelect
-					v-model="filters.action"
-					aria-label="Действие"
-					clearable
-					placeholder="Все действия"
-					><ElOption
-						v-for="(label, value) in actions"
-						:key="value"
-						:label="label"
-						:value="value" /></ElSelect
+				>Действие<ElSelect v-model="filters.action" aria-label="Действие" clearable placeholder="Все действия"
+					><ElOption v-for="(label, value) in actions" :key="value" :label="label" :value="value" /></ElSelect
 			></label>
 			<label
-				>Объект<ElSelect
-					v-model="filters.resource_type"
-					aria-label="Объект"
-					clearable
-					placeholder="Все объекты"
-					><ElOption
-						v-for="(label, value) in resources"
-						:key="value"
-						:label="label"
-						:value="value" /></ElSelect
+				>Объект<ElSelect v-model="filters.resource_type" aria-label="Объект" clearable placeholder="Все объекты"
+					><ElOption v-for="(label, value) in resources" :key="value" :label="label" :value="value" /></ElSelect
 			></label>
 			<label
-				>Окружение<ElSelect
-					v-model="filters.environment"
-					aria-label="Окружение"
-					clearable
-					placeholder="Все окружения"
-					><ElOption
-						label="Staging"
-						value="staging" /><ElOption
-						label="Production"
-						value="production" /></ElSelect
+				>Окружение<ElSelect v-model="filters.environment" aria-label="Окружение" clearable placeholder="Все окружения"
+					><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect
 			></label>
-			<label
-				>ID проекта<ElInput
-					v-model="filters.project_id"
-					inputmode="numeric"
-					maxlength="19"
-					placeholder="Все проекты"
-			/></label>
+			<label>ID проекта<ElInput v-model="filters.project_id" inputmode="numeric" maxlength="19" placeholder="Все проекты" /></label>
 
 			<label
-				>Результат<ElSelect
-					v-model="filters.outcome"
-					aria-label="Результат"
-					clearable
-					placeholder="Все результаты"
-				>
-					<ElOption
-						label="Успешно"
-						value="success"
-					/><ElOption
-						label="Неудачно"
-						value="failure"
-					/> </ElSelect
+				>Результат<ElSelect v-model="filters.outcome" aria-label="Результат" clearable placeholder="Все результаты">
+					<ElOption label="Успешно" value="success" /><ElOption label="Неудачно" value="failure" /> </ElSelect
 			></label>
-			<label
-				>С<input
-					v-model="filters.from"
-					type="datetime-local"
-					aria-label="Начало периода"
-			/></label>
-			<label
-				>По<input
-					v-model="filters.to"
-					type="datetime-local"
-					aria-label="Конец периода"
-			/></label>
-			<ElButton
-				native-type="submit"
-				type="primary"
-				>Найти</ElButton
-			>
+			<label>С<input v-model="filters.from" type="datetime-local" aria-label="Начало периода" /></label>
+			<label>По<input v-model="filters.to" type="datetime-local" aria-label="Конец периода" /></label>
+			<ElButton native-type="submit" type="primary">Найти</ElButton>
 			<ElButton @click="reset">Сбросить</ElButton>
 		</form>
-		<ElAlert
-			v-if="error"
-			:title="error"
-			type="error"
-			:closable="false"
-		/>
+		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<ElTable
 			ref="table"
 			height="60vh"
@@ -239,20 +170,14 @@
 			style="width: 100%"
 			aria-label="Действия пользователей"
 		>
-			<ElTableColumn
-				label="Время"
-				min-width="175"
+			<ElTableColumn label="Время" min-width="175"
 				><template #default="{ row }">{{ formatTime(row.created_at) }}</template></ElTableColumn
 			>
-			<ElTableColumn
-				label="Пользователь"
-				min-width="150"
+			<ElTableColumn label="Пользователь" min-width="150"
 				><template #default="{ row }">{{ row.actor_type === 'webhook' ? 'Webhook Gitea' : row.username || 'Не определён' }}</template></ElTableColumn
 			>
 
-			<ElTableColumn
-				label="Действие / объект"
-				min-width="230"
+			<ElTableColumn label="Действие / объект" min-width="230"
 				><template #default="{ row }">
 					<strong>{{ actions[row.action] || row.action }}</strong>
 					<div v-if="row.resource_type !== 'build' || !row.build_id || row.resource_id !== row.build_id">
@@ -260,67 +185,30 @@
 					</div>
 					<small v-if="row.environment">{{ row.environment }}</small>
 					<div v-if="row.project_id && row.resource_type !== 'project'">Проект #{{ row.project_id }}</div>
-					<RouterLink
-						v-if="row.build_id"
-						:to="`/builds/${row.build_id}`"
-						>Задание #{{ row.build_id }}</RouterLink
-					>
+					<RouterLink v-if="row.build_id" :to="`/builds/${row.build_id}`">Задание #{{ row.build_id }}</RouterLink>
 					<div v-if="row.duplicate">Повторный запрос</div>
 					<div v-if="row.affected_count != null">Отменено заданий: {{ row.affected_count }}</div>
 				</template></ElTableColumn
 			>
-			<ElTableColumn
-				label="Поля запроса"
-				min-width="210"
+			<ElTableColumn label="Поля запроса" min-width="210"
 				><template #default="{ row }">{{ row.fields?.join(', ') || '—' }}</template></ElTableColumn
 			>
 
-			<ElTableColumn
-				label="Результат"
-				min-width="120"
+			<ElTableColumn label="Результат" min-width="120"
 				><template #default="{ row }"
 					><ElTag :type="row.outcome === 'success' ? 'success' : 'danger'">{{ row.outcome === 'success' ? 'Успешно' : 'Неудачно' }}</ElTag></template
 				></ElTableColumn
 			>
-			<ElTableColumn
-				prop="status_code"
-				label="HTTP"
-				min-width="80"
-			/>
-			<ElTableColumn
-				prop="ip"
-				label="IP-адрес"
-				min-width="140"
-			/>
-			<ElTableColumn
-				prop="request_id"
-				label="ID запроса"
-				min-width="210"
-			/>
+			<ElTableColumn prop="status_code" label="HTTP" min-width="80" />
+			<ElTableColumn prop="ip" label="IP-адрес" min-width="140" />
+			<ElTableColumn prop="request_id" label="ID запроса" min-width="210" />
 			<template #append>
-				<div
-					v-if="cursor && !busy && !error"
-					ref="marker"
-					class="audit-scroll-marker"
-					aria-hidden="true"
-				/>
+				<div v-if="cursor && !busy && !error" ref="marker" class="audit-scroll-marker" aria-hidden="true" />
 			</template>
 		</ElTable>
-		<p
-			v-if="busy"
-			role="status"
-		>
-			Загрузка…
-		</p>
-		<div
-			v-if="cursor || error"
-			class="load-more"
-		>
-			<ElButton
-				:loading="busy"
-				@click="load(!!cursor)"
-				>{{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton
-			>
+		<p v-if="busy" role="status">Загрузка…</p>
+		<div v-if="cursor || error" class="load-more">
+			<ElButton :loading="busy" @click="load(!!cursor)">{{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton>
 		</div>
 	</section>
 </template>

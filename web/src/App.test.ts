@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { reactive } from 'vue';
-import App from './App.vue';
-import { http } from './api';
+import App from '@/App.vue';
+import { http } from '@/api';
 
 const state = vi.hoisted(() => ({ auth: {} as { user: { id: number; username: string; role: string } | null; isAdmin: boolean }, route: {} as { path: string } }));
-vi.mock('./api', () => ({ http: { get: vi.fn<typeof http.get>() } }));
-vi.mock('./stores/auth', () => ({ useAuthStore: () => state.auth }));
+vi.mock('@/api', () => ({ http: { get: vi.fn<typeof http.get>() } }));
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => state.auth }));
 vi.mock('vue-router', () => ({ useRoute: () => state.route, useRouter: () => ({ push: vi.fn<() => void>() }) }));
 
 function renderApp() {

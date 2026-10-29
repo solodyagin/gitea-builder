@@ -3,7 +3,7 @@
 	import { onMounted, ref } from 'vue';
 	import { ElMessage, ElMessageBox } from 'element-plus';
 	import { http, errorText } from '../api';
-	import type { Project, DeployServer } from '../types';
+	import type { Project, DeployServer } from '@/types';
 	import { useAuthStore } from '../stores/auth';
 
 	const auth = useAuthStore();
@@ -44,39 +44,17 @@
 				<h1>Проекты</h1>
 				<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
 			</div>
-			<ElButton
-				v-if="auth.canCreateProjects"
-				type="primary"
-				size="large"
-				@click="$router.push('/projects/new')"
-				><AppIcon name="plus" /> Добавить проект</ElButton
-			>
+			<ElButton v-if="auth.canCreateProjects" type="primary" size="large" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton>
 		</div>
-		<ElAlert
-			v-if="error"
-			:title="error"
-			type="error"
-		/>
-		<div
-			v-if="!projects.length"
-			class="empty"
-		>
+		<ElAlert v-if="error" :title="error" type="error" />
+		<div v-if="!projects.length" class="empty">
 			<span class="empty-icon"><AppIcon name="dataset" /></span>
 			<h2>Подключите первый репозиторий</h2>
 			<p>Создайте проект, затем добавьте вебхук в настройках Gitea.</p>
-			<ElButton
-				v-if="auth.canCreateProjects"
-				type="primary"
-				@click="$router.push('/projects/new')"
-				>Добавить проект</ElButton
-			>
+			<ElButton v-if="auth.canCreateProjects" type="primary" @click="$router.push('/projects/new')">Добавить проект</ElButton>
 		</div>
 		<div class="project-grid">
-			<article
-				v-for="p in projects"
-				:key="p.id"
-				class="project-card"
-			>
+			<article v-for="p in projects" :key="p.id" class="project-card">
 				<div class="build-head">
 					<h2>{{ p.name }}</h2>
 					<ElTag>{{ p.owner_id == null ? 'Общий' : p.owner_id === auth.user?.id ? 'Мой проект' : 'Личный проект' }}</ElTag>
@@ -105,12 +83,7 @@
 				</div>
 				<footer v-if="auth.canManage(p)">
 					<ElButton @click="$router.push(`/projects/${p.id}/notifications`)">Уведомления</ElButton><ElButton @click="$router.push(`/projects/${p.id}/edit`)">Настроить</ElButton
-					><ElButton
-						type="danger"
-						text
-						@click="remove(p)"
-						>Удалить</ElButton
-					>
+					><ElButton type="danger" text @click="remove(p)">Удалить</ElButton>
 				</footer>
 			</article>
 		</div>

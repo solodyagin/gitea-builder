@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
-import Badge from './BuildStatusBadge.vue';
-import StepTimeline from './StepTimeline.vue';
-import { duration, terminal, type Step } from '../types';
+import Badge from '@/components/BuildStatusBadge.vue';
+import StepTimeline from '@/components/StepTimeline.vue';
+import { duration, terminal, type Step } from '@/types';
 
 describe('build presentation', () => {
 	it('renders status labels and semantic styling', () => {

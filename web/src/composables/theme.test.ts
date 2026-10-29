@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
-import Settings from './views/Settings.vue';
+import Settings from '@/views/Settings.vue';
 import { initializeTheme, useTheme } from './theme';
 
 vi.mock('element-plus/es/components/base/style/css', () => ({}));
@@ -9,9 +9,9 @@ vi.mock('element-plus/es/components/switch/style/css', () => ({}));
 vi.mock('element-plus/es/components/alert/style/css', () => ({}));
 vi.mock('element-plus/es/components/input/style/css', () => ({}));
 vi.mock('element-plus/es/components/button/style/css', () => ({}));
-vi.mock('./components/DeployServers.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('./components/StorageSettings.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('./stores/auth', () => ({ useAuthStore: () => ({ isAdmin: false }) }));
+vi.mock('@/components/DeployServers.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('@/components/StorageSettings.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isAdmin: false }) }));
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn<() => void>() }) }));
 
 let preference: EventTarget & { matches: boolean };

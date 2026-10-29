@@ -1,12 +1,13 @@
 <script setup lang="ts">
 	import { onMounted, ref } from 'vue';
 	import { ElMessage } from 'element-plus';
-	import { http, errorText } from '../api';
-	import { useAuthStore } from '../stores/auth';
-	import AppIcon from '../components/AppIcon.vue';
-	import type { User } from '../types';
+	import { http, errorText } from '@/api';
+	import { useAuthStore } from '@/stores/auth';
+	import AppIcon from '@/components/AppIcon.vue';
+	import type { User } from '@/types';
 
 	const auth = useAuthStore();
+
 	const users = ref<User[]>([]);
 	const dialog = ref(false);
 	const busy = ref(false);
@@ -15,6 +16,7 @@
 	const transferOwnerId = ref<number>();
 	const deleting = ref(false);
 	const deleteError = ref('');
+
 	/** Создаёт начальные значения формы пользователя с ролью наблюдателя. */
 	const defaults = () => ({
 		id: 0,
@@ -104,26 +106,13 @@
 				<h1>Пользователи</h1>
 				<p class="muted">Назначайте права отдельно для каждого пользователя.</p>
 			</div>
-			<ElButton
-				type="primary"
-				@click="edit()"
-				>Добавить пользователя</ElButton
-			>
+			<ElButton type="primary" @click="edit()">Добавить пользователя</ElButton>
 		</div>
-		<ElAlert
-			v-if="error && !dialog"
-			:title="error"
-			type="error"
-		/>
-		<ElTable
-			:data="users"
-			style="width: 100%"
-		>
-			<ElTableColumn
-				prop="username"
-				label="Пользователь"
-				min-width="150"
-			>
+
+		<ElAlert v-if="error && !dialog" :title="error" type="error" />
+
+		<ElTable :data="users" style="width: 100%">
+			<ElTableColumn prop="username" label="Пользователь" min-width="150">
 				<template #default="{ row }">
 					<span :title="row.role === 'admin' ? 'Администратор' : 'Пользователь'">
 						<AppIcon :name="row.role === 'admin' ? 'admin' : 'user'" />
@@ -131,38 +120,27 @@
 					{{ row.username }}
 				</template>
 			</ElTableColumn>
-			<ElTableColumn
-				label="Права"
-				min-width="350"
-				><template #default="{ row }">
+			<ElTableColumn label="Права" min-width="350">
+				<template #default="{ row }">
 					<span v-if="row.role === 'admin'">Администратор — полный доступ</span>
 					<span v-else-if="row.role === 'operator'">Оператор (прежняя роль): запуск и отмена общих сборок</span>
 					<span v-else>Просмотр общих проектов</span>
-					<div
-						v-if="row.role !== 'admin'"
-						class="muted"
-					>
+					<div v-if="row.role !== 'admin'" class="muted">
 						<span v-if="row.can_create_projects">Свои проекты · </span><span v-if="row.can_stop_shared_builds">Остановка сборок · </span
 						><span v-if="row.can_cancel_shared_tasks">Отмена задач в очереди</span>
 					</div>
-				</template></ElTableColumn
-			>
+				</template>
+			</ElTableColumn>
 			<!-- @vue-generic {User} -->
-			<ElTableColumn
-				label=""
-				width="250"
-				><template #default="{ row }">
+			<ElTableColumn label="" width="250">
+				<template #default="{ row }">
 					<ElButton @click="edit(row)">Изменить</ElButton>
-					<ElButton
-						type="danger"
-						:disabled="row.id === auth.user?.id"
-						@click="confirmDelete(row)"
-						>Удалить</ElButton
-					>
-				</template></ElTableColumn
-			>
+					<ElButton type="danger" :disabled="row.id === auth.user?.id" @click="confirmDelete(row)">Удалить</ElButton>
+				</template>
+			</ElTableColumn>
 		</ElTable>
 	</section>
+
 	<ElDialog
 		:model-value="!!deletingUser"
 		title="Удаление пользователя"
@@ -172,129 +150,54 @@
 		:show-close="!deleting"
 		@update:model-value="!deleting && (deletingUser = undefined)"
 	>
-		<form
-			class="project-form"
-			@submit.prevent="removeUser"
-		>
+		<ElForm label-position="top" class="project-form" @submit.prevent="removeUser">
 			<p>Удалить пользователя «{{ deletingUser?.username }}»? Его доступ будет отозван, все сессии завершатся.</p>
 			<p class="muted">
 				Если у пользователя есть личные проекты, выберите нового владельца. Проекты, история сборок, настройки и артефакты сохранятся. Учётная запись в Zitadel не удаляется.
 			</p>
-			<ElAlert
-				v-if="deleteError"
-				:title="deleteError"
-				type="error"
-				:closable="false"
-			/>
-			<label
-				>Новый владелец проектов
-				<ElSelect
-					v-model="transferOwnerId"
-					aria-label="Новый владелец проектов"
-					placeholder="Выберите пользователя"
-					clearable
-					:disabled="deleting"
-					@change="deleteError = ''"
-				>
-					<ElOption
-						v-for="user in users.filter((candidate) => candidate.id !== deletingUser?.id)"
-						:key="user.id"
-						:label="user.username"
-						:value="user.id"
-					/>
+			<ElAlert v-if="deleteError" :title="deleteError" type="error" :closable="false" />
+			<ElFormItem label="Новый владелец проектов">
+				<ElSelect v-model="transferOwnerId" aria-label="Новый владелец проектов" placeholder="Выберите пользователя" clearable :disabled="deleting" @change="deleteError = ''">
+					<ElOption v-for="user in users.filter((candidate) => candidate.id !== deletingUser?.id)" :key="user.id" :label="user.username" :value="user.id" />
 				</ElSelect>
-			</label>
+			</ElFormItem>
 			<div>
-				<ElButton
-					:disabled="deleting"
-					@click="deletingUser = undefined"
-					>Отмена</ElButton
-				>
-				<ElButton
-					native-type="submit"
-					type="danger"
-					:loading="deleting"
-					>Удалить пользователя</ElButton
-				>
+				<ElButton :disabled="deleting" @click="deletingUser = undefined">Отмена</ElButton>
+				<ElButton native-type="submit" type="danger" :loading="deleting">Удалить пользователя</ElButton>
 			</div>
-		</form>
+		</ElForm>
 	</ElDialog>
-	<ElDialog
-		v-model="dialog"
-		:title="form.id ? 'Права пользователя' : 'Новый пользователь'"
-		width="600px"
-	>
-		<ElAlert
-			v-if="error"
-			:title="error"
-			type="error"
-		/>
-		<form
-			class="project-form"
-			@submit.prevent="save"
-		>
-			<label
-				>Имя пользователя<ElInput
-					v-model="form.username"
-					:disabled="!!form.id"
-					required
-					maxlength="100"
-			/></label>
-			<label
-				>{{ form.id ? 'Новый пароль (пусто — оставить прежний)' : 'Пароль (не менее 12 символов)'
-				}}<ElInput
-					v-model="form.password"
-					type="password"
-					show-password
-					:required="!form.id && !form.zitadel_subject"
-					autocomplete="new-password"
-			/></label>
-			<label
-				>Zitadel User ID (subject)<ElInput
-					v-model="form.zitadel_subject"
-					maxlength="255"
-					autocomplete="off"
-			/></label>
-			<p class="muted">Точный User ID из Zitadel, а не email. Пустое поле отключает привязку. Для новой учётной записи с Zitadel локальный пароль необязателен.</p>
-			<ElCheckbox
-				:model-value="form.role === 'admin'"
-				@update:model-value="form.role = $event ? 'admin' : 'viewer'"
-				>Администратор</ElCheckbox
-			>
-			<p
-				v-if="form.role === 'admin'"
-				class="muted"
-			>
-				Полный доступ ко всем проектам, сборкам и управлению пользователями.
-			</p>
+
+	<ElDialog v-model="dialog" :title="form.id ? 'Права пользователя' : 'Новый пользователь'" width="600px">
+		<ElAlert v-if="error" :title="error" type="error" />
+		<ElForm label-position="top" class="project-form" @submit.prevent="save">
+			<ElFormItem label="Имя пользователя"><ElInput v-model="form.username" :disabled="!!form.id" required maxlength="100" /></ElFormItem>
+			<ElFormItem :label="form.id ? 'Новый пароль (пусто — оставить прежний)' : 'Пароль (не менее 12 символов)'">
+				<ElInput v-model="form.password" type="password" show-password :required="!form.id && !form.zitadel_subject" autocomplete="new-password" />
+			</ElFormItem>
+
+			<ElFormItem label="Zitadel User ID (subject)">
+				<ElInput v-model="form.zitadel_subject" maxlength="255" autocomplete="off" />
+				<p class="muted">Точный User ID из Zitadel, а не email. Пустое поле отключает привязку. Для новой учётной записи с Zitadel локальный пароль необязателен.</p>
+			</ElFormItem>
+
+			<ElCheckbox :model-value="form.role === 'admin'" @update:model-value="form.role = $event ? 'admin' : 'viewer'">Администратор</ElCheckbox>
+
+			<p v-if="form.role === 'admin'" class="muted">Полный доступ ко всем проектам, сборкам и управлению пользователями.</p>
 			<template v-else>
 				<p>Просмотр хода сборок общих проектов доступен всегда. Дополнительные права можно сочетать.</p>
-				<ElAlert
-					v-if="form.role === 'operator'"
-					title="Сохранена прежняя роль оператора. Чтобы перейти к отдельным правам, нажмите кнопку ниже."
-					type="info"
-				/>
-				<ElButton
-					v-if="form.role === 'operator'"
-					@click="form.role = 'viewer'"
-					>Перейти к отдельным правам</ElButton
-				>
+				<ElAlert v-if="form.role === 'operator'" title="Сохранена прежняя роль оператора. Чтобы перейти к отдельным правам, нажмите кнопку ниже." type="info" />
+				<ElButton v-if="form.role === 'operator'" @click="form.role = 'viewer'">Перейти к отдельным правам</ElButton>
 				<ElCheckbox v-model="form.can_create_projects">Создавать свои проекты</ElCheckbox>
 				<ElCheckbox v-model="form.can_stop_shared_builds">Останавливать выполняемые сборки общих проектов</ElCheckbox>
 				<ElCheckbox v-model="form.can_cancel_shared_tasks">Отменять задачи в очереди общих проектов</ElCheckbox>
 			</template>
-			<p
-				v-if="form.id"
-				class="muted"
-			>
-				После сохранения пользователь должен войти заново. Последнего администратора нельзя лишить прав администратора.
-			</p>
-			<ElButton
-				native-type="submit"
-				type="primary"
-				:loading="busy"
-				>Сохранить пользователя</ElButton
-			>
-		</form>
+
+			<p v-if="form.id" class="muted">После сохранения пользователь должен войти заново. Последнего администратора нельзя лишить прав администратора.</p>
+
+			<div>
+				<ElButton native-type="submit" type="primary" :loading="busy">Сохранить пользователя</ElButton>
+			</div>
+		</ElForm>
 	</ElDialog>
 </template>

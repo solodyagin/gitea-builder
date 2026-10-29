@@ -1,10 +1,10 @@
 import { mount, flushPromises } from '@vue/test-utils';
 import { defineComponent } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { http } from './api';
+import { http } from '@/api';
 import { useDeviceLogin } from './device';
 
-vi.mock('./api', () => ({ http: { get: vi.fn<typeof http.get>(), post: vi.fn<typeof http.post>() }, errorText: (error: unknown) => String(error) }));
+vi.mock('@/api', () => ({ http: { get: vi.fn<typeof http.get>(), post: vi.fn<typeof http.post>() }, errorText: (error: unknown) => String(error) }));
 
 const authorization = {
 	flow_id: 'opaque-flow',

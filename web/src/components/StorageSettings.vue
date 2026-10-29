@@ -1,8 +1,8 @@
 <script setup lang="ts">
 	import { onMounted, ref } from 'vue';
 	import { ElMessageBox } from 'element-plus';
-	import { http, errorText } from '../api';
-	import type { StorageReport } from '../types';
+	import { http, errorText } from '@/api';
+	import type { StorageReport } from '@/types';
 
 	const report = ref<StorageReport>();
 	const busy = ref(false);
@@ -58,12 +58,7 @@
 <template>
 	<div class="settings-card storage-settings">
 		<h2>Хранение и место на диске</h2>
-		<ElAlert
-			v-if="error"
-			:title="error"
-			type="error"
-			:closable="false"
-		/>
+		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<template v-if="report">
 			<ElAlert
 				v-if="report.usage.low_disk || report.usage.over_limit"
@@ -72,12 +67,7 @@
 				:closable="false"
 			/>
 			<p>Артефакты: {{ size(report.usage.artifacts_bytes) }} · Логи: {{ size(report.usage.logs_bytes) }} · Копии восстановления: {{ size(report.usage.backup_bytes) }}</p>
-			<p
-				v-for="disk in report.usage.disks"
-				:key="disk.device"
-			>
-				Свободно на диске: {{ size(disk.free_bytes) }} из {{ size(disk.total_bytes) }}
-			</p>
+			<p v-for="disk in report.usage.disks" :key="disk.device">Свободно на диске: {{ size(disk.free_bytes) }} из {{ size(disk.total_bytes) }}</p>
 			<p>Защищено комплектов артефактов: {{ report.usage.protected_artifacts }}. Текущие и закреплённые релизы, активные задания и ожидающие откаты сохраняются.</p>
 			<p class="muted">
 				Автоочистка: {{ report.policy.enabled ? 'включена' : 'выключена' }}. Срок артефактов:
@@ -93,25 +83,11 @@
 				Можно удалить: {{ report.artifact_sets }} комплектов артефактов и {{ report.log_sets }} комплектов логов, около {{ size(report.reclaimable_bytes) }}.
 			</p>
 			<p v-else>Удалено: {{ report.artifact_sets }} комплектов артефактов и {{ report.log_sets }} комплектов логов, около {{ size(report.freed_bytes) }}.</p>
-			<ElAlert
-				v-if="report.last_error"
-				title="Последняя очистка завершилась с ошибкой. Проверьте доступ к хранилищу и повторите предпросмотр."
-				type="warning"
-				:closable="false"
-			/>
+			<ElAlert v-if="report.last_error" title="Последняя очистка завершилась с ошибкой. Проверьте доступ к хранилищу и повторите предпросмотр." type="warning" :closable="false" />
 			<p class="muted">Копии неудачного восстановления не очищаются автоматически. История сборок и релизов остаётся в БД.</p>
 		</template>
-		<ElButton
-			:disabled="busy"
-			@click="preview"
-			>Предпросмотр очистки</ElButton
-		>
-		<ElButton
-			v-if="report?.dry_run"
-			:disabled="busy || (!report.artifact_sets && !report.log_sets)"
-			@click="cleanup"
-			>Выполнить очистку</ElButton
-		>
+		<ElButton :disabled="busy" @click="preview">Предпросмотр очистки</ElButton>
+		<ElButton v-if="report?.dry_run" :disabled="busy || (!report.artifact_sets && !report.log_sets)" @click="cleanup">Выполнить очистку</ElButton>
 	</div>
 </template>
 

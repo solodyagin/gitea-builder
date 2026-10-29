@@ -646,24 +646,6 @@ nav a.router-link-active {
 .settings-card p {
 	font-size: 12px;
 }
-form label {
-	display: block;
-	font-size: 12px;
-	margin: 20px 0 9px;
-}
-form > .el-button {
-	margin-top: 25px;
-}
-form label > .el-input,
-form label > .el-input-number,
-form label > .el-textarea {
-	margin-top: 8px;
-}
-.form-row {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 16px;
-}
 .secret-field {
 	display: flex;
 	gap: 8px;
@@ -862,9 +844,6 @@ form label > .el-textarea {
 	}
 	.el-dialog {
 		max-width: 94vw;
-	}
-	.form-row {
-		grid-template-columns: 1fr;
 	}
 }
 

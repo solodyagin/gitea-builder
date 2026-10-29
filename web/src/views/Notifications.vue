@@ -4,7 +4,7 @@
 	import { useRoute } from 'vue-router';
 	import { ElMessage } from 'element-plus';
 	import { errorText, http } from '../api';
-	import type { NotificationDelivery, NotificationRule } from '../types';
+	import type { NotificationDelivery, NotificationRule } from '@/types';
 
 	const projectID = Number(useRoute().params.id);
 	const project = ref({ id: projectID, name: '', has_environments: false });
@@ -148,146 +148,47 @@
 				<p class="muted">{{ project.name || `Проект #${projectID}` }} · Email / Webhook</p>
 			</div>
 		</div>
-		<ElAlert
-			v-if="error"
-			:title="error"
-			type="error"
-			:closable="false"
-		/>
+		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<template v-if="authorized">
-			<ElAlert
-				v-if="!enabled && !busy"
-				title="Уведомления выключены на сервере. Администратор может настроить почтовые или webhook-каналы."
-				type="info"
-				:closable="false"
-			/>
-			<ElAlert
-				v-if="enabled && !channels.length"
-				title="Для этого проекта нет разрешённых каналов. Обратитесь к администратору."
-				type="info"
-				:closable="false"
-			/>
+			<ElAlert v-if="!enabled && !busy" title="Уведомления выключены на сервере. Администратор может настроить почтовые или webhook-каналы." type="info" :closable="false" />
+			<ElAlert v-if="enabled && !channels.length" title="Для этого проекта нет разрешённых каналов. Обратитесь к администратору." type="info" :closable="false" />
 			<p class="muted">По умолчанию подписка сообщает об ошибке и восстановлении. Успех, восстановление и продвижение одного задания объединяются в одну доставку на канал.</p>
-			<div
-				v-for="(rule, index) in rules"
-				:key="index"
-				class="notification-rule"
-			>
+			<div v-for="(rule, index) in rules" :key="index" class="notification-rule">
 				<div class="rule-controls">
-					<ElSwitch
-						v-model="rule.enabled"
-						:disabled="busy"
-						:aria-label="`Правило ${index + 1} включено`"
-					/>
-					<ElSelect
-						v-model="rule.channel"
-						:disabled="busy"
-						aria-label="Канал правила"
-						placeholder="Канал"
-					>
-						<ElOption
-							v-for="channel in channels"
-							:key="channel"
-							:label="channel"
-							:value="channel"
-						/>
+					<ElSwitch v-model="rule.enabled" :disabled="busy" :aria-label="`Правило ${index + 1} включено`" />
+					<ElSelect v-model="rule.channel" :disabled="busy" aria-label="Канал правила" placeholder="Канал">
+						<ElOption v-for="channel in channels" :key="channel" :label="channel" :value="channel" />
 					</ElSelect>
 					<ElTag v-if="!project.has_environments">Без окружения</ElTag>
-					<ElSelect
-						v-else
-						v-model="rule.environment"
-						:disabled="busy"
-						aria-label="Окружение правила"
-					>
-						<ElOption
-							label="staging"
-							value="staging"
-						/><ElOption
-							label="production"
-							value="production"
-						/>
+					<ElSelect v-else v-model="rule.environment" :disabled="busy" aria-label="Окружение правила">
+						<ElOption label="staging" value="staging" /><ElOption label="production" value="production" />
 					</ElSelect>
-					<ElButton
-						type="danger"
-						text
-						:disabled="busy"
-						@click="rules.splice(index, 1)"
-						>Удалить правило</ElButton
-					>
+					<ElButton type="danger" text :disabled="busy" @click="rules.splice(index, 1)">Удалить правило</ElButton>
 				</div>
-				<ElCheckboxGroup
-					v-model="rule.events"
-					:disabled="busy"
-				>
-					<ElCheckbox
-						v-for="(label, event) in events"
-						v-show="event !== 'notification.test'"
-						:key="event"
-						:value="event"
-						>{{ label }}</ElCheckbox
-					>
+				<ElCheckboxGroup v-model="rule.events" :disabled="busy">
+					<ElCheckbox v-for="(label, event) in events" v-show="event !== 'notification.test'" :key="event" :value="event">{{ label }}</ElCheckbox>
 				</ElCheckboxGroup>
 			</div>
 			<div class="rule-controls">
-				<ElButton
-					:disabled="busy || !channels.length || rules.length >= 20"
-					@click="addRule"
-					>Добавить правило</ElButton
-				>
-				<ElButton
-					type="primary"
-					:loading="busy"
-					@click="save"
-					>Сохранить правила</ElButton
-				>
+				<ElButton :disabled="busy || !channels.length || rules.length >= 20" @click="addRule">Добавить правило</ElButton>
+				<ElButton type="primary" :loading="busy" @click="save">Сохранить правила</ElButton>
 			</div>
 			<h2>Проверка канала</h2>
 			<div class="rule-controls">
-				<ElSelect
-					v-model="testChannel"
-					:disabled="busy"
-					aria-label="Канал теста"
-					placeholder="Канал"
-					><ElOption
-						v-for="channel in channels"
-						:key="channel"
-						:label="channel"
-						:value="channel"
+				<ElSelect v-model="testChannel" :disabled="busy" aria-label="Канал теста" placeholder="Канал"
+					><ElOption v-for="channel in channels" :key="channel" :label="channel" :value="channel"
 				/></ElSelect>
 				<ElTag v-if="!project.has_environments">Без окружения</ElTag>
-				<ElSelect
-					v-else
-					v-model="testEnvironment"
-					:disabled="busy"
-					aria-label="Окружение теста"
-				>
-					<ElOption
-						label="staging"
-						value="staging"
-					/><ElOption
-						label="production"
-						value="production"
-					/>
+				<ElSelect v-else v-model="testEnvironment" :disabled="busy" aria-label="Окружение теста">
+					<ElOption label="staging" value="staging" /><ElOption label="production" value="production" />
 				</ElSelect>
-				<ElButton
-					:disabled="busy || !enabled || !testChannel"
-					@click="sendTest"
-					>Отправить тест</ElButton
-				>
+				<ElButton :disabled="busy || !enabled || !testChannel" @click="sendTest">Отправить тест</ElButton>
 			</div>
 			<h2>История доставки</h2>
 			<p class="muted">Раскройте строку, чтобы увидеть попытки. Адреса получателей, подписи и тела ответов не отображаются.</p>
-			<ElButton
-				:loading="historyBusy"
-				@click="loadHistory()"
-				>Обновить историю</ElButton
-			>
+			<ElButton :loading="historyBusy" @click="loadHistory()">Обновить историю</ElButton>
 			<div class="history-table">
-				<ElTable
-					:data="items"
-					row-key="id"
-					empty-text="Уведомлений пока нет"
-				>
+				<ElTable :data="items" row-key="id" empty-text="Уведомлений пока нет">
 					<ElTableColumn type="expand">
 						<template #default="{ row }">
 							<div class="attempts">
@@ -297,10 +198,7 @@
 								<p v-if="row.error_kind">{{ errors[row.error_kind] || row.error_kind }}</p>
 								<p v-if="row.status === 'pending' && row.attempt_count">Следующая попытка: {{ date(row.next_attempt_at) }}</p>
 								<p v-if="!row.attempts.length">Попыток ещё не было.</p>
-								<p
-									v-for="attempt in row.attempts"
-									:key="attempt.id"
-								>
+								<p v-for="attempt in row.attempts" :key="attempt.id">
 									№{{ attempt.number }} · {{ date(attempt.created_at) }} · {{ attempt.status_code ? `HTTP ${attempt.status_code}` : 'Без HTTP-кода' }} ·
 									{{ attempt.duration_ms }} мс ·
 									{{ errors[attempt.error_kind] || 'Успешно' }}
@@ -308,57 +206,31 @@
 							</div>
 						</template>
 					</ElTableColumn>
-					<ElTableColumn
-						label="Время"
-						min-width="165"
+					<ElTableColumn label="Время" min-width="165"
 						><template #default="{ row }">{{ date(row.created_at) }}</template></ElTableColumn
 					>
-					<ElTableColumn
-						label="Событие"
-						min-width="220"
+					<ElTableColumn label="Событие" min-width="220"
 						><template #default="{ row }">{{ events[row.event] || row.event }}</template></ElTableColumn
 					>
-					<ElTableColumn
-						prop="channel"
-						label="Канал"
-						min-width="110"
-					/>
-					<ElTableColumn
-						label="Окружение"
-						min-width="110"
+					<ElTableColumn prop="channel" label="Канал" min-width="110" />
+					<ElTableColumn label="Окружение" min-width="110"
 						><template #default="{ row }">{{ row.environment || '—' }}</template></ElTableColumn
 					>
-					<ElTableColumn
-						label="Результат"
-						min-width="140"
+					<ElTableColumn label="Результат" min-width="140"
 						><template #default="{ row }"
 							><ElTag :type="row.status === 'delivered' ? 'success' : row.status === 'failed' ? 'danger' : 'info'">{{ statuses[row.status] }}</ElTag></template
 						></ElTableColumn
 					>
-					<ElTableColumn
-						prop="attempt_count"
-						label="Попытки"
-						width="110"
-					/>
-					<ElTableColumn
-						label="Задание"
-						width="100"
+					<ElTableColumn prop="attempt_count" label="Попытки" width="110" />
+					<ElTableColumn label="Задание" width="100"
 						><template #default="{ row }"
-							><RouterLink
-								v-if="row.build_id"
-								:to="`/builds/${row.build_id}`"
-								>#{{ row.build_id }}</RouterLink
+							><RouterLink v-if="row.build_id" :to="`/builds/${row.build_id}`">#{{ row.build_id }}</RouterLink
 							><span v-else>—</span></template
 						></ElTableColumn
 					>
 				</ElTable>
 			</div>
-			<ElButton
-				v-if="cursor"
-				:loading="historyBusy"
-				@click="loadHistory(true)"
-				>Загрузить ещё</ElButton
-			>
+			<ElButton v-if="cursor" :loading="historyBusy" @click="loadHistory(true)">Загрузить ещё</ElButton>
 		</template>
 	</section>
 </template>

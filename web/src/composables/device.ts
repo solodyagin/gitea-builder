@@ -1,5 +1,5 @@
 import { onMounted, onUnmounted, ref } from 'vue';
-import { http, errorText } from './api';
+import { http, errorText } from '@/api';
 
 export interface DeviceAuthorization {
 	flow_id: string;
@@ -77,6 +77,8 @@ export function useDeviceLogin(complete: (token: string) => Promise<void>) {
 			enabled.value = false;
 		}
 	});
+
 	onUnmounted(cancel);
+
 	return { enabled, authorization, error, busy, start, cancel };
 }

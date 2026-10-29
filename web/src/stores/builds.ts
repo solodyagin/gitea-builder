@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { http } from '../api';
-import type { Build } from '../types';
+import { http } from '@/api';
+import type { Build } from '@/types';
 
 /** Хранит список сборок с фильтрацией, пагинацией и защитой от устаревших ответов. */
 export const useBuildsStore = defineStore('builds', () => {

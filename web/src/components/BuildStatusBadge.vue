@@ -13,9 +13,5 @@
 </script>
 
 <template>
-	<span
-		class="status"
-		:class="status"
-		><span class="status-dot" />{{ names[status] || status }}</span
-	>
+	<span class="status" :class="status"><span class="status-dot" />{{ names[status] || status }}</span>
 </template>

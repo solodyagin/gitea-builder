@@ -2,7 +2,7 @@
 	import { onBeforeUnmount, onMounted, reactive, ref, watchPostEffect } from 'vue';
 	import type { TableInstance } from 'element-plus';
 	import { http, errorText } from '../api';
-	import type { AuthEvent } from '../types';
+	import type { AuthEvent } from '@/types';
 
 	const table = ref<TableInstance>();
 	const marker = ref<HTMLElement>();
@@ -94,72 +94,22 @@
 			</div>
 			<ElButton @click="load()">Обновить</ElButton>
 		</div>
-		<form
-			class="audit-filters"
-			@submit.prevent="search"
-		>
-			<label class="audit-search"
-				>Поиск<ElInput
-					v-model="filters.q"
-					placeholder="Пользователь, IP или ID запроса"
-					maxlength="256"
-					clearable
-			/></label>
+		<form class="audit-filters" @submit.prevent="search">
+			<label class="audit-search">Поиск<ElInput v-model="filters.q" placeholder="Пользователь, IP или ID запроса" maxlength="256" clearable /></label>
 			<label
-				>Событие<ElSelect
-					v-model="filters.event"
-					aria-label="Событие"
-					clearable
-					placeholder="Все события"
-				>
-					<ElOption
-						label="Вход"
-						value="auth.login"
-					/><ElOption
-						label="Выход"
-						value="auth.logout"
-					/> </ElSelect
+				>Событие<ElSelect v-model="filters.event" aria-label="Событие" clearable placeholder="Все события">
+					<ElOption label="Вход" value="auth.login" /><ElOption label="Выход" value="auth.logout" /> </ElSelect
 			></label>
 			<label
-				>Результат<ElSelect
-					v-model="filters.outcome"
-					aria-label="Результат"
-					clearable
-					placeholder="Все результаты"
-				>
-					<ElOption
-						label="Успешно"
-						value="success"
-					/><ElOption
-						label="Неудачно"
-						value="failure"
-					/> </ElSelect
+				>Результат<ElSelect v-model="filters.outcome" aria-label="Результат" clearable placeholder="Все результаты">
+					<ElOption label="Успешно" value="success" /><ElOption label="Неудачно" value="failure" /> </ElSelect
 			></label>
-			<label
-				>С<input
-					v-model="filters.from"
-					type="datetime-local"
-					aria-label="Начало периода"
-			/></label>
-			<label
-				>По<input
-					v-model="filters.to"
-					type="datetime-local"
-					aria-label="Конец периода"
-			/></label>
-			<ElButton
-				native-type="submit"
-				type="primary"
-				>Найти</ElButton
-			>
+			<label>С<input v-model="filters.from" type="datetime-local" aria-label="Начало периода" /></label>
+			<label>По<input v-model="filters.to" type="datetime-local" aria-label="Конец периода" /></label>
+			<ElButton native-type="submit" type="primary">Найти</ElButton>
 			<ElButton @click="reset">Сбросить</ElButton>
 		</form>
-		<ElAlert
-			v-if="error"
-			:title="error"
-			type="error"
-			:closable="false"
-		/>
+		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<ElTable
 			ref="table"
 			height="60vh"
@@ -169,67 +119,32 @@
 			style="width: 100%"
 			aria-label="События авторизации"
 		>
-			<ElTableColumn
-				label="Время"
-				min-width="175"
+			<ElTableColumn label="Время" min-width="175"
 				><template #default="{ row }">{{ formatTime(row.created_at) }}</template></ElTableColumn
 			>
-			<ElTableColumn
-				label="Пользователь"
-				min-width="150"
+			<ElTableColumn label="Пользователь" min-width="150"
 				><template #default="{ row }">{{ row.username || 'Не определён' }}</template></ElTableColumn
 			>
-			<ElTableColumn
-				label="Событие"
-				min-width="100"
+			<ElTableColumn label="Событие" min-width="100"
 				><template #default="{ row }">{{ row.event === 'auth.login' ? 'Вход' : 'Выход' }}</template></ElTableColumn
 			>
-			<ElTableColumn
-				label="Результат"
-				min-width="120"
+			<ElTableColumn label="Результат" min-width="120"
 				><template #default="{ row }"
 					><ElTag :type="row.outcome === 'success' ? 'success' : 'danger'">{{ row.outcome === 'success' ? 'Успешно' : 'Неудачно' }}</ElTag></template
 				></ElTableColumn
 			>
-			<ElTableColumn
-				label="Способ"
-				min-width="100"
+			<ElTableColumn label="Способ" min-width="100"
 				><template #default="{ row }">{{ row.auth_method === 'password' ? 'Пароль' : row.auth_method === 'zitadel' ? 'Zitadel' : '—' }}</template></ElTableColumn
 			>
-			<ElTableColumn
-				prop="ip"
-				label="IP-адрес"
-				min-width="140"
-			/>
-			<ElTableColumn
-				prop="request_id"
-				label="ID запроса"
-				min-width="210"
-			/>
+			<ElTableColumn prop="ip" label="IP-адрес" min-width="140" />
+			<ElTableColumn prop="request_id" label="ID запроса" min-width="210" />
 			<template #append>
-				<div
-					v-if="cursor && !busy && !error"
-					ref="marker"
-					class="audit-scroll-marker"
-					aria-hidden="true"
-				/>
+				<div v-if="cursor && !busy && !error" ref="marker" class="audit-scroll-marker" aria-hidden="true" />
 			</template>
 		</ElTable>
-		<p
-			v-if="busy"
-			role="status"
-		>
-			Загрузка…
-		</p>
-		<div
-			v-if="cursor || error"
-			class="load-more"
-		>
-			<ElButton
-				:loading="busy"
-				@click="load(!!cursor)"
-				>{{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton
-			>
+		<p v-if="busy" role="status">Загрузка…</p>
+		<div v-if="cursor || error" class="load-more">
+			<ElButton :loading="busy" @click="load(!!cursor)">{{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton>
 		</div>
 	</section>
 </template>

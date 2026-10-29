@@ -1,5 +1,5 @@
 import { onMounted, onUnmounted, ref } from 'vue';
-import { accessToken } from './api';
+import { accessToken } from '@/api';
 
 /** Подписывает компонент на изменения сборок и освобождает соединение при размонтировании. */
 export function useLive(update: () => Promise<void>) {
