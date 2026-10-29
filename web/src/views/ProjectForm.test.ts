@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { ElForm, ElOption, ElSelect } from 'element-plus';
-import ProjectForm from './ProjectForm.vue';
-import Projects from './Projects.vue';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
-import { http } from '../api';
+import { ElForm, ElOption, ElSelect } from 'element-plus';
+import { http } from '@/api';
+import ProjectForm from '@/views/ProjectForm.vue';
+import Projects from '@/views/Projects.vue';
 
 vi.mock('element-plus/es/components/base/style/css', () => ({}));
 vi.mock('element-plus/es/components/message/style/css', () => ({}));
@@ -22,11 +22,11 @@ vi.mock('element-plus/es/components/form/style/css', () => ({}));
 vi.mock('element-plus/es/components/form-item/style/css', () => ({}));
 vi.mock('element-plus/es/components/row/style/css', () => ({}));
 vi.mock('element-plus/es/components/col/style/css', () => ({}));
-vi.mock('../components/HealthCheckEditor.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('../components/DeployTargetsEditor.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('../components/EnvironmentsEditor.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('@/components/HealthCheckEditor.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('@/components/DeployTargetsEditor.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('@/components/EnvironmentsEditor.vue', () => ({ default: { template: '<div />' } }));
 
-vi.mock('../api', () => ({
+vi.mock('@/api', () => ({
 	http: { get: vi.fn<typeof http.get>(), patch: vi.fn<typeof http.patch>(), post: vi.fn<typeof http.post>() },
 	errorText: (error: Error) => error.message,
 }));

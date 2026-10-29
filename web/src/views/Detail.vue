@@ -2,16 +2,16 @@
 	import { computed, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
 	import { ElMessage } from 'element-plus';
-	import { http, errorText } from '../api';
-	import { useBuildDetailStore } from '../stores/builds';
-	import { useAuthStore } from '../stores/auth';
+	import { http, errorText } from '@/api';
+	import { useBuildDetailStore } from '@/stores/builds';
+	import { useAuthStore } from '@/stores/auth';
 	import { useLive } from '@/composables/live';
 	import { duration } from '@/types';
-	import AppIcon from '../components/AppIcon.vue';
-	import BuildStatusBadge from '../components/BuildStatusBadge.vue';
-	import StepTimeline from '../components/StepTimeline.vue';
-	import LogViewer from '../components/LogViewer.vue';
-	import ReleaseHistory from '../components/ReleaseHistory.vue';
+	import AppIcon from '@/components/AppIcon.vue';
+	import BuildStatusBadge from '@/components/BuildStatusBadge.vue';
+	import StepTimeline from '@/components/StepTimeline.vue';
+	import LogViewer from '@/components/LogViewer.vue';
+	import ReleaseHistory from '@/components/ReleaseHistory.vue';
 
 	const route = useRoute();
 	const router = useRouter();

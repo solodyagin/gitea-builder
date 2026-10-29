@@ -1,11 +1,11 @@
 <script setup lang="ts">
 	import { ref } from 'vue';
 	import { useRouter } from 'vue-router';
-	import { http, errorText } from '../api';
-	import { useAuthStore } from '../stores/auth';
-	import { useTheme } from '../composables/theme.ts';
-	import DeployServers from '../components/DeployServers.vue';
-	import StorageSettings from '../components/StorageSettings.vue';
+	import { http, errorText } from '@/api';
+	import { useAuthStore } from '@/stores/auth';
+	import { useTheme } from '@/composables/theme.ts';
+	import DeployServers from '@/components/DeployServers.vue';
+	import StorageSettings from '@/components/StorageSettings.vue';
 
 	const auth = useAuthStore();
 	const dark = useTheme();

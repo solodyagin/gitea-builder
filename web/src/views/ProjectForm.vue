@@ -1,15 +1,15 @@
 <script setup lang="ts">
-	import AppIcon from '../components/AppIcon.vue';
+	import AppIcon from '@/components/AppIcon.vue';
 	import { computed, onBeforeUnmount, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
 	import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-	import { http, errorText } from '../api';
-	import HealthCheckEditor from '../components/HealthCheckEditor.vue';
-	import DeployTargetsEditor from '../components/DeployTargetsEditor.vue';
-	import EnvironmentsEditor from '../components/EnvironmentsEditor.vue';
+	import { http, errorText } from '@/api';
+	import HealthCheckEditor from '@/components/HealthCheckEditor.vue';
+	import DeployTargetsEditor from '@/components/DeployTargetsEditor.vue';
+	import EnvironmentsEditor from '@/components/EnvironmentsEditor.vue';
 	import type { Environments, HealthCheck } from '@/types';
 	import type { Project, DeployServer, DeployTarget } from '@/types';
-	import { useAuthStore } from '../stores/auth';
+	import { useAuthStore } from '@/stores/auth';
 
 	const auth = useAuthStore();
 	const servers = ref<DeployServer[]>([]);

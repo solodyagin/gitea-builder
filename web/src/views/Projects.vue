@@ -1,10 +1,10 @@
 <script setup lang="ts">
-	import AppIcon from '../components/AppIcon.vue';
+	import AppIcon from '@/components/AppIcon.vue';
 	import { onMounted, ref } from 'vue';
 	import { ElMessage, ElMessageBox } from 'element-plus';
-	import { http, errorText } from '../api';
+	import { http, errorText } from '@/api';
 	import type { Project, DeployServer } from '@/types';
-	import { useAuthStore } from '../stores/auth';
+	import { useAuthStore } from '@/stores/auth';
 
 	const auth = useAuthStore();
 	const servers = ref<DeployServer[]>([]);

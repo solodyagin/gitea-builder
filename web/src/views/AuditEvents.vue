@@ -1,7 +1,7 @@
 <script setup lang="ts">
 	import { onBeforeUnmount, onMounted, reactive, ref, watchPostEffect } from 'vue';
 	import type { TableInstance } from 'element-plus';
-	import { http, errorText } from '../api';
+	import { http, errorText } from '@/api';
 	import type { AuditEvent } from '@/types';
 
 	const actions: Record<string, string> = {

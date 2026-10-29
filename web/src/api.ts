@@ -1,5 +1,5 @@
 import axios from 'axios';
-export const http = axios.create({ baseURL: '/api', withCredentials: true });
+export const http = axios.create({ baseURL: import.meta.env.VITE_APP_API, withCredentials: true });
 
 let refreshPromise: Promise<string> | null = null;
 

@@ -2,7 +2,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { defineComponent } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http } from '@/api';
-import { useDeviceLogin } from './device';
+import { useDeviceLogin } from '@/composables/device';
 
 vi.mock('@/api', () => ({ http: { get: vi.fn<typeof http.get>(), post: vi.fn<typeof http.post>() }, errorText: (error: unknown) => String(error) }));
 

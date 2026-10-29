@@ -1,9 +1,9 @@
 <script setup lang="ts">
-	import AppIcon from '../components/AppIcon.vue';
+	import AppIcon from '@/components/AppIcon.vue';
 	import { onBeforeUnmount, onMounted, ref } from 'vue';
 	import { useRoute } from 'vue-router';
 	import { ElMessage } from 'element-plus';
-	import { errorText, http } from '../api';
+	import { errorText, http } from '@/api';
 	import type { NotificationDelivery, NotificationRule } from '@/types';
 
 	const projectID = Number(useRoute().params.id);

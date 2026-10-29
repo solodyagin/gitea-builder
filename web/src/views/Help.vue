@@ -50,48 +50,16 @@
 			</div>
 		</div>
 		<div class="help-layout">
-			<aside
-				class="help-sidebar"
-				aria-label="Разделы справки"
-			>
+			<aside class="help-sidebar" aria-label="Разделы справки">
 				<label for="help-search">Поиск по справке</label>
-				<input
-					id="help-search"
-					v-model="query"
-					type="search"
-					placeholder="Например, SSH или SMTP"
-				/>
-				<p
-					v-if="query.trim()"
-					class="muted"
-					role="status"
-				>
-					Найдено статей: {{ matches.length }}
-				</p>
-				<p
-					v-if="!matches.length"
-					class="muted"
-				>
-					Ничего не найдено. Попробуйте другие слова.
-				</p>
-				<button
-					class="help-menu-toggle"
-					:aria-expanded="!!(navigationOpen || query.trim())"
-					aria-controls="help-sections"
-					@click="navigationOpen = !navigationOpen"
-				>
+				<input id="help-search" v-model="query" type="search" placeholder="Например, SSH или SMTP" />
+				<p v-if="query.trim()" class="muted" role="status">Найдено статей: {{ matches.length }}</p>
+				<p v-if="!matches.length" class="muted">Ничего не найдено. Попробуйте другие слова.</p>
+				<button class="help-menu-toggle" :aria-expanded="!!(navigationOpen || query.trim())" aria-controls="help-sections" @click="navigationOpen = !navigationOpen">
 					Статьи и разделы {{ navigationOpen ? '▴' : '▾' }}
 				</button>
-				<div
-					id="help-sections"
-					class="help-sections"
-					:class="{ expanded: navigationOpen || query.trim() }"
-				>
-					<nav
-						v-for="group in groups"
-						:key="group"
-						:aria-label="group"
-					>
+				<div id="help-sections" class="help-sections" :class="{ expanded: navigationOpen || query.trim() }">
+					<nav v-for="group in groups" :key="group" :aria-label="group">
 						<h2>{{ group }}</h2>
 						<RouterLink
 							v-for="item in matches.filter((item) => item.group === group)"
@@ -105,28 +73,15 @@
 					</nav>
 				</div>
 			</aside>
-			<div
-				ref="articleElement"
-				class="help-reading"
-			>
+			<div ref="articleElement" class="help-reading">
 				<template v-if="article && rendered">
 					<div class="help-meta muted">{{ article.group }}</div>
-					<article
-						class="help-article"
-						@click="navigate"
-					>
+					<article class="help-article" @click="navigate">
 						<div v-html="rendered.title_html" />
-						<details
-							v-if="rendered.headings.some((heading) => heading.level === 2)"
-							class="help-toc"
-							open
-						>
+						<details v-if="rendered.headings.some((heading) => heading.level === 2)" class="help-toc" open>
 							<summary>В этой статье</summary>
 							<ul>
-								<li
-									v-for="heading in rendered.headings.filter((heading) => heading.level === 2)"
-									:key="heading.id"
-								>
+								<li v-for="heading in rendered.headings.filter((heading) => heading.level === 2)" :key="heading.id">
 									<RouterLink :to="{ path: route.path, hash: `#${heading.id}` }">{{ heading.title }}</RouterLink>
 								</li>
 							</ul>
@@ -134,17 +89,10 @@
 						<div v-html="rendered.body_html" />
 					</article>
 				</template>
-				<div
-					v-else
-					class="empty"
-				>
+				<div v-else class="empty">
 					<h2>Статья не найдена</h2>
 					<p>Проверьте адрес или выберите статью в оглавлении.</p>
-					<RouterLink
-						class="help-link"
-						to="/help/index"
-						>Открыть оглавление</RouterLink
-					>
+					<RouterLink class="help-link" to="/help/index">Открыть оглавление</RouterLink>
 				</div>
 			</div>
 		</div>

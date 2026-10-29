@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import Settings from '@/views/Settings.vue';
-import { initializeTheme, useTheme } from './theme';
+import { initializeTheme, useTheme } from '@/composables/theme';
 
 vi.mock('element-plus/es/components/base/style/css', () => ({}));
 vi.mock('element-plus/es/components/switch/style/css', () => ({}));

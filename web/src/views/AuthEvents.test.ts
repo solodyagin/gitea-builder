@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import AuthEvents from './AuthEvents.vue';
-import { http } from '../api';
+import { http } from '@/api';
 
 vi.mock('element-plus/es/components/base/style/css', () => ({}));
 vi.mock('element-plus/es/components/table/style/css', () => ({}));
@@ -14,7 +14,7 @@ vi.mock('element-plus/es/components/input/style/css', () => ({}));
 vi.mock('element-plus/es/components/select/style/css', () => ({}));
 vi.mock('element-plus/es/components/option/style/css', () => ({}));
 
-vi.mock('../api', () => ({ http: { get: vi.fn<typeof http.get>() }, errorText: (error: Error) => error.message }));
+vi.mock('@/api', () => ({ http: { get: vi.fn<typeof http.get>() }, errorText: (error: Error) => error.message }));
 
 const setScrollTop = vi.fn<(top: number) => void>();
 const observers: { fire: () => void; disconnect: ReturnType<typeof vi.fn>; options: IntersectionObserverInit }[] = [];
