@@ -200,7 +200,7 @@
 			</p>
 			<div v-for="(l, i) in filtered" :key="i" class="log-line">
 				<span class="line-number">{{ i + 1 }}</span>
-				<time>{{ new Date(l.ts).toLocaleTimeString() }}</time>
+				<time>{{ new Date(l.ts).toLocaleTimeString(undefined, { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }) }}</time>
 				<pre :class="l.stream" v-html="ansi.toHtml(l.line)" />
 			</div>
 		</div>

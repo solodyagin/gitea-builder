@@ -8,7 +8,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 COPY --from=go /usr/local/go /usr/local/go
 # Глобальные утилиты хранятся в образе, вне перекрываемого томом /go.
 RUN npm install -g pnpm@12.16.1 && npm cache clean --force && \
-    mkdir -p /go /src /artifacts && chmod 1777 /go /src /artifacts
+    mkdir -p /go/bin /src /artifacts && chmod 1777 /go /go/bin /src /artifacts
 ENV PATH="/go/bin:/usr/local/go/bin:${PATH}" \
     GOTOOLCHAIN=local \
     PNPM_CONFIG_STORE_DIR=/go/cache/pnpm \
