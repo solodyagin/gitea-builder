@@ -101,6 +101,7 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
   Перед локальным запуском загрузи `.env` в окружение.
   Установка `bin/server` как systemd-службы с `EnvironmentFile` описана в `docs/installation.md`.
 - `make builder-image` — вручную собрать образ инструментов; `BUILDER_IMAGE` задаёт тег.
+  Тег по умолчанию — `gitea-builder:2026-10-30.1`; он согласован с конфигурацией, Compose и Docker-тестами.
 - `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,gb}`.
   Версия сервера встраивается из `git describe --tags --long --always --dirty`;
   `make docker` передаёт её через build argument `VERSION`. `bin/server --version`

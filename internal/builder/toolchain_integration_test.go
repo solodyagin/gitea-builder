@@ -42,7 +42,7 @@ func TestBuildToolchainDocker(t *testing.T) {
 	configuration := new(config.Config)
 	configuration.Builder.Image = os.Getenv("BUILDER_IMAGE")
 	if configuration.Builder.Image == "" {
-		configuration.Builder.Image = "gitea-builder:2026-10-28.1"
+		configuration.Builder.Image = "gitea-builder:2026-10-30.1"
 	}
 	configuration.Builder.EnableCache = true
 	// Готовые инструменты должны работать без доступа к registry и серверам загрузки.
