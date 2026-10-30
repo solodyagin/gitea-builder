@@ -47,6 +47,8 @@ Gitea Builder принимает события Gitea, выполняет сбо
   файлы задания — в отдельном дисковом Docker-томе `/go`, удаляемом после задания.
   `GOTOOLCHAIN=local` запрещает автоматическую загрузку Go. `builder.enable_cache`
   сохранён как неактивное поле совместимости. Описание: `docs/installation.md`, `docs/usage.md`.
+  Рабочий контейнер получает `GIT_BRANCH` из сохранённого `build.Ref`, независимо
+  от текущих настроек проекта и наличия SHA; checkout остаётся в detached HEAD.
   HTTP(S) Git credentials шифруются в проекте; `internal/builder/git.go` передаёт их
   через stdin в tmpfs клонирующего контейнера, с проверкой protocol/host/path.
   Секреты не передаются сборке; описание: `docs/private-repositories.md`.

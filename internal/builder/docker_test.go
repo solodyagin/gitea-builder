@@ -119,11 +119,15 @@ func TestDockerMessages(t *testing.T) {
 }
 
 func TestPipelineWithDockerAPI(t *testing.T) {
-	for _, scenario := range []string{"success", "failure", "s3", "private", "private-failure", "missing-image"} {
+	for _, scenario := range []string{"success", "failure", "s3", "private", "private-failure", "missing-image", "branch-with-sha", "branch-without-sha"} {
 		failExec := scenario == "failure" || scenario == "private-failure"
 		private := strings.HasPrefix(scenario, "private")
 		useS3 := scenario == "s3"
 		t.Run(scenario, func(t *testing.T) {
+			branch := "main"
+			if strings.HasPrefix(scenario, "branch-") {
+				branch = "feature/my-app"
+			}
 			var removed atomic.Int32
 			var goVolumeRemoved atomic.Bool
 			var credentialsInstalled atomic.Bool
@@ -164,6 +168,19 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					}
 					if request.Image != "alpine/git:2.47.2" && request.Image != "sha256:prepared" {
 						t.Errorf("unexpected container image: %s", request.Image)
+					}
+					var branchValues []string
+					for _, value := range request.Env {
+						if strings.HasPrefix(value, "GIT_BRANCH=") {
+							branchValues = append(branchValues, value)
+						}
+					}
+					if request.Image == "sha256:prepared" {
+						if len(branchValues) != 1 || branchValues[0] != "GIT_BRANCH="+branch {
+							t.Errorf("unexpected build branch: %v, want %s", branchValues, branch)
+						}
+					} else if len(branchValues) != 0 {
+						t.Errorf("branch passed to clone container: %v", branchValues)
 					}
 					for _, name := range []string{"GOPROXY=", "GONOPROXY=", "GONOSUMDB="} {
 						found := false
@@ -264,7 +281,10 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 			defer server.Close()
 			db := testutil.DB(t)
 			p := testutil.Project(t, db)
-			b := storage.Build{ProjectID: p.ID, Project: p, CommitSHA: strings.Repeat("a", 40), Ref: "main", Status: "running", Priority: "normal"}
+			b := storage.Build{ProjectID: p.ID, Project: p, CommitSHA: strings.Repeat("a", 40), Ref: branch, Status: "running", Priority: "normal"}
+			if scenario == "branch-without-sha" {
+				b.CommitSHA = ""
+			}
 			db.Omit("Project").Create(&b)
 			for i, name := range storage.StepNames {
 				db.Create(&storage.Step{BuildID: b.ID, Name: name, Position: i, Status: "pending"})

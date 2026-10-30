@@ -422,7 +422,9 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 				if operationErr != nil {
 					return operationErr
 				}
-				buildContainerID, operationErr = docker.create(ctx, imageName, volumeName, docker.Config.Builder.ContainerUser, true, docker.goModuleEnvironment(project))
+				// Ветка берётся из задания: настройки проекта могли измениться после его создания.
+				environment := append(docker.goModuleEnvironment(project), "GIT_BRANCH="+build.Ref)
+				buildContainerID, operationErr = docker.create(ctx, imageName, volumeName, docker.Config.Builder.ContainerUser, true, environment)
 				if operationErr == nil {
 					containerIDs = append(containerIDs, buildContainerID)
 				}
