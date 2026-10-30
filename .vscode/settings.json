@@ -8,6 +8,7 @@
 		"editor.defaultFormatter": "esbenp.prettier-vscode"
 	},
 
+	// Сортировка импортов: стандартные библиотеки, внешние зависимости, внутренние зависимости (начинающиеся с "application" см. formatting.local)
 	"[go]": {
 		"editor.formatOnSave": true,
 		"editor.codeActionsOnSave": {
@@ -16,6 +17,7 @@
 		"editor.defaultFormatter": "golang.go"
 	},
 	"gopls": {
+		"buildFlags": ["-tags=tools"],
 		"formatting.gofumpt": true,
 		"formatting.local": "gitea-builder"
 	},
