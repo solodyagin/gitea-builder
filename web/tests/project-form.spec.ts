@@ -62,3 +62,63 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await expect(page.getByText('Проект не найден или недоступен', { exact: false })).toBeVisible();
 	await expect(form).toHaveCount(0);
 });
+
+test('build command editor highlights Bash, resizes and preserves the script', async ({ page }, testInfo) => {
+	await page.goto('/login');
+	await page.locator('input[autocomplete="username"]').fill('admin');
+	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
+	await page.getByRole('button', { name: 'Войти' }).click();
+	await expect(page).toHaveURL(/builds/);
+	await page.goto('/projects/new');
+	const editor = page.getByRole('textbox', { name: 'Команда сборки', exact: true });
+	const box = page.locator('.build-command-editor .cm-editor');
+	const scroller = page.locator('.build-command-editor .cm-scroller');
+	await expect(editor).toBeVisible();
+	await expect.poll(async () => (await box.boundingBox())!.height).toBe(210);
+	await editor.fill(Array.from({ length: 12 }, () => 'echo "$GIT_BRANCH"').join('\n'));
+	await expect.poll(async () => (await box.boundingBox())!.height).toBe(306);
+	await editor.fill(Array.from({ length: 35 }, () => 'echo "$GIT_BRANCH"').join('\n'));
+	await expect.poll(async () => (await box.boundingBox())!.height).toBe(498);
+	expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+	await editor.fill(`echo "${'long-value-'.repeat(100)}"`);
+	expect(await scroller.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+	await editor.fill('echo test');
+	await expect.poll(async () => (await box.boundingBox())!.height).toBe(210);
+	await editor.press('End');
+	await editor.press('Enter');
+	await expect(page).toHaveURL(/\/projects\/new$/);
+	await expect(editor).toHaveText('echo test');
+	await editor.press('Tab');
+	await expect(page.locator('input[name="go_proxy"]')).toBeFocused();
+	await page.locator('input[name="go_proxy"]').press('Shift+Tab');
+	await expect(editor).toBeFocused();
+
+	const command = '# сборка\nif [ -n "$GIT_BRANCH" ]; then\n  echo "Сборка $GIT_BRANCH"\n\tmake all\nfi\n\n';
+	await editor.fill(command);
+	await expect(editor.locator('.bash-keyword').first()).toBeVisible();
+	await expect(editor.locator('.bash-comment').first()).toHaveText('# сборка');
+	await page.getByLabel('Название', { exact: true }).fill('Bash editor project');
+	await page.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/bash-editor.git');
+	await page.getByRole('button', { name: 'Создать', exact: true }).click();
+	const save = page.waitForResponse((response) => response.url().endsWith('/api/projects') && response.request().method() === 'POST');
+	await page.getByRole('button', { name: 'Сохранить проект' }).click();
+	const response = await save;
+	expect(response.request().postDataJSON().build_command).toBe(command);
+	expect(response.ok()).toBe(true);
+	const project = await response.json();
+	await page.goto(`/projects/${project.id}/edit`);
+	await expect(editor).toContainText('Сборка $GIT_BRANCH');
+
+	for (const theme of ['light', 'dark']) {
+		await page.evaluate((value) => localStorage.setItem('builder_theme', value), theme);
+		await page.reload();
+		await expect(editor).toBeVisible();
+		await expect(editor.locator('.bash-keyword').first()).toHaveCSS('color', theme === 'dark' ? 'rgb(212, 161, 255)' : 'rgb(133, 58, 194)');
+		for (const width of [1280, 390]) {
+			await page.setViewportSize({ width, height: 900 });
+			await editor.scrollIntoViewIfNeeded();
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+			await page.screenshot({ path: testInfo.outputPath(`build-command-${theme}-${width}.png`), fullPage: true });
+		}
+	}
+});

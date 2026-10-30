@@ -1,5 +1,6 @@
 <script setup lang="ts">
 	import AppIcon from '@/components/AppIcon.vue';
+	import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
 	import { computed, onBeforeUnmount, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
 	import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
@@ -226,7 +227,7 @@
 				</div>
 			</ElFormItem>
 			<ElFormItem label="Команда сборки">
-				<ElInput v-model="form.build_command" type="textarea" />
+				<BuildCommandEditor v-model="form.build_command" />
 			</ElFormItem>
 			<h3>Go-модули</h3>
 			<p class="muted">Пустое поле наследует настройку сервера, затем значение Go в образе. Значения доступны сборке через go env. URL — без логина и токена.</p>

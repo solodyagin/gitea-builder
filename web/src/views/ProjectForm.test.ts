@@ -5,6 +5,7 @@ import { ElForm, ElOption, ElSelect } from 'element-plus';
 import { http } from '@/api';
 import ProjectForm from '@/views/ProjectForm.vue';
 import Projects from '@/views/Projects.vue';
+import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
 
 vi.mock('element-plus/es/components/base/style/css', () => ({}));
 vi.mock('element-plus/es/components/message/style/css', () => ({}));
@@ -92,6 +93,19 @@ describe('project routes and form', () => {
 	});
 
 	afterEach(() => wrapper.unmount());
+
+	it('preserves multiline build commands when saving and reopening', async () => {
+		project.build_command = 'echo "initial"';
+		await openProject();
+		expect(wrapper.getComponent(BuildCommandEditor).props('modelValue')).toBe(project.build_command);
+		const command = '# сборка\n  echo "$GIT_BRANCH"\n\tmake all\n\n';
+		wrapper.getComponent(BuildCommandEditor).vm.$emit('update:modelValue', command);
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ build_command: command }), expect.anything());
+		await openProject();
+		expect(wrapper.getComponent(BuildCommandEditor).props('modelValue')).toBe(command);
+	});
 
 	it.each([1, 2])('detaches server %s and preserves project settings after saving and reopening', async (serverID) => {
 		project.deploy_server_id = serverID;
