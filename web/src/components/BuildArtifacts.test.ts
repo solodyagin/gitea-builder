@@ -6,6 +6,8 @@ import BuildArtifacts from './BuildArtifacts.vue';
 
 vi.mock('element-plus/es/components/alert/style/css', () => ({}));
 vi.mock('element-plus/es/components/button/style/css', () => ({}));
+vi.mock('element-plus/es/components/table/style/css', () => ({}));
+vi.mock('element-plus/es/components/table-column/style/css', () => ({}));
 vi.mock('@/api', () => ({ http: { get: vi.fn<typeof http.get>() }, errorText: (error: Error) => error.message }));
 
 let wrapper: ReturnType<typeof mount> | undefined;
@@ -43,8 +45,16 @@ describe('build artifact downloads', () => {
 
 	it('lists files and downloads individual files and ZIP, releasing object URLs', async () => {
 		const view = await open();
-		expect(view.text()).toContain('nested/данные.txt · 5 байт');
-		expect(view.text()).toContain('empty · 0 байт');
+		const rows = view.findAll('.el-table__body-wrapper tr');
+		expect(rows).toHaveLength(2);
+		expect(rows[0]!.text()).toContain('nested/данные.txt');
+		expect(rows[0]!.text()).toContain('5 байт');
+		expect(rows[1]!.text()).toContain('empty');
+		expect(rows[1]!.text()).toContain('0 байт');
+		expect(view.findAll('th').map((header) => header.text())).toEqual(['Файл', 'Размер', '']);
+		expect(rows[0]!.find('.artifact-file svg[data-icon="file"]').exists()).toBe(true);
+		expect(rows[0]!.find('button svg[data-icon="download"]').exists()).toBe(true);
+		expect(view.get('button').find('svg[data-icon="download"]').exists()).toBe(true);
 		vi.mocked(http.get).mockResolvedValue({ data: new Blob(['hello']) });
 		await view.get('[aria-label="Скачать nested/данные.txt"]').trigger('click');
 		await flushPromises();

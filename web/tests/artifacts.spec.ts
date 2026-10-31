@@ -17,6 +17,7 @@ test('build artifacts download individual files and ZIP with authentication', as
 				items: [
 					{ path: 'nested/данные.txt', size: 5 },
 					{ path: 'empty', size: 0 },
+					{ path: `nested/${'long-name-'.repeat(15)}.txt`, size: 1234567 },
 				],
 			},
 		})
@@ -34,7 +35,15 @@ test('build artifacts download individual files and ZIP with authentication', as
 	});
 	await page.goto('/builds/920001');
 	await expect(page.getByRole('heading', { name: 'Артефакты', exact: true })).toBeVisible();
-	await expect(page.getByText('nested/данные.txt · 5 байт')).toBeVisible();
+	const artifacts = page.locator('.build-artifacts');
+	const fileRow = artifacts.getByRole('row').filter({ hasText: 'nested/данные.txt' });
+	await expect(artifacts.getByRole('columnheader', { name: 'Файл', exact: true })).toBeVisible();
+	await expect(artifacts.getByRole('columnheader', { name: 'Размер', exact: true })).toBeVisible();
+	await expect(fileRow.getByRole('cell', { name: '5 байт', exact: true })).toBeVisible();
+	await expect(fileRow.locator('.artifact-file svg[data-icon="file"]')).toBeVisible();
+	await expect(fileRow.getByRole('button').locator('svg[data-icon="download"]')).toBeVisible();
+	await expect(artifacts.getByRole('button', { name: 'Скачать всё ZIP' }).locator('svg[data-icon="download"]')).toBeVisible();
+	await expect(artifacts.getByRole('row').filter({ hasText: 'empty' }).getByRole('cell', { name: '0 байт', exact: true })).toBeVisible();
 	const singlePromise = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Скачать nested/данные.txt', exact: true }).click();
 	const single = await singlePromise;
@@ -48,6 +57,10 @@ test('build artifacts download individual files and ZIP with authentication', as
 	await page.screenshot({ path: 'test-results/build-artifacts.png', fullPage: true });
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(page.getByRole('heading', { name: 'Артефакты', exact: true })).toBeVisible();
+	await expect(fileRow.locator('.artifact-file')).toBeVisible();
+	const longFile = artifacts.locator('.artifact-file > span').filter({ hasText: 'long-name-' });
+	await expect(longFile).toBeVisible();
+	expect(await longFile.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	await page.screenshot({ path: 'test-results/build-artifacts-mobile.png', fullPage: true });
 });

@@ -3,7 +3,6 @@
 package migrations
 
 import (
-	"gitea-builder/internal/storage"
 	"os"
 	"testing"
 	"time"
@@ -11,6 +10,8 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	postgres "github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+
+	"gitea-builder/internal/storage"
 )
 
 func TestBuildCachePostgresUpgradeDown(t *testing.T) {

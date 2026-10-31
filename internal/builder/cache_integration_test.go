@@ -11,10 +11,6 @@ import (
 	"crypto/sha1"
 	"encoding/json"
 	"fmt"
-	"gitea-builder/internal/buildcache"
-	"gitea-builder/internal/config"
-	"gitea-builder/internal/storage"
-	"gitea-builder/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -25,6 +21,11 @@ import (
 	"time"
 
 	"github.com/moby/moby/client"
+
+	"gitea-builder/internal/buildcache"
+	"gitea-builder/internal/config"
+	"gitea-builder/internal/storage"
+	"gitea-builder/internal/testutil"
 )
 
 func TestPersistentDependencyCacheDocker(t *testing.T) {

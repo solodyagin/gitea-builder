@@ -6,13 +6,14 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"gitea-builder/internal/config"
-	"gitea-builder/internal/storage"
-	"gitea-builder/internal/testutil"
 	"io"
 	"os"
 	"testing"
 	"time"
+
+	"gitea-builder/internal/config"
+	"gitea-builder/internal/storage"
+	"gitea-builder/internal/testutil"
 
 	"github.com/moby/moby/client"
 )

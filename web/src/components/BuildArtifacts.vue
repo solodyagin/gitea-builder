@@ -3,6 +3,7 @@
 	import axios from 'axios';
 	import { http, errorText } from '@/api';
 	import { terminal } from '@/types';
+	import AppIcon from '@/components/AppIcon.vue';
 
 	const props = defineProps<{ buildId: number; status: string; expiredAt?: string | null }>();
 	const items = ref<{ path: string; size: number }[]>([]);
@@ -99,13 +100,24 @@
 		<p v-else-if="unavailable" class="muted">{{ unavailable }}</p>
 		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<template v-if="items.length">
-			<ElButton :loading="downloading" :disabled="downloading" @click="download()">Скачать всё ZIP</ElButton>
-			<ul>
-				<li v-for="item in items" :key="item.path">
-					<span>{{ item.path }} · {{ item.size.toLocaleString('ru-RU') }} байт</span>
-					<ElButton :disabled="downloading" :aria-label="`Скачать ${item.path}`" @click="download(item.path)">Скачать</ElButton>
-				</li>
-			</ul>
+			<ElButton :loading="downloading" :disabled="downloading" @click="download()"><AppIcon name="download" /> Скачать всё ZIP</ElButton>
+			<ElTable :data="items" row-key="path" class="artifacts-table">
+				<ElTableColumn label="Файл" min-width="120">
+					<template #default="{ row }">
+						<span class="artifact-file"
+							><AppIcon name="file" /><span>{{ row.path }}</span></span
+						>
+					</template>
+				</ElTableColumn>
+				<ElTableColumn label="Размер" width="100">
+					<template #default="{ row }">{{ row.size.toLocaleString('ru-RU') }} байт</template>
+				</ElTableColumn>
+				<ElTableColumn label="" width="135" align="right">
+					<template #default="{ row }">
+						<ElButton :disabled="downloading" :aria-label="`Скачать ${row.path}`" @click="download(row.path)"><AppIcon name="download" /> Скачать</ElButton>
+					</template>
+				</ElTableColumn>
+			</ElTable>
 		</template>
 		<p v-else-if="!loading && !unavailable && !error" class="muted">Нет сохранённых артефактов</p>
 	</section>
@@ -115,21 +127,29 @@
 	.build-artifacts {
 		margin-block: 1.5rem;
 
-		ul {
-			list-style: none;
-			padding: 0;
+		min-width: 0;
+
+		.artifacts-table {
+			margin-top: 1rem;
 		}
 
-		li {
+		.artifact-file {
 			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: 1rem;
-			padding-block: 0.5rem;
+			align-items: baseline;
+			gap: 0.5rem;
+
+			> svg {
+				flex-shrink: 0;
+			}
+
+			> span {
+				min-width: 0;
+				overflow-wrap: anywhere;
+			}
 		}
 
-		span {
-			overflow-wrap: anywhere;
+		.el-button :deep(svg) {
+			margin-right: 0.35rem;
 		}
 	}
 </style>

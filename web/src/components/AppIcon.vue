@@ -21,6 +21,8 @@
 		faClock,
 		faArrowDown,
 		faCircle,
+		faFile,
+		faDownload,
 	} from '@fortawesome/free-solid-svg-icons';
 
 	const icons = {
@@ -44,6 +46,8 @@
 		clock: faClock,
 		down: faArrowDown,
 		circle: faCircle,
+		file: faFile,
+		download: faDownload,
 	};
 
 	defineProps<{ name: keyof typeof icons }>();
