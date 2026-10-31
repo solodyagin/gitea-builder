@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -65,16 +66,30 @@ func (serverAPI *API) login(requestContext *gin.Context) {
 		return
 	}
 	var user storage.User
-	err := serverAPI.DB.Where("username = ?", input.Username).First(&user).Error
-	if err != nil || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)) != nil {
-		serverAPI.logAuthEvent(requestContext, "auth.login", "failure", "password", storage.User{Username: input.Username})
-		fail(requestContext, 401, "invalid credentials")
-		return
-	}
-	tokens, err := serverAPI.Auth.Issue(user.ID)
+	var tokens auth.Tokens
+	invalid := errors.New("invalid credentials")
+	err := storage.UserTransaction(serverAPI.DB.WithContext(requestContext.Request.Context()), func(transaction *gorm.DB) error {
+		err := transaction.Where("username = ?", input.Username).First(&user).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return invalid
+		}
+		if err != nil {
+			return err
+		}
+		if user.ZitadelSubject != "" || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)) != nil {
+			return invalid
+		}
+		service := &auth.Service{DB: transaction, Config: serverAPI.Config}
+		tokens, err = service.Issue(user.ID)
+		return err
+	})
 	if err != nil {
-		serverAPI.logAuthEvent(requestContext, "auth.login", "failure", "password", user)
-		dbError(requestContext, err)
+		serverAPI.logAuthEvent(requestContext, "auth.login", "failure", "password", storage.User{Username: input.Username})
+		if errors.Is(err, invalid) {
+			fail(requestContext, 401, invalid.Error())
+		} else {
+			dbError(requestContext, err)
+		}
 		return
 	}
 	serverAPI.tokens(requestContext, tokens)
@@ -84,12 +99,16 @@ func (serverAPI *API) login(requestContext *gin.Context) {
 // refresh заменяет использованный refresh-токен новой парой токенов.
 func (serverAPI *API) refresh(requestContext *gin.Context) {
 	raw, _ := requestContext.Cookie("gb_refresh")
-	claims, err := serverAPI.Auth.Parse(raw, "refresh")
-	if err != nil {
-		fail(requestContext, 401, "invalid refresh token")
-		return
-	}
-	tokens, err := serverAPI.Auth.Rotate(claims)
+	var tokens auth.Tokens
+	err := storage.UserTransaction(serverAPI.DB.WithContext(requestContext.Request.Context()), func(transaction *gorm.DB) error {
+		service := &auth.Service{DB: transaction, Config: serverAPI.Config}
+		claims, err := service.Parse(raw, "refresh")
+		if err != nil {
+			return err
+		}
+		tokens, err = service.Rotate(claims)
+		return err
+	})
 	if err != nil {
 		fail(requestContext, 401, "refresh rejected")
 		return
@@ -121,24 +140,34 @@ func (serverAPI *API) password(requestContext *gin.Context) {
 		fail(requestContext, 400, "new password must be at least 12 characters")
 		return
 	}
-	user := requestContext.MustGet("user").(storage.User)
-	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Current)) != nil {
-		fail(requestContext, 403, "incorrect current password")
+	if len(input.New) > 72 {
+		fail(requestContext, 400, "password must contain 12–72 bytes")
 		return
 	}
-	passwordHash, err := bcrypt.GenerateFromPassword([]byte(input.New), 12)
-	if err != nil {
-		fail(requestContext, 400, err.Error())
-		return
-	}
-	err = serverAPI.DB.Transaction(func(transaction *gorm.DB) error {
+	forbidden := errors.New("password change is unavailable or current password is incorrect")
+	err := storage.UserTransaction(serverAPI.DB.WithContext(requestContext.Request.Context()), func(transaction *gorm.DB) error {
+		user, err := transactionUser(requestContext, transaction)
+		if err != nil {
+			return forbidden
+		}
+		if user.ZitadelSubject != "" || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Current)) != nil {
+			return forbidden
+		}
+		passwordHash, err := bcrypt.GenerateFromPassword([]byte(input.New), 12)
+		if err != nil {
+			return err
+		}
 		if err := transaction.Model(&user).Update("password_hash", string(passwordHash)).Error; err != nil {
 			return err
 		}
 		return transaction.Model(&storage.Session{}).Where("user_id = ?", user.ID).Update("revoked", true).Error
 	})
 	if err != nil {
-		dbError(requestContext, err)
+		if errors.Is(err, forbidden) {
+			fail(requestContext, 403, forbidden.Error())
+		} else {
+			dbError(requestContext, err)
+		}
 		return
 	}
 	serverAPI.cookie(requestContext, "", -1)

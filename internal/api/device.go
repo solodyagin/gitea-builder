@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"gitea-builder/internal/auth"
 	"gitea-builder/internal/storage"
@@ -69,15 +70,26 @@ func (serverAPI *API) devicePoll(requestContext *gin.Context) {
 	serverAPI.usersMu.Lock()
 	defer serverAPI.usersMu.Unlock()
 	var user storage.User
-	if serverAPI.DB.Where("zitadel_issuer = ? AND zitadel_subject = ?", result.Issuer, result.Subject).First(&user).Error != nil {
+	var tokens auth.Tokens
+	allowed := false
+	err = storage.UserTransaction(serverAPI.DB.WithContext(requestContext.Request.Context()), func(transaction *gorm.DB) error {
+		var err error
+		user, allowed, err = serverAPI.provisionZitadel(requestContext, transaction, result)
+		if err != nil || !allowed {
+			return err
+		}
+		service := &auth.Service{DB: transaction, Config: serverAPI.Config}
+		tokens, err = service.Issue(user.ID)
+		return err
+	})
+	if err != nil {
 		serverAPI.logAuthEvent(requestContext, "auth.login", "failure", "zitadel", storage.User{})
-		fail(requestContext, 403, "Zitadel account is not linked; contact an administrator")
+		dbError(requestContext, err)
 		return
 	}
-	tokens, err := serverAPI.Auth.Issue(user.ID)
-	if err != nil {
-		serverAPI.logAuthEvent(requestContext, "auth.login", "failure", "zitadel", user)
-		dbError(requestContext, err)
+	if !allowed {
+		serverAPI.logAuthEvent(requestContext, "auth.login", "failure", "zitadel", storage.User{})
+		fail(requestContext, 403, errZitadelAccess.Error())
 		return
 	}
 	serverAPI.tokens(requestContext, tokens)

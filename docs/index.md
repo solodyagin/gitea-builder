@@ -22,6 +22,7 @@ Gitea Builder принимает события Gitea, собирает прил
 - [Статусы commit в Gitea](gitea-statuses.md).
 - [Уведомления SMTP и webhook](notifications.md).
 - [Журнал авторизации](auth-events.md), [журнал действий](audit.md).
+- [Zitadel: автоматическое создание пользователей и роли](zitadel.md).
 - [Подробный справочник: CLI, S3, права и Zitadel](handbook.md).
 
 ## Как устроена справка

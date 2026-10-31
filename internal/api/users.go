@@ -97,16 +97,16 @@ func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
 	serverAPI.usersMu.Lock()
 	defer serverAPI.usersMu.Unlock()
 	var user storage.User
-	forbidden := errors.New("last administrator cannot be demoted")
+	forbidden := errors.New("last local administrator cannot be demoted or linked")
+	callerForbidden := errors.New("administrator access required")
 	bindingUnavailable := errors.New("configure Zitadel before linking users")
-	err := serverAPI.DB.Transaction(func(transaction *gorm.DB) error {
+	managed := errors.New("Zitadel controls this account: local password and permission changes are forbidden")
+	conversion := errors.New("unlinking Zitadel requires a new password and explicit local role")
+	err := storage.UserTransaction(serverAPI.DB.WithContext(requestContext.Request.Context()), func(transaction *gorm.DB) error {
 		// Recheck the caller after acquiring the lock: another administrator may have demoted them.
-		var caller storage.User
-		if err := transaction.First(&caller, currentUser(requestContext).ID).Error; err != nil {
-			return err
-		}
-		if caller.Role != "admin" {
-			return forbidden
+		caller, err := transactionUser(requestContext, transaction)
+		if err != nil || caller.Role != "admin" {
+			return callerForbidden
 		}
 		if !create {
 			if err := transaction.First(&user, userID).Error; err != nil {
@@ -115,42 +115,84 @@ func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
 			if _, present := fields["role"]; !present {
 				input.Role = user.Role
 			}
-			if user.Role == "admin" && input.Role != "admin" {
-				var count int64
-				if err := transaction.Model(&storage.User{}).Where("role = ?", "admin").Count(&count).Error; err != nil {
-					return err
-				}
-				if count <= 1 {
-					return forbidden
-				}
-			}
+
 		} else {
 			user.Username = input.Username
 		}
-		if _, present := fields["zitadel_subject"]; create || present {
-			if input.ZitadelSubject == "" {
-				user.ZitadelIssuer = ""
-			} else if input.ZitadelSubject != user.ZitadelSubject || user.ZitadelIssuer == "" {
-				if !serverAPI.Config.Zitadel.Enabled {
-					return bindingUnavailable
-				}
-				user.ZitadelIssuer = serverAPI.Config.Zitadel.Issuer
+		previous := user
+		_, bindingPresent := fields["zitadel_subject"]
+		unlinking := !create && user.ZitadelSubject != "" && bindingPresent && input.ZitadelSubject == ""
+		linking := input.ZitadelSubject != "" && (create || bindingPresent) && (input.ZitadelSubject != user.ZitadelSubject || user.ZitadelIssuer == "")
+		if unlinking {
+			if _, present := fields["role"]; !present || hash == nil {
+				return conversion
 			}
-			user.ZitadelSubject = input.ZitadelSubject
+			if err := storage.DisableIdentity(transaction, user); err != nil {
+				return err
+			}
+			user.ZitadelSubject, user.ZitadelIssuer = "", ""
+		} else if linking {
+			if !serverAPI.Config.Zitadel.Enabled {
+				return bindingUnavailable
+			}
+			if input.Password != "" {
+				return managed
+			}
+			if err := storage.DisableIdentity(transaction, user); err != nil {
+				return err
+			}
+			user.ZitadelSubject, user.ZitadelIssuer = input.ZitadelSubject, serverAPI.Config.Zitadel.Issuer
+			if err := transaction.Where("issuer = ? AND subject = ?", user.ZitadelIssuer, user.ZitadelSubject).Delete(&storage.DisabledZitadelIdentity{}).Error; err != nil {
+				return err
+			}
 		}
-		user.Role = input.Role
-		if _, present := fields["can_create_projects"]; create || present {
-			user.CanCreateProjects = input.CanCreateProjects
+		if user.ZitadelSubject != "" {
+			if !linking {
+				if input.Password != "" {
+					return managed
+				}
+				if _, present := fields["role"]; present && input.Role != user.Role {
+					return managed
+				}
+				if _, present := fields["can_create_projects"]; present && input.CanCreateProjects != user.CanCreateProjects {
+					return managed
+				}
+				if _, present := fields["can_stop_shared_builds"]; present && input.CanStopSharedBuilds != user.CanStopSharedBuilds {
+					return managed
+				}
+				if _, present := fields["can_cancel_shared_tasks"]; present && input.CanCancelSharedTasks != user.CanCancelSharedTasks {
+					return managed
+				}
+			} else {
+				user.Role = "viewer"
+				user.CanCreateProjects, user.CanStopSharedBuilds, user.CanCancelSharedTasks = false, false, false
+			}
+			user.PasswordHash = ""
+		} else {
+			user.Role = input.Role
+			if _, present := fields["can_create_projects"]; create || present || unlinking {
+				user.CanCreateProjects = input.CanCreateProjects
+			}
+			if _, present := fields["can_stop_shared_builds"]; create || present || unlinking {
+				user.CanStopSharedBuilds = input.CanStopSharedBuilds
+			}
+			if _, present := fields["can_cancel_shared_tasks"]; create || present || unlinking {
+				user.CanCancelSharedTasks = input.CanCancelSharedTasks
+			}
+			if hash != nil {
+				user.PasswordHash = string(hash)
+			}
 		}
-		if _, present := fields["can_stop_shared_builds"]; create || present {
-			user.CanStopSharedBuilds = input.CanStopSharedBuilds
+		if previous.Role == "admin" && previous.ZitadelSubject == "" && previous.PasswordHash != "" && (user.Role != "admin" || user.ZitadelSubject != "") {
+			count, err := storage.LocalAdminCount(transaction)
+			if err != nil {
+				return err
+			}
+			if count <= 1 {
+				return forbidden
+			}
 		}
-		if _, present := fields["can_cancel_shared_tasks"]; create || present {
-			user.CanCancelSharedTasks = input.CanCancelSharedTasks
-		}
-		if hash != nil {
-			user.PasswordHash = string(hash)
-		}
+
 		if err := transaction.Save(&user).Error; err != nil {
 			return err
 		}
@@ -159,7 +201,11 @@ func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
 		}
 		return nil
 	})
-	if errors.Is(err, bindingUnavailable) {
+	if errors.Is(err, callerForbidden) {
+		fail(requestContext, 403, callerForbidden.Error())
+		return
+	}
+	if errors.Is(err, bindingUnavailable) || errors.Is(err, managed) || errors.Is(err, conversion) {
 		fail(requestContext, 400, err.Error())
 		return
 	}
@@ -223,20 +269,31 @@ func (serverAPI *API) deleteUser(requestContext *gin.Context) {
 	forbidden := errors.New("administrator access required")
 	ownerRequired := errors.New("select a new owner for personal projects")
 	invalidOwner := errors.New("invalid transfer owner")
+	lastLocal := errors.New("last local administrator cannot be deleted")
 	var transferred int64
-	err := serverAPI.DB.WithContext(requestContext.Request.Context()).Transaction(func(transaction *gorm.DB) error {
-		var caller storage.User
-		if err := transaction.First(&caller, currentUser(requestContext).ID).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return forbidden
-			}
-			return err
+	err := storage.UserTransaction(serverAPI.DB.WithContext(requestContext.Request.Context()), func(transaction *gorm.DB) error {
+		caller, err := transactionUser(requestContext, transaction)
+		if err != nil {
+			return forbidden
 		}
+
 		if caller.Role != "admin" {
 			return forbidden
 		}
 		var user storage.User
 		if err := transaction.First(&user, userID).Error; err != nil {
+			return err
+		}
+		if user.Role == "admin" && user.ZitadelSubject == "" && user.PasswordHash != "" {
+			count, err := storage.LocalAdminCount(transaction)
+			if err != nil {
+				return err
+			}
+			if count <= 1 {
+				return lastLocal
+			}
+		}
+		if err := storage.DisableIdentity(transaction, user); err != nil {
 			return err
 		}
 		if input.TransferOwnerID != nil {
@@ -270,6 +327,8 @@ func (serverAPI *API) deleteUser(requestContext *gin.Context) {
 	switch {
 	case errors.Is(err, forbidden):
 		fail(requestContext, 403, err.Error())
+	case errors.Is(err, lastLocal):
+		fail(requestContext, 409, err.Error())
 	case errors.Is(err, ownerRequired):
 		fail(requestContext, 409, err.Error())
 	case errors.Is(err, invalidOwner):

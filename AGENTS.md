@@ -101,6 +101,17 @@ Gitea Builder принимает события Gitea, выполняет сбо
   `docs/help.json` задаёт разделы и статьи `/help/:slug` (для вошедших пользователей).
   `web/src/help/content.ts` включает Markdown в SPA, ограничивает ссылки и отключает HTML/изображения.
   При добавлении статьи обновляй оглавление; проверка ссылок и якорей — `make check-docs`.
+  Пошаговая настройка Zitadel и перепривязка issuer описаны в `docs/zitadel.md`;
+  `zitadel.role_mapping` задаёт права из проверенных ролей проекта ID token; внешний
+  пользователь создаётся автоматически и входит только через Zitadel. Привязка удаляет
+  пароль; преобразование требует нового пароля и локальных прав. Хотя бы один локальный
+  администратор обязателен. `storage.UserTransaction` сериализует смену идентичности,
+  выдачу/обновление сессий и синхронизацию ролей между экземплярами сервера.
+  `disabled_zitadel_identities` запрещает автосоздание после отвязки/удаления;
+  явная привязка снимает запрет. Миграция 17 добавляет реестр и `user_identity_lock`;
+  `auth.CheckLocalAdministrator` проверяет локальный вход до миграций;
+  `auth.PrepareIdentities` повторно проверяет его и однократно удаляет
+  старые пароли и сессии внешних записей. Фоновая синхронизация ролей не выполняется.
 - `scripts`, `examples` — вспомогательные команды и примеры.
 
 Новые каталоги добавляй по необходимости. Публичного Go API в `pkg` нет.
@@ -151,6 +162,8 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
   нужен готовый образ билдера и локальный Linux Docker с host network.
 - `TEST_POSTGRES_DSN=... go test -tags=e2e -run '^TestBuildCachePostgresUpgradeDown$' -v ./internal/migrations` —
   проверка up/down реестра кэшей; DSN должен указывать на отдельную тестовую БД.
+- `TEST_POSTGRES_DSN=... go test -tags=e2e -run '^TestZitadelAccountsPostgresUpgradeDown$' -v ./internal/migrations` —
+  проверка up/down реестра отключённых идентичностей и блокировки пользователей; нужна отдельная тестовая БД.
 - `make fmt` — форматирование Go, включая E2E-пакет.
 - `make lint` — golangci-lint v2, ESLint и проверка Prettier.
 - `docker compose up --build -d` — собрать и запустить приложение с PostgreSQL.

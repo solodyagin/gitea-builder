@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -33,10 +34,12 @@ type DeviceAuthorization struct {
 }
 
 type DeviceResult struct {
-	Status   string `json:"status"`
-	Interval int    `json:"interval"`
-	Issuer   string `json:"-"`
-	Subject  string `json:"-"`
+	Status   string   `json:"status"`
+	Interval int      `json:"interval"`
+	Issuer   string   `json:"-"`
+	Subject  string   `json:"-"`
+	Username string   `json:"-"`
+	Roles    []string `json:"-"`
 }
 
 type deviceAttempt struct {
@@ -142,7 +145,16 @@ func (flow *DeviceFlow) Start(ctx context.Context) (DeviceAuthorization, error) 
 		DeviceAuthorization
 		DeviceCode string `json:"device_code"`
 	}
-	status, err := flow.post(ctx, flow.deviceEndpoint, url.Values{"client_id": {flow.configuration.ClientID}, "scope": {"openid"}}, &response)
+	scopes := []string{"openid", "profile"}
+	keys := make([]string, 0, len(flow.configuration.RoleMapping))
+	for key := range flow.configuration.RoleMapping {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		scopes = append(scopes, "urn:zitadel:iam:org:project:role:"+key)
+	}
+	status, err := flow.post(ctx, flow.deviceEndpoint, url.Values{"client_id": {flow.configuration.ClientID}, "scope": {strings.Join(scopes, " ")}}, &response)
 	if err != nil || status != http.StatusOK || response.DeviceCode == "" || response.UserCode == "" || response.ExpiresIn < 1 || response.ExpiresIn > 3600 {
 		return DeviceAuthorization{}, ErrDeviceUnavailable
 	}
@@ -224,11 +236,13 @@ func (flow *DeviceFlow) Poll(ctx context.Context, handle string) (DeviceResult, 
 		return DeviceResult{}, ErrDeviceUnavailable
 	}
 	token, err := flow.provider.VerifierContext(oidc.ClientContext(ctx, flow.client), &oidc.Config{ClientID: flow.configuration.ClientID}).Verify(ctx, response.IDToken)
-	if err != nil || token.Subject == "" {
+	if err != nil || token.Subject == "" || len(token.Subject) > 255 || strings.TrimSpace(token.Subject) != token.Subject {
 		return DeviceResult{}, ErrDeviceDenied
 	}
 	var claims struct {
-		AuthorizedParty string `json:"azp"`
+		AuthorizedParty string          `json:"azp"`
+		Username        string          `json:"preferred_username"`
+		Roles           json.RawMessage `json:"urn:zitadel:iam:org:project:roles"`
 	}
 	if token.Claims(&claims) != nil || ((len(token.Audience) > 1 && claims.AuthorizedParty == "") || (claims.AuthorizedParty != "" && claims.AuthorizedParty != flow.configuration.ClientID)) {
 		return DeviceResult{}, ErrDeviceDenied
@@ -236,5 +250,10 @@ func (flow *DeviceFlow) Poll(ctx context.Context, handle string) (DeviceResult, 
 	if token.AccessTokenHash != "" && token.VerifyAccessToken(response.AccessToken) != nil {
 		return DeviceResult{}, ErrDeviceDenied
 	}
-	return DeviceResult{Status: "authorized", Issuer: token.Issuer, Subject: token.Subject}, nil
+	roles, err := projectRoles(claims.Roles)
+	// Некорректный claim не даёт прав, но позволяет отозвать старые локальные сессии.
+	if err != nil {
+		roles = nil
+	}
+	return DeviceResult{Status: "authorized", Issuer: token.Issuer, Subject: token.Subject, Username: claims.Username, Roles: roles}, nil
 }

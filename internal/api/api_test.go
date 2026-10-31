@@ -38,7 +38,7 @@ func fixture(t *testing.T) (*API, http.Handler, storage.Project, string) {
 	db.Save(&p)
 	q := queue.New(db, nil, 1, time.Minute, "replace")
 	a := New(db, c, q, func(context.Context) error { return nil })
-	u := storage.User{Username: "admin", Role: "admin"}
+	u := storage.User{Username: "admin", Role: "admin", PasswordHash: "fixture-admin-hash"}
 	db.Create(&u)
 	tok, e := a.Auth.Issue(u.ID)
 	if e != nil {

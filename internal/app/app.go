@@ -39,6 +39,12 @@ func Open(path string) (*config.Config, *gorm.DB, error) {
 		return nil, nil, err
 	}
 
+	if err := auth.CheckLocalAdministrator(db); err != nil {
+		connection, _ := db.DB()
+		_ = connection.Close()
+		return nil, nil, err
+	}
+
 	if err := migrations.Up(db, configuration.Database.Driver); err != nil {
 		return nil, nil, err
 	}
@@ -65,6 +71,10 @@ func Run(path string, port int) error {
 		Config: configuration,
 	}
 	if err := authService.Bootstrap(); err != nil {
+		return err
+	}
+
+	if err := authService.PrepareIdentities(); err != nil {
 		return err
 	}
 

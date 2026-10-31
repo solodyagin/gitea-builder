@@ -171,7 +171,7 @@ func (serverAPI *API) auditEvents(requestContext *gin.Context) {
 		valid := false
 		switch field {
 		case "action":
-			valid = value == "release.unpin" || value == "storage.preview" || value == "build.webhook"
+			valid = value == "user.zitadel.create" || value == "user.zitadel.sync" || value == "release.unpin" || value == "storage.preview" || value == "build.webhook"
 			for _, operation := range auditOperations {
 				valid = valid || operation.action == value
 			}

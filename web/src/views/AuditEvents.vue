@@ -14,6 +14,8 @@
 		'deploy_server.update': 'Изменение сервера',
 		'deploy_server.delete': 'Удаление сервера',
 		'user.create': 'Создание пользователя',
+		'user.zitadel.create': 'Автосоздание из Zitadel',
+		'user.zitadel.sync': 'Синхронизация прав Zitadel',
 		'user.update': 'Изменение пользователя',
 		'user.password': 'Смена пароля',
 		'build.trigger': 'Запуск сборки',

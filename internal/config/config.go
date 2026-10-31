@@ -13,9 +13,10 @@ import (
 )
 
 type Zitadel struct {
-	Enabled  bool   `yaml:"enabled"`
-	Issuer   string `yaml:"issuer"`
-	ClientID string `yaml:"client_id"`
+	Enabled     bool                   `yaml:"enabled"`
+	Issuer      string                 `yaml:"issuer"`
+	ClientID    string                 `yaml:"client_id"`
+	RoleMapping map[string]ZitadelRole `yaml:"role_mapping"`
 }
 
 type Config struct {
@@ -219,7 +220,7 @@ func (settings Zitadel) Validate() error {
 	if issuer.RawQuery != "" || strings.HasSuffix(settings.Issuer, "/") {
 		return fmt.Errorf("zitadel.issuer must not contain a query or trailing slash")
 	}
-	return nil
+	return settings.validateRoles()
 }
 
 // ValidateZitadelURL разрешает HTTPS и локальный HTTP для разработки, исключая встроенные credentials.

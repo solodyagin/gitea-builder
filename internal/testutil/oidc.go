@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +18,9 @@ import (
 
 type OIDCServer struct {
 	*httptest.Server
+	Roles            any
+	ExpectedScope    string
+	Username         string
 	Subject          string
 	Audience         string
 	TokenIssuer      string
@@ -33,7 +37,7 @@ func OIDC(t testing.TB) *OIDCServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := &OIDCServer{Subject: "zitadel-user-123", Audience: "device-client"}
+	provider := &OIDCServer{Subject: "zitadel-user-123", Audience: "device-client", Username: "external-user", Roles: map[string]any{"viewer": map[string]string{"org-1": "example.com"}}}
 	provider.Server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
 		switch request.URL.Path {
@@ -43,7 +47,7 @@ func OIDC(t testing.TB) *OIDCServer {
 			json.NewEncoder(writer).Encode(map[string]any{"keys": []any{map[string]any{"kty": "RSA", "kid": "test-key", "alg": "RS256", "use": "sig", "n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes())}}})
 		case "/device":
 			request.ParseForm()
-			if request.Form.Get("client_id") != "device-client" || request.Form.Get("scope") != "openid" {
+			if request.Form.Get("client_id") != "device-client" || (!strings.HasPrefix(request.Form.Get("scope"), "openid profile") || provider.ExpectedScope != "" && request.Form.Get("scope") != provider.ExpectedScope) {
 				writer.WriteHeader(400)
 				return
 			}
@@ -68,7 +72,7 @@ func OIDC(t testing.TB) *OIDCServer {
 			if provider.Expired {
 				expiry = time.Now().Add(-time.Minute)
 			}
-			token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"iss": issuer, "sub": provider.Subject, "aud": provider.Audience, "exp": expiry.Unix(), "iat": time.Now().Add(-2 * time.Minute).Unix()})
+			token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"urn:zitadel:iam:org:project:other-project:roles": map[string]any{"admin": map[string]string{"org": "example.com"}}, "preferred_username": provider.Username, "urn:zitadel:iam:org:project:roles": provider.Roles, "iss": issuer, "sub": provider.Subject, "aud": provider.Audience, "exp": expiry.Unix(), "iat": time.Now().Add(-2 * time.Minute).Unix()})
 			token.Header["kid"] = "test-key"
 			signed, err := token.SignedString(key)
 			if err != nil {

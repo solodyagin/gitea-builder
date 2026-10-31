@@ -47,7 +47,7 @@
 			<ElSwitch v-model="dark" active-text="Тёмная тема" />
 		</div>
 
-		<div class="settings-card">
+		<div v-if="!auth.user?.zitadel_subject" class="settings-card">
 			<h2>Смена пароля</h2>
 			<p class="muted">После смены пароля все сеансы будут завершены.</p>
 			<ElAlert v-if="error" :title="error" type="error" />
@@ -62,6 +62,10 @@
 			</ElForm>
 		</div>
 
+		<div v-else class="settings-card">
+			<h2>Вход через Zitadel</h2>
+			<p class="muted">Пароль управляется вашим провайдером. Для перехода на локальный вход обратитесь к администратору Gitea Builder.</p>
+		</div>
 		<div class="settings-card">
 			<h2>Уведомления</h2>
 			<RouterLink class="help-context" to="/help/notifications">Настройка SMTP и webhook-уведомлений</RouterLink>

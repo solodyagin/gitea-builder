@@ -176,7 +176,7 @@ func TestDeleteUserRollback(t *testing.T) {
 
 func TestConcurrentUserDeletion(t *testing.T) {
 	api, handler, _, admin := fixture(t)
-	other, token := permissionUser(t, api, storage.User{Username: "other-admin", Role: "admin"})
+	other, token := permissionUser(t, api, storage.User{Username: "other-admin", Role: "admin", PasswordHash: "fixture-other-admin-hash"})
 	start := make(chan struct{})
 	responses := make(chan int, 2)
 	var workers sync.WaitGroup
@@ -279,7 +279,7 @@ func TestDeleteUserConcurrentProjectSave(t *testing.T) {
 
 func TestDeleteUserConcurrentDemotion(t *testing.T) {
 	api, handler, _, admin := fixture(t)
-	other, token := permissionUser(t, api, storage.User{Username: "other-admin", Role: "admin"})
+	other, token := permissionUser(t, api, storage.User{Username: "other-admin", Role: "admin", PasswordHash: "fixture-other-admin-hash"})
 	start := make(chan struct{})
 	codes := make(chan int, 2)
 	var workers sync.WaitGroup
