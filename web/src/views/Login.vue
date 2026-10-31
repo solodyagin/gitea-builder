@@ -59,13 +59,15 @@
 			<h2>Вход в рабочее пространство</h2>
 			<p class="muted">Используйте учётную запись Gitea Builder.</p>
 			<ElAlert v-if="error" :title="error" type="error" :closable="false" />
-			<form @submit.prevent="submit">
-				<label>Имя пользователя</label>
-				<ElInput id="username" v-model="username" autocomplete="username" size="large" required />
-				<label>Пароль</label>
-				<ElInput id="password" v-model="password" type="password" autocomplete="current-password" show-password size="large" required />
+			<ElForm label-position="top" @submit.prevent="submit">
+				<ElFormItem label="Имя пользователя" for="username">
+					<ElInput id="username" v-model="username" autocomplete="username" size="large" required />
+				</ElFormItem>
+				<ElFormItem label="Пароль" for="password">
+					<ElInput id="password" v-model="password" type="password" autocomplete="current-password" show-password size="large" required />
+				</ElFormItem>
 				<ElButton native-type="submit" type="primary" size="large" :loading="busy">Войти <AppIcon name="right" /></ElButton>
-			</form>
+			</ElForm>
 			<div v-if="zitadelEnabled" class="device-login">
 				<ElButton :disabled="busy" :loading="deviceBusy && !authorization" @click="device.start">Войти через Zitadel</ElButton>
 				<div v-if="authorization" role="status">
