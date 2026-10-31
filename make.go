@@ -3,254 +3,326 @@
 package main
 
 import (
-	"bytes"
+	"bufio"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"fmt"
-	"io/fs"
-	"log/slog"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
-	"text/template"
-
-	"gitea-builder/pkg/distutil"
 )
 
-type Config struct {
-	Name           string           // Имя программы
-	Main           string           // Путь до пакета main
-	GoMinVer       distutil.Version // Минимальная поддерживаемая версия Go
-	OutputTemplate string           // Шаблон имени исполняемого файла
-}
-
-var configs = []Config{
-	{
-		Name:           "gitea-builder",
-		Main:           "./cmd/server",
-		GoMinVer:       distutil.Version{Major: 1, Minor: 26, Patch: 0},
-		OutputTemplate: "server_{{.GOOS}}-{{.GOARCH}}{{.EXT}}",
-	},
-}
-
+// main запускает команду проекта и сохраняет код завершения дочернего процесса.
 func main() {
-	// ----- Создаём логгер -----
-	loglevel := slog.LevelInfo
-
-	handler := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		Level: loglevel,
-		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			// Кастомный формат времени: "2006-01-02 15:04:05"
-			if a.Key == slog.TimeKey {
-				return slog.String(slog.TimeKey, a.Value.Time().Format("2006-01-02 15:04:05"))
-			}
-			return a
-		},
-	})
-
-	log := slog.New(handler).With("category", "builder")
-
-	log.Info("Go version", "version", distutil.GoVersion)
-
-	for _, config := range configs {
-		if !distutil.GoVersion.AtLeast(config.GoMinVer) {
-			log.Error(fmt.Sprintf("Для сборки программы %q требуется как минимум %s", config.Name, config.GoMinVer))
-			os.Exit(1)
-		}
-	}
-
-	// ----- Определяем директории -----
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		return
-	}
-	rootDir := filepath.Dir(filename)
-	outputDir := filepath.Join(rootDir, "bin")
-
-	// ----- Определяем текущую версию приложения -----
-	version, _ := getCurrentVersion()
-	if version == "" {
-		version = "1.0.0.0"
-	}
-
-	// ----- Определяем текущий GIT-коммит -----
-	commit, _ := getCurrentGitCommit()
-	if commit == "" {
-		commit = "unknown"
-	}
-
-	// ----- Создаём сборщик -----
-	builder := distutil.NewBuilder()
-
-	// Функция настройки сборщика для Linux
-	configureLinux := func() (bool, error) {
-		builder.Env["GOOS"] = "linux"
-		builder.Env["GOARCH"] = "amd64"
-		builder.Env["CGO_ENABLED"] = "0"
-		builder.Env["EXT"] = ""
-		builder.Constants["gitea-builder/internal/buildinfo.version"] = version
-		return true, nil
-	}
-
-	// ----- Парсируем командную строку -----
-	var static bool     // Флаг: использовать ли статическую линковку C-библиотек?
-	var quit bool       // Флаг: выйти ли из сборки?
-	var configured bool // Флаг: выполнена ли настройка сборщика?
-	var cErr error      // Ошибка настройки сборщика
-
-	params := os.Args[1:]
-	for _, arg := range params {
-		if arg == "-s" || arg == "--static" {
-			static = true
-			continue
-		}
-
-		if arg == "build" {
-			switch runtime.GOOS {
-			case "linux":
-				configured, cErr = configureLinux()
-			}
-			break
-		}
-
-		if arg == "build_linux" {
-			configured, cErr = configureLinux()
-		}
-
-		if arg == "clean" {
-			cleanDirectory(outputDir, "*")
-			quit = true
-			break
-		}
-	}
-
-	if quit {
-		return
-	}
-
-	if cErr != nil {
-		log.Error(fmt.Sprintf("Сборщик не настроен: %v", cErr))
-		os.Exit(1)
-	}
-
-	// Если не указали ключи build*, а просто запустили как `make / go run -tags tools make.go`
-	if !configured {
-		switch runtime.GOOS {
-		case "linux":
-			configured, cErr = configureLinux()
-		}
-	}
-
-	if cErr != nil {
-		log.Error(fmt.Sprintf("Сборщик не настроен: %v", cErr))
-		os.Exit(1)
-	}
-
-	if !configured {
-		log.Error("Сборщик не настроен")
-		os.Exit(1)
-	}
-
-	// Если статическая линковка
-	if static {
-		log.Info("Включена статическая линковка C-библиотек")
-		builder.Tags = []string{"osusergo", "netgo"}
-		builder.LDFlags = append(builder.LDFlags, "-extldflags '-static'")
-	}
-
-	// ----- Собираем -----
-	for _, config := range configs {
-		builder.Output = filepath.Join(outputDir, executeTemplate(builder.Env, config.OutputTemplate))
-		builder.Target = filepath.FromSlash(config.Main)
-
-		if err := builder.Run(); err != nil {
-			log.Error(err.Error())
-			os.Exit(1)
-		}
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(exitCode(err))
 	}
 }
 
-// getCurrentVersion возвращает версию из тега
-func getCurrentVersion() (string, error) {
-	stack := []*exec.Cmd{
-		exec.Command("git", "tag", "-l"),
-		exec.Command("sort", "-V"),
-		exec.Command("tail", "-n1"),
+// exitCode извлекает код дочернего процесса; внутренние ошибки дают код 1.
+func exitCode(err error) int {
+	var processError *exec.ExitError
+	if errors.As(err, &processError) && processError.ExitCode() > 0 {
+		return processError.ExitCode()
 	}
-	var out bytes.Buffer
-	if err := distutil.ChainExec(&out, stack...); err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(out.String()), nil
+	return 1
 }
 
-// getCurrentGitCommit возвращает SHA1 текущего GIT-коммита
-func getCurrentGitCommit() (string, error) {
-	stack := []*exec.Cmd{
-		exec.Command("git", "rev-parse", "HEAD"),
-	}
-	var out bytes.Buffer
-	if err := distutil.ChainExec(&out, stack...); err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(out.String()), nil
-}
+const availableCommands = "all, build, build-web, clean, test, test-web, test-e2e, check-docs, lint, migrate, run, builder-image, docker, init, fmt"
 
-// executeTemplate
-func executeTemplate(env map[string]string, base string) string {
-	t, err := template.New("platform").Option("missingkey=zero").Parse(base)
+// run проверяет аргументы и выполняет выбранную команду из корня репозитория.
+func run(arguments []string) error {
+	command, static, err := parseArguments(arguments)
 	if err != nil {
-		return base
+		return err
 	}
-
-	buf := &strings.Builder{}
-	if err := t.Execute(buf, env); err != nil {
-		return base
+	goCommand := tool("GO", "go")
+	pnpmCommand := tool("PNPM", "pnpm")
+	switch command {
+	case "build", "all":
+		if runtime.GOOS != "linux" {
+			return fmt.Errorf("сборка поддерживается только на Linux, текущая ОС: %s", runtime.GOOS)
+		}
+		if err := run([]string{"build-web"}); err != nil {
+			return err
+		}
+		return build(static)
+	case "build-web":
+		return runCommands(
+			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "install", "--frozen-lockfile"}},
+			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "run", "build"}},
+		)
+	case "clean":
+		if err := os.RemoveAll("bin"); err != nil {
+			return fmt.Errorf("очистка bin: %w", err)
+		}
+		return nil
+	case "test":
+		if err := runCommands(
+			toolCommand{name: goCommand, arguments: []string{"test", "-tags", "tools", "-race", "."}},
+			toolCommand{name: goCommand, arguments: []string{"test", "-race", "-coverprofile=coverage.out", "./..."}},
+			toolCommand{name: goCommand, arguments: []string{"tool", "cover", "-func=coverage.out"}},
+		); err != nil {
+			return err
+		}
+		profile, err := os.Open("coverage.out")
+		if err != nil {
+			return err
+		}
+		defer profile.Close()
+		return checkCoverage(profile, os.Stdout)
+	case "test-web":
+		return runCommands(toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "test"}})
+	case "test-e2e":
+		return runCommands(
+			toolCommand{name: goCommand, arguments: []string{"test", "-tags=e2e", "-timeout=15m", "-v", "./test/e2e"}},
+			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "exec", "playwright", "test"}},
+		)
+	case "check-docs":
+		return runCommands(toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "run", "check:docs"}})
+	case "lint":
+		return runCommands(
+			toolCommand{name: "golangci-lint", arguments: []string{"run"}},
+			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "run", "lint"}},
+		)
+	case "migrate":
+		return runCommands(toolCommand{name: goCommand, arguments: []string{"run", "./cmd/gb", "--config=config.yaml", "migrate", "up"}})
+	case "run":
+		return runCommands(toolCommand{name: goCommand, arguments: []string{"run", "github.com/air-verse/air@v1.61.7", "-c", ".air.toml"}})
+	case "builder-image":
+		return runCommands(toolCommand{name: "docker", arguments: []string{"build", "-f", "build/builder/Dockerfile", "-t", tool("BUILDER_IMAGE", "gitea-builder:2026-10-30.1"), "."}})
+	case "docker":
+		return runCommands(toolCommand{name: "docker", arguments: []string{"build", "-f", "build/package/Dockerfile", "--build-arg", "VERSION=" + currentVersion(), "-t", "gitea-builder:local", "."}})
+	case "init":
+		return initialize(os.Stdout)
+	case "fmt":
+		return runCommands(
+			toolCommand{name: goCommand, arguments: []string{"fmt", "./..."}},
+			toolCommand{name: goCommand, arguments: []string{"fmt", "./test/e2e"}, environment: []string{"GOFLAGS=-tags=e2e"}},
+		)
 	}
-
-	return buf.String()
+	return fmt.Errorf("неизвестная команда %q", command)
 }
 
-// cleanDirectory очищает директорию, удаляя только файлы и папки, имена которых соответствуют переданному шаблону (pattern).
-// Если pattern == "" или "*", удаляется всё содержимое.
-func cleanDirectory(dir string, pattern string) error {
-	if _, err := os.Stat(dir); os.IsNotExist(err) {
-		return nil
+// tool выбирает явно заданный исполняемый файл или значение по умолчанию.
+func tool(variable, fallback string) string {
+	if value := os.Getenv(variable); value != "" {
+		return value
+	}
+	return fallback
+}
+
+type toolCommand struct {
+	name        string
+	arguments   []string
+	environment []string
+}
+
+// runCommands последовательно запускает инструменты без shell и прекращает работу при первой ошибке.
+func runCommands(commands ...toolCommand) error {
+	for _, invocation := range commands {
+		command := exec.Command(invocation.name, invocation.arguments...)
+		command.Env = append(os.Environ(), invocation.environment...)
+		command.Stdin = os.Stdin
+		command.Stdout = os.Stdout
+		command.Stderr = os.Stderr
+		if err := command.Run(); err != nil {
+			return fmt.Errorf("%s: %w", invocation.name, err)
+		}
+	}
+	return nil
+}
+
+// parseArguments распознаёт команды и статическую линковку; отклоняет неоднозначные аргументы до выполнения.
+func parseArguments(arguments []string) (string, bool, error) {
+	command := ""
+	static := false
+	for _, argument := range arguments {
+		switch argument {
+		case "-s", "--static":
+			static = true
+		case "all", "build", "build-web", "clean", "test", "test-web", "test-e2e", "check-docs", "lint", "migrate", "run", "builder-image", "docker", "init", "fmt":
+			if command != "" {
+				return "", false, fmt.Errorf("укажите только одну команду")
+			}
+			command = argument
+		default:
+			return "", false, fmt.Errorf("неизвестный аргумент %q; доступны %s; флаги -s и --static для build/all", argument, availableCommands)
+		}
+	}
+	if command == "" {
+		command = "build"
+	}
+	if static && command != "build" && command != "all" {
+		return "", false, fmt.Errorf("статическая линковка применима только к build/all")
+	}
+	return command, static, nil
+}
+
+// build последовательно собирает сервер и CLI с CGO; версию встраивает только в сервер.
+func build(static bool) error {
+	goCommand := os.Getenv("GO")
+	if goCommand == "" {
+		goCommand = "go"
+	}
+	version := currentVersion()
+	if err := os.MkdirAll("bin", 0o755); err != nil {
+		return fmt.Errorf("создание bin: %w", err)
 	}
 
-	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	for _, target := range []string{"server", "gb"} {
+		arguments := []string{"build", "-trimpath"}
+		var linkerFlags []string
+		if target == "server" {
+			linkerFlags = append(linkerFlags, "-X 'gitea-builder/internal/buildinfo.version="+version+"'")
+		}
+		if static {
+			arguments = append(arguments, "-tags", "osusergo,netgo")
+			linkerFlags = append(linkerFlags, "-extldflags '-static'")
+		}
+		if len(linkerFlags) > 0 {
+			arguments = append(arguments, "-ldflags", strings.Join(linkerFlags, " "))
+		}
+		arguments = append(arguments, "-o", filepath.Join("bin", target), "./cmd/"+target)
+		if err := runCommands(toolCommand{
+			name: goCommand, arguments: arguments,
+			environment: []string{"GOOS=linux", "GOARCH=" + runtime.GOARCH, "CGO_ENABLED=1"},
+		}); err != nil {
+			return fmt.Errorf("сборка %s: %w", target, err)
+		}
+	}
+	return nil
+}
+
+// currentVersion учитывает явный VERSION, затем git describe; без Git-метаданных возвращает dev.
+func currentVersion() string {
+	if version, exists := os.LookupEnv("VERSION"); exists {
+		return version
+	}
+	output, err := exec.Command("git", "describe", "--tags", "--long", "--always", "--dirty").Output()
+	if err != nil || strings.TrimSpace(string(output)) == "" {
+		return "dev"
+	}
+	return strings.TrimSpace(string(output))
+}
+
+// initialize создаёт только отсутствующие настройки и секреты, не раскрывая их в выводе.
+func initialize(output io.Writer) error {
+	if _, err := os.Lstat("config.yaml"); errors.Is(err, os.ErrNotExist) {
+		configuration, err := os.ReadFile("configs/config.example.yaml")
 		if err != nil {
 			return err
 		}
-		// Пропускаем саму корневую директорию
-		if path == dir {
-			return nil
-		}
-
-		// Если шаблон не задан или "*" — удаляем всё
-		if pattern == "" || pattern == "*" {
-			return os.RemoveAll(path)
-		}
-
-		// Проверяем соответствие имени элемента шаблону
-		name := filepath.Base(path)
-		matched, err := filepath.Match(pattern, name)
-		if err != nil {
+		if _, err := createFile("config.yaml", configuration, 0o644); err != nil {
 			return err
 		}
+	} else if err != nil {
+		return err
+	}
 
-		if matched {
-			// Если это директория, удаляем её и пропускаем обход вложений
-			if d.IsDir() {
-				if err := os.RemoveAll(path); err != nil {
-					return err
-				}
-				return filepath.SkipDir
+	if _, err := os.Lstat(".env"); errors.Is(err, os.ErrNotExist) {
+		var content strings.Builder
+		for _, key := range []string{"SECRET_KEY", "JWT_SECRET", "ADMIN_PASSWORD", "POSTGRES_PASSWORD"} {
+			secret := make([]byte, 32)
+			if _, err := rand.Read(secret); err != nil {
+				return err
 			}
-			// Удаляем файл
-			return os.RemoveAll(path)
+			fmt.Fprintf(&content, "%s=%s\n", key, hex.EncodeToString(secret))
 		}
+		created, err := createFile(".env", []byte(content.String()), 0o600)
+		if err != nil {
+			return err
+		}
+		if created {
+			fmt.Fprintln(output, "Создан .env (0600). ADMIN_PASSWORD сохранён в файле.")
+		} else {
+			fmt.Fprintln(output, "Существующий .env сохранён.")
+		}
+	} else if err != nil {
+		return err
+	} else {
+		fmt.Fprintln(output, "Существующий .env сохранён.")
+	}
+	return os.MkdirAll("secrets", 0o700)
+}
 
-		return nil
-	})
+// createFile эксклюзивно создаёт файл, сохраняет существующий и удаляет незавершённый при ошибке записи.
+func createFile(filename string, content []byte, permissions os.FileMode) (bool, error) {
+	file, err := os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_EXCL, permissions)
+	if errors.Is(err, os.ErrExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	_, writeError := file.Write(content)
+	closeError := file.Close()
+	if err := errors.Join(writeError, closeError); err != nil {
+		return false, errors.Join(err, os.Remove(filename))
+	}
+	return true, nil
+}
+
+// checkCoverage проверяет профиль Go и порог покрытия операторов трёх критических пакетов.
+func checkCoverage(profile io.Reader, output io.Writer) error {
+	scanner := bufio.NewScanner(profile)
+	if !scanner.Scan() {
+		return fmt.Errorf("отсутствует заголовок профиля покрытия: %w", errors.Join(scanner.Err(), errors.New("пустой профиль")))
+	}
+	switch scanner.Text() {
+	case "mode: set", "mode: count", "mode: atomic":
+	default:
+		return fmt.Errorf("некорректный заголовок профиля покрытия")
+	}
+	type coverage struct {
+		covered uint64
+		total   uint64
+	}
+	counts := make(map[string]coverage)
+	locationPattern := regexp.MustCompile(`^(.+):[1-9][0-9]*\.[1-9][0-9]*,[1-9][0-9]*\.[1-9][0-9]*$`)
+	lineNumber := 1
+	for scanner.Scan() {
+		lineNumber++
+		fields := strings.Fields(scanner.Text())
+		if len(fields) != 3 || !locationPattern.MatchString(fields[0]) {
+			return fmt.Errorf("некорректная строка профиля покрытия %d", lineNumber)
+		}
+		statements, statementsError := strconv.ParseUint(fields[1], 10, 32)
+		hits, hitsError := strconv.ParseUint(fields[2], 10, 64)
+		if statementsError != nil || hitsError != nil {
+			return fmt.Errorf("некорректные счётчики покрытия в строке %d", lineNumber)
+		}
+		packagePath := fields[0][:strings.LastIndex(fields[0], "/")+1]
+		packagePath = strings.TrimSuffix(packagePath, "/")
+		count := counts[packagePath]
+		count.total += statements
+		if hits > 0 {
+			count.covered += statements
+		}
+		counts[packagePath] = count
+	}
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	failed := false
+	for _, packageName := range []string{"queue", "builder", "deployer"} {
+		count := counts["gitea-builder/internal/"+packageName]
+		percent := float64(0)
+		if count.total > 0 {
+			percent = float64(count.covered) / float64(count.total) * 100
+		}
+		fmt.Fprintf(output, "%s: %.1f%% (required: 70%%)\n", packageName, percent)
+		failed = failed || percent < 70
+	}
+	if failed {
+		return fmt.Errorf("покрытие queue, builder и deployer должно быть не ниже 70%%")
+	}
+	return nil
 }

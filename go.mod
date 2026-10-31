@@ -19,7 +19,6 @@ require (
 	github.com/olekukonko/tablewriter v1.1.5
 	github.com/pkg/sftp v1.13.11
 	github.com/prometheus/client_golang v1.25.0
-	github.com/samber/lo v1.53.0
 	github.com/testcontainers/testcontainers-go v0.44.0
 	golang.org/x/crypto v0.58.0
 	golang.org/x/term v0.47.0

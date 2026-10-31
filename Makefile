@@ -1,58 +1,55 @@
-.PHONY: build build-web test test-e2e test-web lint migrate run docker init fmt check-docs builder-image
+.DEFAULT_GOAL := build
+.PHONY: build build-web test check-docs test-web test-e2e lint migrate run builder-image docker init all clean fmt
 
 GO ?= go
 PNPM ?= pnpm
-VERSION := $(shell git describe --tags --long --always --dirty 2>/dev/null || echo dev)
 BUILDER_IMAGE ?= gitea-builder:2026-10-30.1
+export GO PNPM BUILDER_IMAGE
+ifneq ($(origin VERSION),undefined)
+export VERSION
+endif
 
-build: build-web
-	mkdir -p bin
-	CGO_ENABLED=1 $(GO) build -trimpath -ldflags="-X gitea-builder/internal/buildinfo.version=$(VERSION)" -o bin/server ./cmd/server
-	CGO_ENABLED=1 $(GO) build -trimpath -o bin/gb ./cmd/gb
+build:
+	@$(GO) run -tags tools make.go build
 
 build-web:
-	$(PNPM) --dir web install --frozen-lockfile
-	$(PNPM) --dir web run build
+	@$(GO) run -tags tools make.go build-web
 
 test:
-	$(GO) test -race -coverprofile=coverage.out ./...
-	$(GO) tool cover -func=coverage.out
-	python3 scripts/check-coverage.py coverage.out
+	@$(GO) run -tags tools make.go test
 
 check-docs:
-	$(PNPM) --dir web run check:docs
+	@$(GO) run -tags tools make.go check-docs
 
 test-web:
-	$(PNPM) --dir web test
+	@$(GO) run -tags tools make.go test-web
 
 test-e2e:
-	$(GO) test -tags=e2e -timeout=15m -v ./test/e2e
-	$(PNPM) --dir web exec playwright test
+	@$(GO) run -tags tools make.go test-e2e
 
 lint:
-	golangci-lint run
-	$(PNPM) --dir web run lint
+	@$(GO) run -tags tools make.go lint
 
 migrate:
-	$(GO) run ./cmd/gb --config=config.yaml migrate up
+	@$(GO) run -tags tools make.go migrate
 
 run:
-	$(GO) run github.com/air-verse/air@v1.61.7 -c .air.toml
+	@$(GO) run -tags tools make.go run
 
 builder-image:
-	docker build -f build/builder/Dockerfile -t $(BUILDER_IMAGE) .
+	@$(GO) run -tags tools make.go builder-image
 
 docker:
-	docker build -f build/package/Dockerfile --build-arg VERSION="$(VERSION)" -t gitea-builder:local .
+	@$(GO) run -tags tools make.go docker
 
 init:
-	python3 scripts/init.py
+	@$(GO) run -tags tools make.go init
 
-all: build
+all:
+	@$(GO) run -tags tools make.go all
 
 clean:
-	rm -rf bin
+	@$(GO) run -tags tools make.go clean
 
 fmt:
-	$(GO) fmt ./...
-	GOFLAGS='-tags=e2e' $(GO) fmt ./test/e2e
+	@$(GO) run -tags tools make.go fmt

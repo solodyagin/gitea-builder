@@ -96,20 +96,29 @@ Gitea Builder принимает события Gitea, выполняет сбо
 
 Версию Go бери из `go.mod` (сейчас 1.27). Нужны C-компилятор для SQLite/CGO,
 Node.js 24.15+, pnpm; для контейнерных проверок — Docker.
+Все цели Makefile делегируют выполнение в `go run -tags tools make.go <команда>`;
+запускай их из корня репозитория. Скрипт поддерживает те же команды без Make,
+без аргументов выполняет `build`; `all` — его синоним.
+`GO`, `PNPM`, `VERSION`, `BUILDER_IMAGE` можно переопределить через Make или окружение.
 
-- `make init` — создать локальные настройки и секреты, не перезаписывая существующие файлы.
+- `make init` — создать локальные настройки и секреты средствами Go, не перезаписывая существующие файлы.
   Перед локальным запуском загрузи `.env` в окружение.
   Установка `bin/server` как systemd-службы с `EnvironmentFile` описана в `docs/installation.md`.
 - `make builder-image` — вручную собрать образ инструментов; `BUILDER_IMAGE` задаёт тег.
   Тег по умолчанию — `gitea-builder:2026-10-30.1`; он согласован с конфигурацией, Compose и Docker-тестами.
-- `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,gb}`.
+- `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,gb}`
+  для Linux с текущей архитектурой и CGO через `go run -tags tools make.go build`.
+  Прямой вызов скрипта также устанавливает frontend-зависимости и собирает SPA.
+  Флаги `-s` / `--static` включают статическую линковку.
   Версия сервера встраивается из `git describe --tags --long --always --dirty`;
   `make docker` передаёт её через build argument `VERSION`. `bin/server --version`
   выводит её без запуска зависимостей; версия также есть в стартовом логе и
   авторизованном `GET /api/version`, откуда её получает верхняя панель UI.
   Общий источник версии — `internal/buildinfo`; без метаданных используется `dev`.
+- `make clean` — удалить весь `bin` через `go run -tags tools make.go clean` на любой ОС.
 - `make run` — запустить бэкенд с Air; `pnpm --dir web dev` — Vite для интерфейса.
-- `make test` — Go-тесты с race detector и проверкой покрытия.
+- `make test` — тесты make.go с `-tags tools -race`, затем Go-тесты приложения с race detector,
+  отчёт `coverage.out` и проверка средствами Go порога 70% для queue, builder, deployer.
 - `make test-web` — Vitest.
 - `pnpm --dir web type-check` — проверка приложения, конфигураций, Vitest и Playwright
   через отдельные TypeScript projects; включает `noUncheckedIndexedAccess` для приложения.
