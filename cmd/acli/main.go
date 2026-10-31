@@ -30,8 +30,8 @@ import (
 var cli struct {
 	Health  struct{}           `cmd:"" help:"Check server readiness"`
 	Config  string             `default:"./config.yaml" type:"path"`
-	URL     string             `default:"http://localhost:8080" env:"GB_URL"`
-	Token   string             `env:"GB_TOKEN"`
+	URL     string             `default:"http://localhost:8080" env:"ACLI_URL"`
+	Token   string             `env:"ACLI_TOKEN"`
 	JSON    bool               `name:"json"`
 	Server  struct{ Port int } `cmd:"" help:"Start server"`
 	Migrate struct {
@@ -40,12 +40,12 @@ var cli struct {
 	Login struct {
 		Zitadel  bool   `help:"Sign in using Zitadel Device Flow"`
 		Username string `default:"admin"`
-		Password string `env:"GB_PASSWORD"`
+		Password string `env:"ACLI_PASSWORD"`
 	} `cmd:""`
 	User struct {
 		Create struct {
 			Username string
-			Password string `env:"GB_PASSWORD"`
+			Password string `env:"ACLI_PASSWORD"`
 			Admin    bool
 			Role     string `default:"viewer"`
 		} `cmd:""`
@@ -104,7 +104,7 @@ var sess session
 func sessionPath() string {
 	configDir, operationErr := os.UserConfigDir()
 	if operationErr != nil {
-		return ".gb-session.json"
+		return ".acli-session.json"
 	}
 	return filepath.Join(configDir, "gitea-builder", "session.json")
 }

@@ -196,11 +196,11 @@ pending той же ветки, выполняющаяся сборка прод
 ## CLI
 
 ```sh
-./bin/gb --url=https://builder.example.com login --username=admin
-./bin/gb build list --limit=20
-./bin/gb build logs 42
-./bin/gb build watch 42
-./bin/gb --help
+./bin/acli --url=https://builder.example.com login --username=admin
+./bin/acli build list --limit=20
+./bin/acli build logs 42
+./bin/acli build watch 42
+./bin/acli --help
 ```
 
 Пароль вводится скрыто. Список команд и особенности локальных команд:

@@ -15,7 +15,7 @@ Gitea Builder принимает события Gitea, выполняет сбо
 
 ## Карта проекта
 
-- `cmd/server`, `cmd/gb` — точки входа сервера и CLI.
+- `cmd/server`, `cmd/acli` — точки входа сервера и CLI.
 - `internal/api`, `internal/auth` — HTTP API, аутентификация и проверка прав.
   Prometheus endpoint `/metrics` и его реестр находятся в `internal/api/metrics.go`;
   метки HTTP используют шаблоны маршрутов без URL/секретов. Описание: `docs/metrics.md`.
@@ -130,7 +130,7 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
   Установка `bin/server` как systemd-службы с `EnvironmentFile` описана в `docs/installation.md`.
 - `make builder-image` — вручную собрать образ инструментов; `BUILDER_IMAGE` задаёт тег.
   Тег по умолчанию — `gitea-builder:2026-10-30.1`; он согласован с конфигурацией, Compose и Docker-тестами.
-- `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,gb}`
+- `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,acli}`
   для Linux с текущей архитектурой и CGO через `go run -tags tools make.go build`.
   Прямой вызов скрипта также устанавливает frontend-зависимости и собирает SPA.
   Флаги `-s` / `--static` включают статическую линковку.

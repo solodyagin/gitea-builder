@@ -20,12 +20,12 @@ RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w -X gitea-builder/internal/buildinfo.version=${VERSION}" -o /out/server ./cmd/server && \
-    CGO_ENABLED=1 go build -trimpath -ldflags='-s -w' -o /out/gb ./cmd/gb
+    CGO_ENABLED=1 go build -trimpath -ldflags='-s -w' -o /out/acli ./cmd/acli
 
 FROM gcr.io/distroless/base-debian12:latest
 WORKDIR /app
 COPY --from=go /out/server /app/server
-COPY --from=go /out/gb /app/gb
+COPY --from=go /out/acli /app/acli
 COPY configs/config.example.yaml /app/config.yaml
 EXPOSE 8080
 ENTRYPOINT ["/app/server"]

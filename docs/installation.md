@@ -164,7 +164,7 @@ Frontend встроен в бинарник, Node.js при его работе 
 Без команды выполняется `build`; `all` — его синоним.
 
 `build` устанавливает frontend-зависимости по lock-файлу, собирает SPA, затем
-создаёт `bin/server` и `bin/gb` для Linux с текущей архитектурой, CGO и `-trimpath`.
+создаёт `bin/server` и `bin/acli` для Linux с текущей архитектурой, CGO и `-trimpath`.
 Можно переопределить `GO`, `PNPM`, `VERSION`, `BUILDER_IMAGE` через Make или окружение:
 `make build GO=/path/to/go VERSION=custom` либо
 `GO=/path/to/go VERSION=custom go run -tags tools make.go build`.
