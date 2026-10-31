@@ -24,11 +24,13 @@ describe('server build version', () => {
 		vi.mocked(http.get).mockResolvedValue({ data: { version: 'v1.2.0-3-g1234567-dirty' } });
 		const wrapper = renderApp();
 		expect(http.get).not.toHaveBeenCalled();
+		expect(wrapper.find('.version').exists()).toBe(false);
 		state.auth.user = { id: 1, username: 'user', role: 'viewer' };
 		state.route.path = '/builds';
 		await flushPromises();
 		expect(http.get).toHaveBeenCalledWith('/version');
-		expect(wrapper.get('.version').text()).toBe('SELF-HOSTED · v1.2.0-3-g1234567-dirty');
+		expect(wrapper.find('.topbar').exists()).toBe(false);
+		expect(wrapper.get('.sidebar-bottom .version').text()).toBe('SELF-HOSTED · v1.2.0-3-g1234567-dirty');
 		wrapper.unmount();
 	});
 
@@ -38,7 +40,7 @@ describe('server build version', () => {
 		state.route.path = '/builds';
 		const wrapper = renderApp();
 		await flushPromises();
-		expect(wrapper.get('.version').text()).toContain('Версия недоступна');
+		expect(wrapper.get('.sidebar-bottom .version').text()).toContain('Версия недоступна');
 		expect(wrapper.get('nav').text()).toContain('Сборки');
 		wrapper.unmount();
 	});
@@ -57,7 +59,7 @@ describe('server build version', () => {
 		await flushPromises();
 		resolve({ data: { version: 'old-session' } });
 		await flushPromises();
-		expect(wrapper.get('.version').text()).toContain('Версия недоступна');
+		expect(wrapper.get('.sidebar-bottom .version').text()).toContain('Версия недоступна');
 		wrapper.unmount();
 	});
 });

@@ -84,7 +84,7 @@
 	</div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 	.device-login {
 		margin-top: 24px;
 	}

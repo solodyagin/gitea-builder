@@ -235,7 +235,7 @@
 	</section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 	.notification-rule {
 		border: 1px solid var(--el-border-color);
 		border-radius: 10px;

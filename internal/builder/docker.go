@@ -21,6 +21,7 @@ import (
 	"github.com/moby/moby/client"
 	"gorm.io/gorm"
 
+	"gitea-builder/internal/buildcache"
 	"gitea-builder/internal/config"
 	"gitea-builder/internal/deployer"
 	"gitea-builder/internal/storage"
@@ -42,6 +43,7 @@ type releaseDeployer interface {
 }
 
 type Docker struct {
+	Cache    *buildcache.Manager
 	locks    deployer.DestinationLocks
 	Client   *client.Client
 	Config   *config.Config
@@ -56,7 +58,7 @@ func New(db *gorm.DB, configuration *config.Config) (*Docker, error) {
 	if operationErr != nil {
 		return nil, operationErr
 	}
-	return &Docker{Client: dockerClient, Config: configuration, DB: db, Deployer: &deployer.Client{Config: configuration}}, nil
+	return &Docker{Cache: buildcache.New(db, dockerClient, configuration.Builder.Cache), Client: dockerClient, Config: configuration, DB: db, Deployer: &deployer.Client{Config: configuration}}, nil
 }
 
 // Ping проверяет доступность Docker API.
@@ -122,8 +124,8 @@ func hardening(volumeName, user string) *container.HostConfig {
 // ptr возвращает указатель на переданное значение.
 func ptr[T any](value T) *T { return &value }
 
-// create создаёт и запускает контейнер с ограничениями и рабочими томами.
-func (docker *Docker) create(ctx context.Context, imageName, volumeName, user string, buildEnvironment bool, moduleEnvironment []string) (string, error) {
+// create запускает ограниченный контейнер с временными томами и при необходимости кэшем проекта.
+func (docker *Docker) create(ctx context.Context, imageName, volumeName, user string, buildEnvironment bool, moduleEnvironment []string, cacheVolume string) (string, error) {
 	hostConfig := hardening(volumeName, user)
 	environment := []string{"HOME=/tmp", "GIT_TERMINAL_PROMPT=0"}
 	if buildEnvironment {
@@ -131,7 +133,13 @@ func (docker *Docker) create(ctx context.Context, imageName, volumeName, user st
 		// Модули, кеш и рабочие файлы Go могут превышать 1 GiB; отдельный дисковый
 		// том не расходует tmpfs и не попадает в поиск артефактов в /src.
 		hostConfig.Mounts = append(hostConfig.Mounts, mount.Mount{Type: mount.TypeVolume, Source: volumeName + "-go", Target: "/go"})
-		environment = append(environment, "GOPATH=/go", "GOCACHE=/go/cache", "GOTMPDIR=/go", "TMPDIR=/go", "XDG_CACHE_HOME=/go/cache", "npm_config_cache=/go/cache/npm")
+		environment = append(environment, "GOPATH=/go", "GOTMPDIR=/go", "TMPDIR=/go", "XDG_CACHE_HOME=/go/cache", "npm_config_cache=/go/cache/npm")
+		if cacheVolume != "" {
+			hostConfig.Mounts = append(hostConfig.Mounts, mount.Mount{Type: mount.TypeVolume, Source: cacheVolume, Target: "/go/cache"})
+			environment = append(environment, "GOMODCACHE=/go/cache/go-mod", "GOCACHE=/go/cache/go-build")
+		} else {
+			environment = append(environment, "GOCACHE=/go/cache")
+		}
 	}
 	info, err := docker.Client.Info(ctx, client.InfoOptions{})
 	if err != nil {
@@ -305,6 +313,7 @@ func extractArtifacts(reader io.Reader, dir, glob string, executableOnly bool) e
 func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 	volumeName := "gb-" + itoa(build.ID) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	containerIDs := []string{}
+	var releaseCache func()
 	defer func() {
 		if build.SourceReleaseID != nil {
 			return
@@ -317,6 +326,9 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 		docker.Client.VolumeRemove(cleanupContext, volumeName, client.VolumeRemoveOptions{Force: true})
 		docker.Client.VolumeRemove(cleanupContext, volumeName+"-artifacts", client.VolumeRemoveOptions{Force: true})
 		docker.Client.VolumeRemove(cleanupContext, volumeName+"-go", client.VolumeRemoveOptions{Force: true})
+		if releaseCache != nil {
+			releaseCache()
+		}
 	}()
 	project, environmentErr := storage.ProjectForEnvironment(build.Project, build.Environment)
 	if environmentErr != nil {
@@ -384,7 +396,7 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 					return operationErr
 				}
 				var operationErr error
-				cloneContainerID, operationErr = docker.create(ctx, "alpine/git:2.47.2", volumeName, "root", false, nil)
+				cloneContainerID, operationErr = docker.create(ctx, "alpine/git:2.47.2", volumeName, "root", false, nil, "")
 				if operationErr != nil {
 					return operationErr
 				}
@@ -424,7 +436,24 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 				}
 				// Ветка берётся из задания: настройки проекта могли измениться после его создания.
 				environment := append(docker.goModuleEnvironment(project), "GIT_BRANCH="+build.Ref)
-				buildContainerID, operationErr = docker.create(ctx, imageName, volumeName, docker.Config.Builder.ContainerUser, true, environment)
+				cacheVolume := ""
+				if docker.Config.Builder.EnableCache && docker.Cache != nil {
+					cacheVolume, releaseCache, operationErr = docker.Cache.Acquire(ctx, project.ID, func(initializeContext context.Context, name string) error {
+						return docker.initializeCache(initializeContext, imageName, name)
+					})
+					if operationErr != nil {
+						stepLog.Line("stderr", "Warning: persistent cache unavailable; using temporary cache")
+						slog.Warn("persistent build cache unavailable", "project_id", project.ID, "error", operationErr)
+					}
+				}
+				buildContainerID, operationErr = docker.create(ctx, imageName, volumeName, docker.Config.Builder.ContainerUser, true, environment, cacheVolume)
+				// Если монтирование постоянного тома недоступно, повторяем с временным кэшем.
+				if operationErr != nil && cacheVolume != "" && ctx.Err() == nil {
+					stepLog.Line("stderr", "Warning: persistent cache mount failed; using temporary cache")
+					releaseCache()
+					releaseCache = nil
+					buildContainerID, operationErr = docker.create(ctx, imageName, volumeName, docker.Config.Builder.ContainerUser, true, environment, "")
+				}
 				if operationErr == nil {
 					containerIDs = append(containerIDs, buildContainerID)
 				}

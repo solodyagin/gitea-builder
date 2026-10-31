@@ -119,8 +119,8 @@ func TestDockerMessages(t *testing.T) {
 }
 
 func TestPipelineWithDockerAPI(t *testing.T) {
-	for _, scenario := range []string{"success", "failure", "s3", "private", "private-failure", "missing-image", "branch-with-sha", "branch-without-sha"} {
-		failExec := scenario == "failure" || scenario == "private-failure"
+	for _, scenario := range []string{"success", "failure", "s3", "private", "private-failure", "missing-image", "branch-with-sha", "branch-without-sha", "cache", "cache-unavailable", "cache-mount-failure", "cache-build-failure"} {
+		failExec := scenario == "failure" || scenario == "private-failure" || scenario == "cache-build-failure"
 		private := strings.HasPrefix(scenario, "private")
 		useS3 := scenario == "s3"
 		t.Run(scenario, func(t *testing.T) {
@@ -131,6 +131,8 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 			var removed atomic.Int32
 			var goVolumeRemoved atomic.Bool
 			var credentialsInstalled atomic.Bool
+			var cacheMounts atomic.Int32
+			var persistentRemoved atomic.Bool
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				p := r.URL.Path
 				if !strings.HasSuffix(p, "/_ping") && !strings.HasPrefix(p, "/v1.47/") {
@@ -154,6 +156,12 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					}
 					fmt.Fprint(w, `{"Id":"sha256:prepared"}`)
 				case strings.HasSuffix(p, "/volumes/create"):
+					body, _ := io.ReadAll(r.Body)
+					if scenario == "cache-unavailable" && strings.Contains(string(body), "builder-cache-") {
+						w.WriteHeader(500)
+						fmt.Fprint(w, `{"message":"cache unavailable"}`)
+						return
+					}
 					fmt.Fprint(w, `{"Name":"volume"}`)
 				case strings.HasSuffix(p, "/info"):
 					fmt.Fprint(w, `{"NCPU":1}`)
@@ -161,10 +169,30 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					var request struct {
 						Image      string
 						Env        []string
-						HostConfig struct{ NanoCPUs int64 }
+						HostConfig struct {
+							NanoCPUs int64
+							Mounts   []struct{ Source, Target string }
+						}
 					}
 					if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.HostConfig.NanoCPUs != 1e9 {
 						t.Errorf("CPU limit must respect the daemon: %+v, %v", request, err)
+					}
+					if len(request.Env) == 0 {
+						fmt.Fprint(w, `{"Id":"cache-init"}`)
+						return
+					}
+					for _, volume := range request.HostConfig.Mounts {
+						if volume.Target == "/go/cache" {
+							cacheMounts.Add(1)
+							if !strings.HasPrefix(volume.Source, "builder-cache-") {
+								t.Error("unexpected cache volume", volume.Source)
+							}
+							if scenario == "cache-mount-failure" {
+								w.WriteHeader(500)
+								fmt.Fprint(w, `{"message":"mount unavailable"}`)
+								return
+							}
+						}
 					}
 					if request.Image != "alpine/git:2.47.2" && request.Image != "sha256:prepared" {
 						t.Errorf("unexpected container image: %s", request.Image)
@@ -198,6 +226,10 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					body, _ := io.ReadAll(r.Body)
 					if strings.Contains(string(body), "private-test-token") || strings.Contains(string(body), "private-test-user") {
 						t.Error("credentials leaked in exec command")
+					}
+					if scenario == "cache-build-failure" && strings.Contains(string(body), "make clean") {
+						fmt.Fprint(w, `{"Id":"exec-build"}`)
+						return
 					}
 					if strings.Contains(string(body), "tar -x -f - -C /tmp") {
 						fmt.Fprint(w, `{"Id":"exec-install"}`)
@@ -253,7 +285,7 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					rw.Flush()
 				case strings.Contains(p, "/exec/") && strings.HasSuffix(p, "/json"):
 					code := 0
-					if failExec && !strings.Contains(p, "exec-install") {
+					if failExec && !strings.Contains(p, "exec-install") && (scenario != "cache-build-failure" || strings.Contains(p, "exec-build")) {
 						code = 7
 					}
 					fmt.Fprintf(w, `{"ExitCode":%d,"Running":false}`, code)
@@ -266,6 +298,9 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 						w.Write(archive("artifacts/app", 0o755, tar.TypeReg, "test binary"))
 					}
 				case r.Method == "DELETE":
+					if strings.Contains(p, "/volumes/builder-cache-") {
+						persistentRemoved.Store(true)
+					}
 					if strings.Contains(p, "/volumes/") && strings.HasSuffix(p, "-go") {
 						goVolumeRemoved.Store(true)
 					}
@@ -290,6 +325,7 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 				db.Create(&storage.Step{BuildID: b.ID, Name: name, Position: i, Status: "pending"})
 			}
 			c := new(config.Config)
+			c.Builder.EnableCache = strings.HasPrefix(scenario, "cache")
 			c.Builder.DockerHost = strings.Replace(server.URL, "http://", "tcp://", 1)
 			c.Builder.Image = "gitea-builder:test"
 			c.Builder.GoProxy = "https://proxy.example.org,direct"
@@ -373,6 +409,26 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 			}
 			if removed.Load() < 3 {
 				t.Fatal("cleanup not called")
+			}
+			if persistentRemoved.Load() {
+				t.Fatal("persistent cache removed after build")
+			}
+			var cacheCount int64
+			if err := db.Model(&storage.BuildCache{}).Count(&cacheCount).Error; err != nil {
+				t.Fatal(err)
+			}
+			if c.Builder.EnableCache != (cacheCount == 1) {
+				t.Fatal("unexpected cache registry", cacheCount)
+			}
+			expectedMounts := int32(0)
+			if scenario == "cache" || scenario == "cache-mount-failure" || scenario == "cache-build-failure" {
+				expectedMounts = 1
+			}
+			if cacheMounts.Load() != expectedMounts {
+				t.Fatal("unexpected cache mounts", cacheMounts.Load())
+			}
+			if err := d.Cache.Clear(context.Background(), p.ID); err != nil {
+				t.Fatal("cache lease not released", err)
 			}
 			if !goVolumeRemoved.Load() {
 				t.Fatal("Go workspace volume was not removed")

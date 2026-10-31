@@ -175,7 +175,7 @@
 	</section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 	.release-history {
 		min-width: 0;
 		overflow-wrap: anywhere;

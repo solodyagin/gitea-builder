@@ -24,6 +24,9 @@
 	const busy = ref(false);
 	const error = ref('');
 	const gitConfigured = ref(false);
+	const clearingCache = ref(false);
+	const cacheError = ref('');
+	const cacheMessage = ref('');
 
 	/** Создаёт независимый набор начальных значений формы проекта. */
 	const defaults = () => ({
@@ -79,6 +82,9 @@
 		const { signal } = requestController;
 		form.value = defaults();
 		project.value = null;
+		clearingCache.value = false;
+		cacheError.value = '';
+		cacheMessage.value = '';
 		servers.value = [];
 		gitConfigured.value = false;
 		error.value = '';
@@ -110,6 +116,23 @@
 			if (!signal.aborted) error.value = errorText(failure);
 		} finally {
 			if (!signal.aborted) loading.value = false;
+		}
+	}
+
+	/** Очищает кэш сохранённого проекта и отменяет запрос при смене страницы. */
+	async function clearCache() {
+		if (clearingCache.value || !authorized.value || !project.value || !controller) return;
+		const { signal } = controller;
+		clearingCache.value = true;
+		cacheError.value = '';
+		cacheMessage.value = '';
+		try {
+			await http.delete(`/projects/${project.value.id}/cache`, { signal });
+			if (!signal.aborted) cacheMessage.value = 'Кэш очищен. Следующая сборка загрузит зависимости заново.';
+		} catch (failure) {
+			if (!signal.aborted) cacheError.value = errorText(failure);
+		} finally {
+			if (!signal.aborted) clearingCache.value = false;
 		}
 	}
 
@@ -229,6 +252,13 @@
 			<ElFormItem label="Команда сборки">
 				<BuildCommandEditor v-model="form.build_command" />
 			</ElFormItem>
+			<template v-if="project">
+				<h3>Кэш сборки</h3>
+				<p class="muted">Кэш зависимостей хранится отдельно для каждого проекта. Включением управляет администратор сервера.</p>
+				<ElButton native-type="button" :loading="clearingCache" :disabled="clearingCache" data-testid="clear-build-cache" @click="clearCache">Очистить кэш</ElButton>
+				<ElAlert v-if="cacheError" :title="cacheError" type="error" />
+				<p v-if="cacheMessage" role="status">{{ cacheMessage }}</p>
+			</template>
 			<h3>Go-модули</h3>
 			<p class="muted">Пустое поле наследует настройку сервера, затем значение Go в образе. Значения доступны сборке через go env. URL — без логина и токена.</p>
 			<ElFormItem label="GOPROXY">
@@ -319,7 +349,7 @@
 	</section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 	.project-form {
 		max-width: 900px;
 	}

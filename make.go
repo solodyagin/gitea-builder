@@ -95,7 +95,7 @@ func run(arguments []string) error {
 	case "migrate":
 		return runCommands(toolCommand{name: goCommand, arguments: []string{"run", "./cmd/gb", "--config=config.yaml", "migrate", "up"}})
 	case "run":
-		return runCommands(toolCommand{name: goCommand, arguments: []string{"run", "github.com/air-verse/air@v1.61.7", "-c", ".air.toml"}})
+		return runCommands(toolCommand{name: goCommand, arguments: []string{"run", "./cmd/server"}})
 	case "builder-image":
 		return runCommands(toolCommand{name: "docker", arguments: []string{"build", "-f", "build/builder/Dockerfile", "-t", tool("BUILDER_IMAGE", "gitea-builder:2026-10-30.1"), "."}})
 	case "docker":

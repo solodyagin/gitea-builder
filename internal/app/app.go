@@ -76,6 +76,7 @@ func Run(path string, port int) error {
 
 	buildQueue := queue.New(db, runner, configuration.Queue.MaxConcurrent, configuration.Queue.TaskTimeout, configuration.Queue.DedupeStrategy)
 	serverAPI := api.New(db, configuration, buildQueue, runner.Ping)
+	serverAPI.Cache = runner.Cache
 	buildQueue.OnChange = serverAPI.Hub.Publish
 	runner.Changed = serverAPI.Hub.Publish
 	if err := buildQueue.Recover(); err != nil {
@@ -94,6 +95,9 @@ func Run(path string, port int) error {
 	}()
 	defer func() { stopNotifications(); <-notificationDone }()
 	maintenanceContext, stopMaintenance := context.WithCancel(context.Background())
+	cacheDone := make(chan struct{})
+	go func() { defer close(cacheDone); runner.Cache.Run(maintenanceContext) }()
+	defer func() { stopMaintenance(); <-cacheDone }()
 	maintenanceDone := make(chan struct{})
 	go func() { defer close(maintenanceDone); serverAPI.Storage.Run(maintenanceContext) }()
 	defer func() { stopMaintenance(); <-maintenanceDone }()

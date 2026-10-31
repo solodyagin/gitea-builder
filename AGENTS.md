@@ -19,6 +19,11 @@ Gitea Builder принимает события Gitea, выполняет сбо
 - `internal/api`, `internal/auth` — HTTP API, аутентификация и проверка прав.
   Prometheus endpoint `/metrics` и его реестр находятся в `internal/api/metrics.go`;
   метки HTTP используют шаблоны маршрутов без URL/секретов. Описание: `docs/metrics.md`.
+  Скачивание локальных артефактов: `GET /api/builds/:id/artifacts`,
+  `/api/builds/:id/artifacts/download?path=...` и `/api/builds/:id/artifacts/archive`.
+  Права совпадают с просмотром сборки; доступны завершённые задания после успешного
+  collect и исходные комплекты откатов/продвижений. Снимок готовится под `AssetGuard`,
+  передача идёт без барьера; ссылки и выход за каталог запрещены. Описание: `docs/storage.md`.
   SSH-релизы хранятся в `releases`; запуск отката через `/api/releases/:id/rollback`
   использует общую очередь и сохранённые артефакты. Описание: `docs/releases.md`.
   Окружения staging/production задаются в `internal/storage/environments.go`;
@@ -43,10 +48,14 @@ Gitea Builder принимает события Gitea, выполняет сбо
   из `build/builder/Dockerfile` командой `make builder-image`. Содержит Go 1.27.3,
   Node.js 24.22.1, pnpm 12.16.1 и системные инструменты; приложение не собирает
   и не скачивает этот образ, а запускает локальный image ID. nvm не используется.
-  Глобальные утилиты устанавливаются в образ вне `/go`; зависимости, кеши и временные
-  файлы задания — в отдельном дисковом Docker-томе `/go`, удаляемом после задания.
-  `GOTOOLCHAIN=local` запрещает автоматическую загрузку Go. `builder.enable_cache`
-  сохранён как неактивное поле совместимости. Описание: `docs/installation.md`, `docs/usage.md`.
+  Глобальные утилиты устанавливаются в образ вне `/go`; временные файлы задания
+  находятся в отдельном дисковом Docker-томе `/go`, удаляемом после задания.
+  `GOTOOLCHAIN=local` запрещает автоматическую загрузку Go. `builder.enable_cache` включает постоянный кэш зависимостей каждого проекта:
+  `internal/buildcache` управляет Docker-томами `/go/cache`, реестром `build_caches`
+  и очисткой по `builder.cache.{max_bytes,idle_ttl,cleanup_interval}`.
+  Временные файлы `/go` удаляются после задания. Ручная очистка
+  `DELETE /api/projects/:id/cache` доступна владельцу/администратору, отвечает `409`
+  при использовании кэша; API и билдер используют общий менеджер. Описание: `docs/installation.md`, `docs/usage.md`.
   Рабочий контейнер получает `GIT_BRANCH` из сохранённого `build.Ref`, независимо
   от текущих настроек проекта и наличия SHA; checkout остаётся в detached HEAD.
   HTTP(S) Git credentials шифруются в проекте; `internal/builder/git.go` передаёт их
@@ -76,6 +85,10 @@ Gitea Builder принимает события Gitea, выполняет сбо
 - `internal/storage`, `internal/config`, `internal/log` — модели, хранение, конфигурация и логирование.
 - `internal/migrations/{sqlite,postgres}` — встроенные SQL-миграции для обеих СУБД.
 - `web/src` — компоненты, страницы и Pinia stores; `web/dist` — результат сборки SPA.
+  Общие стили находятся в `web/src/assets/style.scss`; блоки стилей Vue используют `lang="scss"`.
+  Роутер, маршруты и проверка авторизации находятся в `web/src/router/index.ts`; Pinia подключается до роутера в `web/src/main.ts`.
+  Страницы загружаются лениво по маршрутам; компоненты Element Plus подключаются
+  автоматически через Vite resolver, без глобальной регистрации библиотеки.
   `web/public/favicon.svg` — общий SVG-знак бренда в интерфейсе и favicon; Vite копирует его в `dist`.
   Создание и настройки проекта используют общую страницу `ProjectForm.vue`
   по маршрутам `/projects/new` и `/projects/:id/edit`; `Projects.vue` содержит список.
@@ -113,10 +126,10 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
   Версия сервера встраивается из `git describe --tags --long --always --dirty`;
   `make docker` передаёт её через build argument `VERSION`. `bin/server --version`
   выводит её без запуска зависимостей; версия также есть в стартовом логе и
-  авторизованном `GET /api/version`, откуда её получает верхняя панель UI.
+  авторизованном `GET /api/version`, откуда её получает нижний блок боковой панели UI.
   Общий источник версии — `internal/buildinfo`; без метаданных используется `dev`.
 - `make clean` — удалить весь `bin` через `go run -tags tools make.go clean` на любой ОС.
-- `make run` — запустить бэкенд с Air; `pnpm --dir web dev` — Vite для интерфейса.
+- `make run` — запустить бэкенд через `go run ./cmd/server` без автоперезапуска; `pnpm --dir web dev` — Vite для интерфейса.
 - `make test` — тесты make.go с `-tags tools -race`, затем Go-тесты приложения с race detector,
   отчёт `coverage.out` и проверка средствами Go порога 70% для queue, builder, deployer.
 - `make test-web` — Vitest.
@@ -133,6 +146,11 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
 - `go test -tags=e2e -run '^TestBuildToolchainDocker$' -v -timeout=10m ./internal/builder` —
   проверка предустановленных Go/CGO, `go install`, Node.js и pnpm в Docker от root и произвольного UID;
   сначала выполните `make builder-image`. `BUILDER_IMAGE` выбирает проверяемый образ.
+- `go test -tags=e2e -run '^TestPersistentDependencyCacheDocker$' -v -timeout=6m ./internal/builder` —
+  первая установка Go/npm/pnpm из локального тестового registry и повтор без сети;
+  нужен готовый образ билдера и локальный Linux Docker с host network.
+- `TEST_POSTGRES_DSN=... go test -tags=e2e -run '^TestBuildCachePostgresUpgradeDown$' -v ./internal/migrations` —
+  проверка up/down реестра кэшей; DSN должен указывать на отдельную тестовую БД.
 - `make fmt` — форматирование Go, включая E2E-пакет.
 - `make lint` — golangci-lint v2, ESLint и проверка Prettier.
 - `docker compose up --build -d` — собрать и запустить приложение с PostgreSQL.

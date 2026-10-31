@@ -12,6 +12,7 @@
 	import StepTimeline from '@/components/StepTimeline.vue';
 	import LogViewer from '@/components/LogViewer.vue';
 	import ReleaseHistory from '@/components/ReleaseHistory.vue';
+	import BuildArtifacts from '@/components/BuildArtifacts.vue';
 
 	const route = useRoute();
 	const router = useRouter();
@@ -111,6 +112,7 @@
 				</div>
 				<LogViewer v-if="step" :key="`${store.build.id}-${step.id}`" :build-id="store.build.id" :step="step" />
 			</div>
+			<BuildArtifacts :build-id="store.build.id" :status="store.build.status" :expired-at="store.build.artifacts_expired_at" />
 			<ReleaseHistory :project="store.build.project" />
 		</template>
 	</section>

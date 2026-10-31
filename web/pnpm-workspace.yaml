@@ -1,2 +1,5 @@
-# Текущее дерево зависимостей не требует install-скриптов.
-allowBuilds: {}
+# Sass компилируется без install-скриптов; нативный watcher использует готовые пакеты.
+allowBuilds:
+  '@parcel/watcher': false
+minimumReleaseAgeExclude:
+  - sass@1.107.1

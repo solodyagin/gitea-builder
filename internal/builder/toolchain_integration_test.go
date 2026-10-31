@@ -58,7 +58,7 @@ func TestBuildToolchainDocker(t *testing.T) {
 			defer docker.Client.VolumeRemove(context.Background(), volumeName, client.VolumeRemoveOptions{Force: true})
 			defer docker.Client.VolumeRemove(context.Background(), volumeName+"-artifacts", client.VolumeRemoveOptions{Force: true})
 			defer docker.Client.VolumeRemove(context.Background(), volumeName+"-go", client.VolumeRemoveOptions{Force: true})
-			containerID, err := docker.create(ctx, imageName, volumeName, user, true, docker.goModuleEnvironment(storage.Project{GoProxy: "https://proxy.example.org,direct", GoNoProxy: "none", GoNoSumDB: "private.example.org/*"}))
+			containerID, err := docker.create(ctx, imageName, volumeName, user, true, docker.goModuleEnvironment(storage.Project{GoProxy: "https://proxy.example.org,direct", GoNoProxy: "none", GoNoSumDB: "private.example.org/*"}), "")
 			if err != nil {
 				t.Fatal(err)
 			}

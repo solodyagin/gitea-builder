@@ -1,0 +1,135 @@
+<script setup lang="ts">
+	import { onUnmounted, ref, watch } from 'vue';
+	import axios from 'axios';
+	import { http, errorText } from '@/api';
+	import { terminal } from '@/types';
+
+	const props = defineProps<{ buildId: number; status: string; expiredAt?: string | null }>();
+	const items = ref<{ path: string; size: number }[]>([]);
+	const loading = ref(false);
+	const downloading = ref(false);
+	const error = ref('');
+	const unavailable = ref('');
+	let generation = 0;
+	let controller: AbortController | undefined;
+
+	/** Загружает доступный комплект после завершения задания, игнорируя ответы предыдущей сборки. */
+	async function load() {
+		const current = ++generation;
+		controller?.abort();
+		downloading.value = false;
+		items.value = [];
+		error.value = '';
+		unavailable.value = '';
+		loading.value = false;
+		if (props.expiredAt) {
+			unavailable.value = 'Артефакты удалены по политике хранения';
+			return;
+		}
+		if (!terminal(props.status)) {
+			unavailable.value = 'Артефакты будут доступны после завершения сборки';
+			return;
+		}
+		loading.value = true;
+		try {
+			const { data } = await http.get(`/builds/${props.buildId}/artifacts`);
+			if (current === generation) items.value = data.items;
+		} catch (cause) {
+			if (current !== generation) return;
+			if (axios.isAxiosError(cause) && cause.response?.status === 410) unavailable.value = 'Артефакты удалены по политике хранения';
+			else if (axios.isAxiosError(cause) && cause.response?.status === 404) unavailable.value = 'Нет сохранённых артефактов';
+			else error.value = errorText(cause);
+		} finally {
+			if (current === generation) loading.value = false;
+		}
+	}
+
+	/** Скачивает файл или ZIP с авторизацией, освобождая URL и декодируя ошибки из Blob. */
+	async function download(path?: string) {
+		if (downloading.value) return;
+		const current = generation;
+		const buildId = props.buildId;
+		controller = new AbortController();
+		downloading.value = true;
+		error.value = '';
+		try {
+			const { data } = await http.get(`/builds/${buildId}/artifacts/${path === undefined ? 'archive' : 'download'}`, {
+				params: path === undefined ? undefined : { path },
+				responseType: 'blob',
+				signal: controller.signal,
+			});
+			if (current !== generation) return;
+			const url = URL.createObjectURL(data);
+			try {
+				const anchor = document.createElement('a');
+				anchor.href = url;
+				anchor.download = path?.split('/').at(-1) ?? `build-${buildId}-artifacts.zip`;
+				document.body.append(anchor);
+				anchor.click();
+				anchor.remove();
+			} finally {
+				URL.revokeObjectURL(url);
+			}
+		} catch (cause) {
+			let message = errorText(cause);
+			if (axios.isAxiosError(cause) && cause.response?.data instanceof Blob) {
+				try {
+					message = JSON.parse(await cause.response.data.text()).error || message;
+				} catch {
+					/* Невалидный JSON сохраняет исходное сообщение HTTP-клиента. */
+				}
+			}
+			if (current === generation && !axios.isCancel(cause)) error.value = message;
+		} finally {
+			if (current === generation) downloading.value = false;
+		}
+	}
+
+	watch(() => [props.buildId, props.status, props.expiredAt], load, { immediate: true });
+	onUnmounted(() => {
+		generation++;
+		controller?.abort();
+	});
+</script>
+
+<template>
+	<section class="build-artifacts">
+		<h2>Артефакты</h2>
+		<p v-if="loading" class="muted">Загрузка артефактов…</p>
+		<p v-else-if="unavailable" class="muted">{{ unavailable }}</p>
+		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
+		<template v-if="items.length">
+			<ElButton :loading="downloading" :disabled="downloading" @click="download()">Скачать всё ZIP</ElButton>
+			<ul>
+				<li v-for="item in items" :key="item.path">
+					<span>{{ item.path }} · {{ item.size.toLocaleString('ru-RU') }} байт</span>
+					<ElButton :disabled="downloading" :aria-label="`Скачать ${item.path}`" @click="download(item.path)">Скачать</ElButton>
+				</li>
+			</ul>
+		</template>
+		<p v-else-if="!loading && !unavailable && !error" class="muted">Нет сохранённых артефактов</p>
+	</section>
+</template>
+
+<style scoped lang="scss">
+	.build-artifacts {
+		margin-block: 1.5rem;
+
+		ul {
+			list-style: none;
+			padding: 0;
+		}
+
+		li {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 1rem;
+			padding-block: 0.5rem;
+		}
+
+		span {
+			overflow-wrap: anywhere;
+		}
+	}
+</style>

@@ -149,7 +149,7 @@
 	</section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 	.audit-scroll-marker {
 		height: 1px;
 	}

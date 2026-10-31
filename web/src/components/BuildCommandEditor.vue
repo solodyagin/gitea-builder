@@ -59,7 +59,7 @@
 	<div ref="container" class="build-command-editor" />
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 	.build-command-editor {
 		width: 100%;
 		min-width: 0;

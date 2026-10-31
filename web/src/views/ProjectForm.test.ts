@@ -28,7 +28,7 @@ vi.mock('@/components/DeployTargetsEditor.vue', () => ({ default: { template: '<
 vi.mock('@/components/EnvironmentsEditor.vue', () => ({ default: { template: '<div />' } }));
 
 vi.mock('@/api', () => ({
-	http: { get: vi.fn<typeof http.get>(), patch: vi.fn<typeof http.patch>(), post: vi.fn<typeof http.post>() },
+	http: { get: vi.fn<typeof http.get>(), patch: vi.fn<typeof http.patch>(), post: vi.fn<typeof http.post>(), delete: vi.fn<typeof http.delete>() },
 	errorText: (error: Error) => error.message,
 }));
 const auth = vi.hoisted(() => ({ isAdmin: true, canCreateProjects: true, canManage: vi.fn<() => boolean>(() => true), user: { id: 3 } }));
@@ -351,5 +351,27 @@ describe('project routes and form', () => {
 		await flushPromises();
 		expect(wrapper.text()).toContain('Проект не найден или недоступен');
 		expect(wrapper.find('form').exists()).toBe(false);
+	});
+
+	it('очищает кэш сохранённого проекта', async () => {
+		await openProject();
+		vi.mocked(http.delete).mockResolvedValue({ data: undefined });
+		await wrapper.get('[data-testid="clear-build-cache"]').trigger('click');
+		await flushPromises();
+		expect(http.delete).toHaveBeenCalledWith('/projects/7/cache', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+		expect(wrapper.text()).toContain('Кэш очищен');
+	});
+	it('показывает конфликт с выполняющейся сборкой и позволяет повторить', async () => {
+		await openProject();
+		vi.mocked(http.delete).mockRejectedValue(new Error('Кэш используется сборкой. Повторите после её завершения.'));
+		await wrapper.get('[data-testid="clear-build-cache"]').trigger('click');
+		await flushPromises();
+		expect(wrapper.text()).toContain('Кэш используется сборкой');
+		expect(wrapper.get('[data-testid="clear-build-cache"]').attributes('disabled')).toBeUndefined();
+	});
+	it('скрывает очистку при создании проекта', async () => {
+		await router.push('/projects/new');
+		await flushPromises();
+		expect(wrapper.find('[data-testid="clear-build-cache"]').exists()).toBe(false);
 	});
 });

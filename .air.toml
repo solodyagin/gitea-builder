@@ -1,9 +1,0 @@
-root = "."
-tmp_dir = "bin/tmp"
-[build]
-cmd = "go build -o ./bin/tmp/server ./cmd/server"
-bin = "./bin/tmp/server"
-include_ext = ["go", "yaml", "sql"]
-exclude_dir = ["bin", "data", "web/node_modules", "secrets"]
-kill_delay = "65s"
-send_interrupt = true

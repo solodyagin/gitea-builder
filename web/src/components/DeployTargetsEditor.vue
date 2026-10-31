@@ -93,7 +93,7 @@
 	</div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 	.deploy-target h4 {
 		margin: 0 0 18px;
 	}

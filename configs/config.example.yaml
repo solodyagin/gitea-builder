@@ -28,7 +28,11 @@ builder:
   container_user: root # Also supports nobody or numeric UID:GID
   workdir: ./data/builds
   artifacts_dir: ./data/artifacts
-  enable_cache: true # Deprecated compatibility field; has no effect
+  enable_cache: true # Persist dependency caches separately for each project
+  cache:
+    max_bytes: 10737418240 # Soft total budget (10 GiB); 0 disables the size limit
+    idle_ttl: 720h # Remove caches unused for 30 days
+    cleanup_interval: 1h
 
 deployer:
   ssh_key_path: ./secrets/deploy_key

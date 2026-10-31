@@ -90,7 +90,7 @@
 	</section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 	.project-card footer {
 		flex-wrap: wrap;
 		gap: 8px;

@@ -25,6 +25,9 @@ import (
 )
 
 type API struct {
+	Cache interface {
+		Clear(context.Context, uint) error
+	}
 	Storage    *retention.Manager
 	DB         *gorm.DB
 	Config     *config.Config
@@ -136,10 +139,14 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	api.POST("/projects", serverAPI.saveProject)
 	api.PATCH("/projects/:id", serverAPI.saveProject)
 	api.DELETE("/projects/:id", serverAPI.deleteProject)
+	api.DELETE("/projects/:id/cache", serverAPI.clearProjectCache)
 	api.GET("/builds", serverAPI.builds)
 	api.POST("/builds", serverAPI.trigger)
 	api.GET("/builds/stream", serverAPI.buildStream)
 	api.GET("/builds/:id", serverAPI.build)
+	api.GET("/builds/:id/artifacts", serverAPI.buildArtifacts)
+	api.GET("/builds/:id/artifacts/download", serverAPI.buildArtifacts)
+	api.GET("/builds/:id/artifacts/archive", serverAPI.buildArtifacts)
 	api.POST("/builds/:id/cancel", serverAPI.cancel)
 	api.POST("/builds/:id/retry", serverAPI.retry)
 	api.GET("/builds/:id/steps/:step_id/logs", serverAPI.logs)

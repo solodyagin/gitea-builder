@@ -99,7 +99,7 @@
 	</section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 	.help-layout {
 		display: grid;
 		grid-template-columns: 260px minmax(0, 1fr);

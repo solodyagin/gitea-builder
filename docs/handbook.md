@@ -44,7 +44,7 @@ make build                     # Vue SPA, bin/server и bin/gb
 Для разработки:
 
 ```sh
-make run                       # Go hot reload через Air
+make run                       # Go-сервер без автоперезапуска
 pnpm --dir web dev             # http://localhost:5173, API/WS proxy → :8080
 ```
 
@@ -157,7 +157,11 @@ builder:
   image: gitea-builder:2026-10-30.1
   container_user: root
   artifacts_dir: ./data/artifacts
-  enable_cache: true # Устаревшее поле совместимости, не влияет на выполнение
+  enable_cache: true # Постоянные кэши зависимостей отдельно для каждого проекта
+  cache:
+    max_bytes: 10737418240
+    idle_ttl: 720h
+    cleanup_interval: 1h
 deployer:
   ssh_key_path: ./secrets/deploy_key
   known_hosts_path: ./secrets/known_hosts

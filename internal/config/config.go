@@ -49,8 +49,9 @@ type Config struct {
 		Image         string
 		ContainerUser string `yaml:"container_user"`
 		Workdir       string
-		ArtifactsDir  string `yaml:"artifacts_dir"`
-		EnableCache   bool   `yaml:"enable_cache"` // Устаревшее поле; готовый образ всегда используется напрямую.
+		ArtifactsDir  string     `yaml:"artifacts_dir"`
+		EnableCache   bool       `yaml:"enable_cache"` // Сохраняет кэш зависимостей отдельно для каждого проекта.
+		Cache         BuildCache `yaml:"cache"`
 	}
 	Deployer struct {
 		SSHKeyPath     string `yaml:"ssh_key_path"`
@@ -85,6 +86,7 @@ func Load(path string) (*Config, error) {
 	configuration.Builder.ArtifactsDir = "./data/artifacts"
 	configuration.Builder.Workdir = "./data/builds"
 	configuration.Builder.EnableCache = true
+	configuration.Builder.Cache = BuildCache{MaxBytes: 10 * 1024 * 1024 * 1024, IdleTTL: 720 * time.Hour, CleanupInterval: time.Hour}
 	configuration.Deployer.StrictHostKey = true
 	configuration.Deployer.Transport = "scp"
 	configuration.Logging.Dir = "./data/logs"
@@ -131,6 +133,9 @@ func Load(path string) (*Config, error) {
 		if value := os.Getenv(name); value != "" {
 			*destination = value
 		}
+	}
+	if err := configuration.Builder.Cache.Validate(); err != nil {
+		return nil, err
 	}
 	if err := ValidateGoModuleSettings(configuration.Builder.GoProxy, configuration.Builder.GoNoProxy, configuration.Builder.GoNoSumDB); err != nil {
 		return nil, err

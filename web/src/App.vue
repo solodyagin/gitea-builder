@@ -70,34 +70,10 @@
 				<button class="icon-button" title="Выйти" aria-label="Выйти" @click="logout">
 					<AppIcon name="logout" />
 				</button>
+				<span class="version">SELF-HOSTED · {{ version || 'Версия недоступна' }}</span>
 			</div>
 		</aside>
 		<main class="main">
-			<header class="topbar">
-				<span
-					>Рабочее пространство
-					<span class="muted"
-						>/
-						{{
-							route.path.endsWith('/notifications')
-								? 'Уведомления'
-								: route.path.startsWith('/audit-events')
-									? 'Журнал действий'
-									: route.path.startsWith('/auth-events')
-										? 'Журнал входов'
-										: route.path.startsWith('/users')
-											? 'Пользователи'
-											: route.path.startsWith('/projects')
-												? 'Проекты'
-												: route.path.startsWith('/help')
-													? 'Справка'
-													: route.path === '/settings'
-														? 'Настройки'
-														: 'Сборки'
-						}}</span
-					></span
-				><span class="version">SELF-HOSTED · {{ version || 'Версия недоступна' }}</span>
-			</header>
 			<RouterView />
 		</main>
 	</div>

@@ -166,7 +166,7 @@ func TestCommands(t *testing.T) {
 		{command: "check-docs", steps: []string{"custom-pnpm|original|0|--dir|web|run|check:docs|"}},
 		{command: "lint", steps: []string{"golangci-lint|original|0|run|", "custom-pnpm|original|0|--dir|web|run|lint|"}},
 		{command: "migrate", steps: []string{"custom-go|original|0|run|./cmd/gb|--config=config.yaml|migrate|up|"}},
-		{command: "run", steps: []string{"custom-go|original|0|run|github.com/air-verse/air@v1.61.7|-c|.air.toml|"}},
+		{command: "run", steps: []string{"custom-go|original|0|run|./cmd/server|"}},
 		{command: "builder-image", steps: []string{"docker|original|0|build|-f|build/builder/Dockerfile|-t|fixture-builder|.|"}},
 		{command: "docker", steps: []string{"docker|original|0|build|-f|build/package/Dockerfile|--build-arg|VERSION=fixture-version|-t|gitea-builder:local|.|"}},
 		{command: "fmt", steps: []string{"custom-go|original|0|fmt|./...|", "custom-go|-tags=e2e|0|fmt|./test/e2e|"}},
