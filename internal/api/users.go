@@ -14,13 +14,10 @@ import (
 )
 
 type userInput struct {
-	ZitadelSubject       string `json:"zitadel_subject"`
-	Username             string `json:"username"`
-	Password             string `json:"password"`
-	Role                 string `json:"role"`
-	CanCreateProjects    bool   `json:"can_create_projects"`
-	CanStopSharedBuilds  bool   `json:"can_stop_shared_builds"`
-	CanCancelSharedTasks bool   `json:"can_cancel_shared_tasks"`
+	ZitadelSubject string `json:"zitadel_subject"`
+	Username       string `json:"username"`
+	Password       string `json:"password"`
+	Role           string `json:"role"`
 }
 
 // users возвращает список пользователей без хешей паролей.
@@ -52,6 +49,14 @@ func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
 		return
 	}
 	auditFields(requestContext, fields)
+	for _, field := range []string{"can_create_projects", "can_stop_shared_builds", "can_cancel_shared_tasks"} {
+		for name := range fields {
+			if strings.EqualFold(name, field) {
+				fail(requestContext, 400, "individual permissions were removed; use role")
+				return
+			}
+		}
+	}
 	raw, _ := json.Marshal(fields)
 	if json.Unmarshal(raw, &input) != nil {
 		fail(requestContext, 400, "invalid user")
@@ -61,7 +66,7 @@ func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
 	if input.Role == "" {
 		input.Role = "viewer"
 	}
-	if input.Role != "admin" && input.Role != "viewer" && input.Role != "operator" {
+	if !storage.ValidRole(input.Role) {
 		fail(requestContext, 400, "invalid role")
 		return
 	}
@@ -135,7 +140,7 @@ func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
 			if !serverAPI.Config.Zitadel.Enabled {
 				return bindingUnavailable
 			}
-			if input.Password != "" {
+			if input.Password != "" || fields["role"] != nil {
 				return managed
 			}
 			if err := storage.DisableIdentity(transaction, user); err != nil {
@@ -154,31 +159,12 @@ func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
 				if _, present := fields["role"]; present && input.Role != user.Role {
 					return managed
 				}
-				if _, present := fields["can_create_projects"]; present && input.CanCreateProjects != user.CanCreateProjects {
-					return managed
-				}
-				if _, present := fields["can_stop_shared_builds"]; present && input.CanStopSharedBuilds != user.CanStopSharedBuilds {
-					return managed
-				}
-				if _, present := fields["can_cancel_shared_tasks"]; present && input.CanCancelSharedTasks != user.CanCancelSharedTasks {
-					return managed
-				}
 			} else {
 				user.Role = "viewer"
-				user.CanCreateProjects, user.CanStopSharedBuilds, user.CanCancelSharedTasks = false, false, false
 			}
 			user.PasswordHash = ""
 		} else {
 			user.Role = input.Role
-			if _, present := fields["can_create_projects"]; create || present || unlinking {
-				user.CanCreateProjects = input.CanCreateProjects
-			}
-			if _, present := fields["can_stop_shared_builds"]; create || present || unlinking {
-				user.CanStopSharedBuilds = input.CanStopSharedBuilds
-			}
-			if _, present := fields["can_cancel_shared_tasks"]; create || present || unlinking {
-				user.CanCancelSharedTasks = input.CanCancelSharedTasks
-			}
 			if hash != nil {
 				user.PasswordHash = string(hash)
 			}

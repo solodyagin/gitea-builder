@@ -32,7 +32,7 @@ func TestReleasePermissionsRollbackAndIntegrity(t *testing.T) {
 	listURL := fmt.Sprintf("/api/projects/%d/releases", project.ID)
 	rollbackURL := fmt.Sprintf("/api/releases/%d/rollback", release.ID)
 	_, viewer := permissionUser(t, api, storage.User{Username: "reader", Role: "viewer"})
-	_, operator := permissionUser(t, api, storage.User{Username: "runner", Role: "operator"})
+	_, operator := permissionUser(t, api, storage.User{Username: "runner", Role: "developer"})
 	if response := req(handler, "GET", listURL, viewer, ""); response.Code != 200 || !strings.Contains(response.Body.String(), artifacts[0].SHA256) {
 		t.Fatal(response.Code, response.Body.String())
 	}

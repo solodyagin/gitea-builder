@@ -7,7 +7,7 @@ import type { User, Project, Build } from '@/types';
 export const useAuthStore = defineStore('auth', () => {
 	const user = ref<User | null>(null);
 	const isAdmin = computed(() => user.value?.role === 'admin');
-	const canCreateProjects = computed(() => isAdmin.value || !!user.value?.can_create_projects);
+	const canCreateProjects = computed(() => isAdmin.value || user.value?.role === 'developer');
 
 	/** Проверяет возможность управления проектом для отображения действий. */
 	function canManage(p: Project) {
@@ -16,7 +16,7 @@ export const useAuthStore = defineStore('auth', () => {
 
 	/** Проверяет возможность запуска сборки с учётом владельца и роли. */
 	function canRun(p: Project) {
-		return canManage(p) || (p.owner_id == null && user.value?.role === 'operator');
+		return canManage(p) || (p.owner_id == null && user.value?.role === 'developer');
 	}
 
 	/** Проверяет доступность отмены или остановки сборки в её текущем состоянии. */
@@ -24,7 +24,7 @@ export const useAuthStore = defineStore('auth', () => {
 		if (!['pending', 'running'].includes(b.status)) return false;
 		if (canManage(b.project)) return true;
 		if (b.environment === 'production' || b.project.owner_id != null) return false;
-		return user.value?.role === 'operator' || (b.status === 'pending' ? !!user.value?.can_cancel_shared_tasks : !!user.value?.can_stop_shared_builds);
+		return user.value?.role === 'developer';
 	}
 
 	/** Загружает пользователя, обновляя токен при его отсутствии. */

@@ -42,8 +42,8 @@ func TestDeviceFlowCarriesOnlyVerifiedCurrentProjectRoles(t *testing.T) {
 	for _, roles := range []any{map[string]any{"admin": map[string]string{"org": "example"}}, []any{map[string]any{"admin": map[string]string{"org": "example"}}}, map[string]any{"admin": true}, nil} {
 		provider := testutil.OIDC(t)
 		provider.Roles = roles
-		provider.ExpectedScope = "openid profile urn:zitadel:iam:org:project:role:admin"
-		flow := NewDeviceFlow(config.Zitadel{Enabled: true, Issuer: provider.URL, ClientID: "device-client", RoleMapping: map[string]config.ZitadelRole{"admin": {Role: "admin"}}})
+		provider.ExpectedScope = "openid profile urn:zitadel:iam:org:project:role:viewer urn:zitadel:iam:org:project:role:developer urn:zitadel:iam:org:project:role:admin"
+		flow := NewDeviceFlow(config.Zitadel{Enabled: true, Issuer: provider.URL, ClientID: "device-client"})
 		now := time.Now()
 		flow.now = func() time.Time { return now }
 		authorization, err := flow.Start(context.Background())

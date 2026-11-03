@@ -70,7 +70,7 @@ func (service *Service) CreateUser(name, password, role string) error {
 	if len(password) < 12 || name == "" {
 		return errors.New("username required; password must be at least 12 characters")
 	}
-	if role != "admin" && role != "operator" && role != "viewer" {
+	if !storage.ValidRole(role) {
 		return errors.New("invalid role")
 	}
 	passwordHash, operationErr := bcrypt.GenerateFromPassword([]byte(password), 12)

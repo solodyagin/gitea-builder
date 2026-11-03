@@ -50,7 +50,7 @@ func TestUpgradePreservesExistingUsersAndProjects(t *testing.T) {
 	if err = db.First(&p).Error; err != nil {
 		t.Fatal(err)
 	}
-	if u.Role != "operator" || u.PasswordHash != "stored-hash" || u.CanCreateProjects || u.CanCancelSharedTasks || u.CanStopSharedBuilds {
+	if u.Role != "developer" || u.PasswordHash != "stored-hash" {
 		t.Fatal("existing user changed")
 	}
 	if p.OwnerID != nil || p.WebhookSecret != "stored-secret" {

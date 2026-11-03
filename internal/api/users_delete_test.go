@@ -233,7 +233,7 @@ func TestDeleteUserRechecksAdministrator(t *testing.T) {
 
 func TestDeleteUserConcurrentProjectSave(t *testing.T) {
 	api, handler, _, admin := fixture(t)
-	user, token := permissionUser(t, api, storage.User{Username: "project-owner", Role: "viewer", CanCreateProjects: true})
+	user, token := permissionUser(t, api, storage.User{Username: "project-owner", Role: "developer"})
 	project := storage.Project{Name: "existing-private", OwnerID: &user.ID, RepoURL: "https://example.com/repo.git", TargetBranch: "main", BuildCommand: "true", ArtifactGlob: "*"}
 	if err := api.DB.Create(&project).Error; err != nil {
 		t.Fatal(err)

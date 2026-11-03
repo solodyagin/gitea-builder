@@ -26,16 +26,17 @@ for path in ['/api/me', '/api/users', '/api/deploy-servers', '/api/projects', '/
         if path == '/api/users':
             assert data['items']
             for user in data['items']:
-                assert 'can_create_projects' in user
-                assert 'can_stop_shared_builds' in user
-                assert 'can_cancel_shared_tasks' in user
+                assert user['role'] in ('admin', 'developer', 'viewer')
+                assert 'can_create_projects' not in user
+                assert 'can_stop_shared_builds' not in user
+                assert 'can_cancel_shared_tasks' not in user
                 assert 'password_hash' not in user
 version = subprocess.check_output(
     ['docker', 'compose', 'exec', '-T', 'postgres', 'psql', '-U', 'builder', '-d', 'builder',
      '-Atc', 'SELECT version FROM schema_migrations WHERE dirty = false;'],
     cwd=root, text=True).strip()
-assert version == '4', f'unexpected migration version: {version}'
+assert version == '18', f'unexpected migration version: {version}'
 request = urllib.request.Request(base + '/api/auth/logout', data=b'{}', headers=headers)
 with urllib.request.urlopen(request, timeout=10) as response:
     assert response.status == 204
-print('PASS: PostgreSQL migration 4, readiness, SPA /users, admin login, users and permissions API, project/build/queue queries, logout.')
+print('PASS: PostgreSQL migration 18, readiness, SPA /users, admin login, users and permissions API, project/build/queue queries, logout.')

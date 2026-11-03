@@ -3,10 +3,7 @@ export interface User {
 	zitadel_issuer?: string;
 	id: number;
 	username: string;
-	role: 'admin' | 'operator' | 'viewer';
-	can_create_projects: boolean;
-	can_stop_shared_builds: boolean;
-	can_cancel_shared_tasks: boolean;
+	role: 'admin' | 'developer' | 'viewer';
 }
 
 export interface DeployServer {

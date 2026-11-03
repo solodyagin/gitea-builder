@@ -11,7 +11,7 @@ import (
 
 func TestDeployTargetsPermissionsAndCatalogReferences(t *testing.T) {
 	a, h, p, admin := fixture(t)
-	personal, viewer := permissionUser(t, a, storage.User{Username: "rolling-owner", Role: "viewer", CanCreateProjects: true})
+	personal, viewer := permissionUser(t, a, storage.User{Username: "rolling-owner", Role: "developer"})
 	servers := []storage.DeployServer{
 		{Name: "app", Kind: "ssh", Host: "app.example.org", Port: 22, User: "deploy", SSHKey: "encrypted", AllowPersonalProjects: true},
 		{Name: "proxy", Kind: "ssh", Host: "proxy.example.org", Port: 22, User: "deploy", SSHKey: "encrypted"},

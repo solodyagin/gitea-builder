@@ -91,7 +91,7 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		}
 		return
 	}
-	if create && user.Role != "admin" && !user.CanCreateProjects {
+	if create && !storage.CanDevelop(user.Role) {
 		fail(requestContext, 403, "project creation not permitted")
 		return
 	}

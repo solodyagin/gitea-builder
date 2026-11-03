@@ -40,7 +40,7 @@ func manages(user storage.User, project storage.Project) bool {
 
 // canRun проверяет право запуска сборок личного или общего проекта.
 func canRun(user storage.User, project storage.Project) bool {
-	return manages(user, project) || (project.OwnerID == nil && user.Role == "operator")
+	return manages(user, project) || (project.OwnerID == nil && storage.CanDevelop(user.Role))
 }
 
 // cancellationRights возвращает права на отмену ожидающих и остановку выполняющихся сборок.
@@ -51,7 +51,7 @@ func cancellationRights(user storage.User, project storage.Project) (bool, bool)
 	if project.OwnerID != nil {
 		return false, false
 	}
-	return user.CanCancelSharedTasks || user.Role == "operator", user.CanStopSharedBuilds || user.Role == "operator"
+	return storage.CanDevelop(user.Role), storage.CanDevelop(user.Role)
 }
 
 // accessibleBuild загружает сборку с проектом и шагами в пределах видимости пользователя.

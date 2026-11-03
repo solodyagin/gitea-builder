@@ -46,7 +46,7 @@ pending, `parallel` сохраняет разные коммиты. Один п�
 - `retention` — [очистка и дисковое пространство](storage.md).
 - `gitea` — [статусы commit](gitea-statuses.md).
 - `notifications` — [SMTP и подписанные webhook](notifications.md).
-- `zitadel` — [Device Flow, автосоздание и карта ролей](zitadel.md); при включении обязательна непустая `role_mapping`.
+- `zitadel` — [Device Flow, автосоздание и встроенные роли](zitadel.md); ключи ролей: `admin`, `developer`, `viewer`.
 
 ## Переменные окружения и секреты
 

@@ -13,7 +13,7 @@ import (
 func TestClearProjectCachePermissionsBusyAndAudit(t *testing.T) {
 	serverAPI, handler, project, admin := fixture(t)
 	owner, ownerToken := permissionUser(t, serverAPI, storage.User{Username: "cache-owner", Role: "viewer"})
-	_, otherToken := permissionUser(t, serverAPI, storage.User{Username: "cache-other", Role: "operator"})
+	_, otherToken := permissionUser(t, serverAPI, storage.User{Username: "cache-other", Role: "developer"})
 	project.OwnerID = &owner.ID
 	if err := serverAPI.DB.Save(&project).Error; err != nil {
 		t.Fatal(err)

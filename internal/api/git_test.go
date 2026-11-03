@@ -11,8 +11,8 @@ import (
 
 func TestProjectGitCredentialsLifecycleAndPermissions(t *testing.T) {
 	api, handler, project, admin := fixture(t)
-	owner, ownerToken := permissionUser(t, api, storage.User{Username: "git-owner", Role: "viewer", CanCreateProjects: true})
-	_, otherToken := permissionUser(t, api, storage.User{Username: "git-other", Role: "operator", CanCreateProjects: true})
+	owner, ownerToken := permissionUser(t, api, storage.User{Username: "git-owner", Role: "developer"})
+	_, otherToken := permissionUser(t, api, storage.User{Username: "git-other", Role: "developer"})
 	project.OwnerID = &owner.ID
 	if err := api.DB.Save(&project).Error; err != nil {
 		t.Fatal(err)

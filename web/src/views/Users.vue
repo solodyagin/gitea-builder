@@ -24,9 +24,6 @@
 		zitadel_subject: '',
 		password: '',
 		role: 'viewer' as User['role'],
-		can_create_projects: false,
-		can_stop_shared_builds: false,
-		can_cancel_shared_tasks: false,
 	});
 	const form = ref(defaults());
 	const mode = ref<'local' | 'zitadel' | 'link' | 'convert'>('local');
@@ -60,9 +57,6 @@
 		form.value.zitadel_subject = '';
 		form.value.password = '';
 		form.value.role = 'viewer';
-		form.value.can_create_projects = false;
-		form.value.can_stop_shared_builds = false;
-		form.value.can_cancel_shared_tasks = false;
 	}
 
 	/** Сохраняет пользователя и повторно запрашивает вход при изменении собственной учётной записи. */
@@ -146,12 +140,8 @@
 			<ElTableColumn label="Права" min-width="350">
 				<template #default="{ row }">
 					<span v-if="row.role === 'admin'">Администратор — полный доступ</span>
-					<span v-else-if="row.role === 'operator'">Оператор (прежняя роль): запуск и отмена общих сборок</span>
-					<span v-else>Просмотр общих проектов</span>
-					<div v-if="row.role !== 'admin'" class="muted">
-						<span v-if="row.can_create_projects">Свои проекты · </span><span v-if="row.can_stop_shared_builds">Остановка сборок · </span
-						><span v-if="row.can_cancel_shared_tasks">Отмена задач в очереди</span>
-					</div>
+					<span v-else-if="row.role === 'developer'">Разработчик — свои проекты и управление общими сборками</span>
+					<span v-else>Наблюдатель — просмотр общих проектов</span>
 				</template>
 			</ElTableColumn>
 			<!-- @vue-generic {User} -->
@@ -222,19 +212,22 @@
 				<p class="muted">Точный User ID из Zitadel, а не email. Привязка заменяет локальный вход. Для отвязки используйте преобразование в локального пользователя.</p>
 			</ElFormItem>
 
-			<template v-if="mode === 'local' || mode === 'convert'">
-				<ElCheckbox :model-value="form.role === 'admin'" @update:model-value="form.role = $event ? 'admin' : 'viewer'">Администратор</ElCheckbox>
-
-				<p v-if="form.role === 'admin'" class="muted">Полный доступ ко всем проектам, сборкам и управлению пользователями.</p>
-				<template v-else>
-					<p>Просмотр хода сборок общих проектов доступен всегда. Дополнительные права можно сочетать.</p>
-					<ElAlert v-if="form.role === 'operator'" title="Сохранена прежняя роль оператора. Чтобы перейти к отдельным правам, нажмите кнопку ниже." type="info" />
-					<ElButton v-if="form.role === 'operator'" @click="form.role = 'viewer'">Перейти к отдельным правам</ElButton>
-					<ElCheckbox v-model="form.can_create_projects">Создавать свои проекты</ElCheckbox>
-					<ElCheckbox v-model="form.can_stop_shared_builds">Останавливать выполняемые сборки общих проектов</ElCheckbox>
-					<ElCheckbox v-model="form.can_cancel_shared_tasks">Отменять задачи в очереди общих проектов</ElCheckbox>
-				</template>
-			</template>
+			<ElFormItem label="Роль" for="user-role">
+				<ElSelect id="user-role" v-model="form.role" :disabled="mode === 'zitadel' || mode === 'link'">
+					<ElOption label="Наблюдатель (viewer)" value="viewer" />
+					<ElOption label="Разработчик (developer)" value="developer" />
+					<ElOption label="Администратор (admin)" value="admin" />
+				</ElSelect>
+				<p class="muted">
+					{{
+						form.role === 'admin'
+							? 'Полный доступ и администрирование системы.'
+							: form.role === 'developer'
+								? 'Создание своих проектов, запуск, повтор, остановка общих сборок и отмена задач. Production — только владельцу и администратору.'
+								: 'Просмотр общих проектов, сборок, логов и артефактов.'
+					}}
+				</p>
+			</ElFormItem>
 			<p v-if="form.id" class="muted">После сохранения пользователь должен войти заново. Последнего локального администратора нельзя удалить, понизить или привязать к Zitadel.</p>
 
 			<div>

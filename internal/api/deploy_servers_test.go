@@ -16,7 +16,7 @@ import (
 
 func TestDeployServerCatalogAndProjectBinding(t *testing.T) {
 	a, h, p, admin := fixture(t)
-	_, viewer := permissionUser(t, a, storage.User{Username: "creator", Role: "viewer", CanCreateProjects: true})
+	_, viewer := permissionUser(t, a, storage.User{Username: "creator", Role: "developer"})
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	block, _ := ssh.MarshalPrivateKey(priv, "test")
 	key := string(pem.EncodeToMemory(block))

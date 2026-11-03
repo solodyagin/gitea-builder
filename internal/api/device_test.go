@@ -22,9 +22,7 @@ import (
 )
 
 func identityConfig() config.Zitadel {
-	return config.Zitadel{Enabled: true, Issuer: "https://identity.example", ClientID: "device-client", RoleMapping: map[string]config.ZitadelRole{
-		"viewer": {Role: "viewer"}, "admin": {Role: "admin"}, "developer": {Role: "viewer", CanCreateProjects: true}, "operator": {Role: "operator", CanCancelSharedTasks: true},
-	}}
+	return config.Zitadel{Enabled: true, Issuer: "https://identity.example", ClientID: "device-client"}
 }
 
 func provisionForTest(t *testing.T, serverAPI *API, result auth.DeviceResult) (storage.User, bool) {
@@ -93,7 +91,7 @@ func TestZitadelPermissionSyncAndDisabledIdentity(t *testing.T) {
 	serverAPI.Config.Zitadel = identityConfig()
 	result := auth.DeviceResult{Issuer: serverAPI.Config.Zitadel.Issuer, Subject: "subject-1", Username: "admin", Roles: []string{"viewer", "developer", "operator", "admin", "unknown"}}
 	user, allowed := provisionForTest(t, serverAPI, result)
-	if !allowed || user.Role != "admin" || !user.CanCreateProjects || !user.CanCancelSharedTasks || user.Username == "admin" || user.PasswordHash != "" {
+	if !allowed || user.Role != "admin" || user.Username == "admin" || user.PasswordHash != "" {
 		t.Fatal(user, allowed)
 	}
 	tokens, err := serverAPI.Auth.Issue(user.ID)
@@ -103,7 +101,7 @@ func TestZitadelPermissionSyncAndDisabledIdentity(t *testing.T) {
 	result.Roles = []string{"viewer"}
 	result.Username = "changed-name"
 	same, allowed := provisionForTest(t, serverAPI, result)
-	if !allowed || same.ID != user.ID || same.Username != user.Username || same.Role != "viewer" || same.CanCreateProjects || same.CanCancelSharedTasks {
+	if !allowed || same.ID != user.ID || same.Username != user.Username || same.Role != "viewer" {
 		t.Fatal(same, allowed)
 	}
 	if _, err := serverAPI.Auth.Parse(tokens.Access, "access"); err == nil {
@@ -182,16 +180,16 @@ func TestZitadelBindingConversionAndDeletion(t *testing.T) {
 	}
 	// Неизменный subject не переносит привязку на новый issuer.
 	serverAPI.Config.Zitadel.Issuer = "https://other.example"
-	same := req(handler, "PATCH", path, admin, `{"zitadel_subject":"person-id","role":"viewer","can_create_projects":false}`)
+	same := req(handler, "PATCH", path, admin, `{"zitadel_subject":"person-id","role":"viewer"}`)
 	if same.Code != 200 || !strings.Contains(same.Body.String(), `"zitadel_issuer":"https://identity.example"`) {
 		t.Fatal(same.Body.String())
 	}
-	conversion := req(handler, "PATCH", path, admin, `{"zitadel_subject":"","password":"replacement-password","role":"viewer","can_create_projects":true}`)
+	conversion := req(handler, "PATCH", path, admin, `{"zitadel_subject":"","password":"replacement-password","role":"developer"}`)
 	if conversion.Code != 200 {
 		t.Fatal(conversion.Code, conversion.Body.String())
 	}
 	var converted storage.User
-	if err := serverAPI.DB.First(&converted, user.ID).Error; err != nil || converted.ID != user.ID || converted.ZitadelSubject != "" || !converted.CanCreateProjects || bcrypt.CompareHashAndPassword([]byte(converted.PasswordHash), []byte("replacement-password")) != nil {
+	if err := serverAPI.DB.First(&converted, user.ID).Error; err != nil || converted.ID != user.ID || converted.ZitadelSubject != "" || converted.Role != "developer" || bcrypt.CompareHashAndPassword([]byte(converted.PasswordHash), []byte("replacement-password")) != nil {
 		t.Fatal("conversion failed", err)
 	}
 	if login := req(handler, "POST", "/api/auth/login", "", `{"username":"local-person","password":"replacement-password"}`); login.Code != 200 {

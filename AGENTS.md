@@ -102,7 +102,10 @@ Gitea Builder принимает события Gitea, выполняет сбо
   `web/src/help/content.ts` включает Markdown в SPA, ограничивает ссылки и отключает HTML/изображения.
   При добавлении статьи обновляй оглавление; проверка ссылок и якорей — `make check-docs`.
   Пошаговая настройка Zitadel и перепривязка issuer описаны в `docs/zitadel.md`;
-  `zitadel.role_mapping` задаёт права из проверенных ролей проекта ID token; внешний
+  Встроенные роли: `admin > developer > viewer`; developer создаёт свои проекты и управляет общими сборками.
+  Роли `operator`, `role_mapping` и индивидуальные флажки прав удалены миграцией 18;
+  старые operator и viewer с дополнительными правами переводятся в developer, сессии отзываются.
+  API отклоняет старые роли/поля. Zitadel использует одноимённые ключи проверенного ID token; внешний
   пользователь создаётся автоматически и входит только через Zitadel. Привязка удаляет
   пароль; преобразование требует нового пароля и локальных прав. Хотя бы один локальный
   администратор обязателен. `storage.UserTransaction` сериализует смену идентичности,
@@ -164,6 +167,8 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
   проверка up/down реестра кэшей; DSN должен указывать на отдельную тестовую БД.
 - `TEST_POSTGRES_DSN=... go test -tags=e2e -run '^TestZitadelAccountsPostgresUpgradeDown$' -v ./internal/migrations` —
   проверка up/down реестра отключённых идентичностей и блокировки пользователей; нужна отдельная тестовая БД.
+- `TEST_POSTGRES_DSN=... go test -tags=e2e -run '^TestBuiltinRolesPostgresUpgradeDown$' -v ./internal/migrations` —
+  проверка up/down встроенных ролей и переноса прежних разрешений; нужна отдельная тестовая БД.
 - `make fmt` — форматирование Go, включая E2E-пакет.
 - `make lint` — golangci-lint v2, ESLint и проверка Prettier.
 - `docker compose up --build -d` — собрать и запустить приложение с PostgreSQL.

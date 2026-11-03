@@ -11,7 +11,7 @@ import (
 
 func TestS3DestinationPermissionsAndSecrets(t *testing.T) {
 	a, h, p, admin := fixture(t)
-	_, viewer := permissionUser(t, a, storage.User{Username: "s3-owner", Role: "viewer", CanCreateProjects: true})
+	_, viewer := permissionUser(t, a, storage.User{Username: "s3-owner", Role: "developer"})
 	payload := `{"kind":"s3","name":"S3 artifacts","s3_bucket":"my-bucket","s3_region":"us-east-1","s3_endpoint":"https://s3.example.org","s3_path_style":true,"s3_access_key":"access-value","s3_secret_key":"secret-value","s3_session_token":"token-value"}`
 	if req(h, "POST", "/api/deploy-servers", viewer, payload).Code != 403 {
 		t.Fatal("non-admin added credentials")

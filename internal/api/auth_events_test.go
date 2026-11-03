@@ -85,7 +85,7 @@ func TestAuthEventsLifecycle(t *testing.T) {
 
 func TestAuthEventsAccessSearchAndPagination(t *testing.T) {
 	serverAPI, handler, _, token := fixture(t)
-	for _, role := range []string{"viewer", "operator"} {
+	for _, role := range []string{"viewer", "developer"} {
 		user := storage.User{Username: role, Role: role}
 		if err := serverAPI.DB.Create(&user).Error; err != nil {
 			t.Fatal(err)

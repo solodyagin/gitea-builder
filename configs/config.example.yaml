@@ -50,24 +50,12 @@ webhook:
   dedupe_window: 10m # SHA deduplication is retained for the full build history
 
 # Optional: create a Native / Device Code application in Zitadel with authentication method none.
-# Users with a mapped project role are created automatically; linked users can sign in only with Zitadel.
+# Users with an admin, developer or viewer project role are created automatically; linked users can sign in only with Zitadel.
 # Keep at least one unlinked local administrator. Enable user roles in the application ID token.
 zitadel:
   enabled: false
   issuer: "" # e.g. https://identity.example.com (without a trailing slash)
   client_id: "" # Public Device Code application; no client secret required
-  role_mapping:
-    builder-admin:
-      role: admin
-    builder-viewer:
-      role: viewer
-    builder-developer:
-      role: viewer
-      can_create_projects: true
-    builder-operator:
-      role: viewer
-      can_stop_shared_builds: true
-      can_cancel_shared_tasks: true
 
 # Local files only; build/release history in the database is preserved.
 retention:

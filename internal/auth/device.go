@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 
 	"gitea-builder/internal/config"
+	"gitea-builder/internal/storage"
 )
 
 var (
@@ -146,11 +146,7 @@ func (flow *DeviceFlow) Start(ctx context.Context) (DeviceAuthorization, error) 
 		DeviceCode string `json:"device_code"`
 	}
 	scopes := []string{"openid", "profile"}
-	keys := make([]string, 0, len(flow.configuration.RoleMapping))
-	for key := range flow.configuration.RoleMapping {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
+	keys := storage.Roles()
 	for _, key := range keys {
 		scopes = append(scopes, "urn:zitadel:iam:org:project:role:"+key)
 	}

@@ -91,7 +91,7 @@ func TestAuditMutationMetadataNeverStoresSecrets(t *testing.T) {
 
 func TestAuditDeniedActionsAndReadAccess(t *testing.T) {
 	api, handler, _, admin := fixture(t)
-	_, operator := permissionUser(t, api, storage.User{Username: "audit-operator", Role: "operator"})
+	_, operator := permissionUser(t, api, storage.User{Username: "audit-operator", Role: "developer"})
 	_, viewer := permissionUser(t, api, storage.User{Username: "audit-viewer", Role: "viewer"})
 	if response := req(handler, "POST", "/api/projects", "", `{"password":"unauthenticated-secret"}`); response.Code != 401 {
 		t.Fatal(response.Code)
@@ -120,7 +120,7 @@ func TestAuditDeniedActionsAndReadAccess(t *testing.T) {
 func TestAuditPromotionAndBulkCancellationMetadata(t *testing.T) {
 	api, handler, project, admin := fixture(t)
 	environmentTargets(t, api, &project)
-	_, operator := permissionUser(t, api, storage.User{Username: "audit-runner", Role: "operator"})
+	_, operator := permissionUser(t, api, storage.User{Username: "audit-runner", Role: "developer"})
 	api.Config.Builder.ArtifactsDir = t.TempDir()
 	original := storage.Build{ProjectID: project.ID, Environment: "staging", CommitSHA: strings.Repeat("b", 40), Ref: "main", Status: "success", Priority: "normal"}
 	if err := api.DB.Create(&original).Error; err != nil {

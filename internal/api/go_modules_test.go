@@ -11,8 +11,8 @@ import (
 
 func TestProjectGoModuleSettingsLifecycleAndPermissions(t *testing.T) {
 	api, handler, project, admin := fixture(t)
-	owner, ownerToken := permissionUser(t, api, storage.User{Username: "go-owner", Role: "viewer", CanCreateProjects: true})
-	_, otherToken := permissionUser(t, api, storage.User{Username: "go-other", Role: "operator"})
+	owner, ownerToken := permissionUser(t, api, storage.User{Username: "go-owner", Role: "developer"})
+	_, otherToken := permissionUser(t, api, storage.User{Username: "go-other", Role: "developer"})
 	project.OwnerID = &owner.ID
 	if err := api.DB.Save(&project).Error; err != nil {
 		t.Fatal(err)

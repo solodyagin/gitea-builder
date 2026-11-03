@@ -56,7 +56,7 @@ func (serverAPI *API) provisionZitadel(requestContext *gin.Context, transaction 
 	if err := transaction.Model(&storage.DisabledZitadelIdentity{}).Where("issuer = ? AND subject = ?", result.Issuer, result.Subject).Count(&disabled).Error; err != nil {
 		return user, false, err
 	}
-	permissions, allowed := serverAPI.Config.Zitadel.Permissions(result.Roles)
+	role, allowed := storage.HighestRole(result.Roles)
 	if disabled > 0 || !allowed {
 		if user.ID != 0 {
 			if err := transaction.Model(&storage.Session{}).Where("user_id = ?", user.ID).Update("revoked", true).Error; err != nil {
@@ -74,11 +74,8 @@ func (serverAPI *API) provisionZitadel(requestContext *gin.Context, transaction 
 		}
 		user = storage.User{Username: username, ZitadelIssuer: result.Issuer, ZitadelSubject: result.Subject}
 	}
-	changed := user.Role != permissions.Role || user.CanCreateProjects != permissions.CanCreateProjects || user.CanStopSharedBuilds != permissions.CanStopSharedBuilds || user.CanCancelSharedTasks != permissions.CanCancelSharedTasks
-	user.Role = permissions.Role
-	user.CanCreateProjects = permissions.CanCreateProjects
-	user.CanStopSharedBuilds = permissions.CanStopSharedBuilds
-	user.CanCancelSharedTasks = permissions.CanCancelSharedTasks
+	changed := user.Role != role
+	user.Role = role
 	user.PasswordHash = ""
 	if err := transaction.Save(&user).Error; err != nil {
 		return user, false, err
@@ -93,7 +90,7 @@ func (serverAPI *API) provisionZitadel(requestContext *gin.Context, transaction 
 		if created {
 			action = "user.zitadel.create"
 		}
-		record := storage.AuditEvent{UserID: &user.ID, Username: user.Username, ActorType: "user", Action: action, ResourceType: "user", ResourceID: &user.ID, Outcome: "success", StatusCode: 200, IP: requestContext.ClientIP(), RequestID: requestContext.Writer.Header().Get("X-Request-ID"), Fields: []string{"role", "can_create_projects", "can_stop_shared_builds", "can_cancel_shared_tasks"}}
+		record := storage.AuditEvent{UserID: &user.ID, Username: user.Username, ActorType: "user", Action: action, ResourceType: "user", ResourceID: &user.ID, Outcome: "success", StatusCode: 200, IP: requestContext.ClientIP(), RequestID: requestContext.Writer.Header().Get("X-Request-ID"), Fields: []string{"role"}}
 		if err := transaction.Create(&record).Error; err != nil {
 			return user, false, err
 		}

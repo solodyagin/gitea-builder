@@ -33,7 +33,7 @@ func TestUserAdministration(t *testing.T) {
 			t.Fatalf("non-admin %s: %d", method, w.Code)
 		}
 	}
-	body := `{"username":"creator","password":"test-password-123","role":"viewer","can_create_projects":true,"can_stop_shared_builds":true}`
+	body := `{"username":"creator","password":"test-password-123","role":"developer"}`
 	w := req(h, "POST", "/api/users", admin, body)
 	if w.Code != 201 {
 		t.Fatal(w.Code, w.Body.String())
@@ -43,7 +43,7 @@ func TestUserAdministration(t *testing.T) {
 	}
 	var u storage.User
 	json.Unmarshal(w.Body.Bytes(), &u)
-	if !u.CanCreateProjects || !u.CanStopSharedBuilds || u.CanCancelSharedTasks {
+	if u.Role != "developer" {
 		t.Fatal("permissions not saved")
 	}
 	if req(h, "POST", "/api/users", admin, body).Code != 409 {
@@ -81,8 +81,8 @@ func TestUserAdministration(t *testing.T) {
 
 func TestPersonalProjectIsolation(t *testing.T) {
 	a, h, shared, admin := fixture(t)
-	owner, token := permissionUser(t, a, storage.User{Username: "owner", Role: "viewer", CanCreateProjects: true})
-	_, other := permissionUser(t, a, storage.User{Username: "other", Role: "viewer", CanCreateProjects: true, CanStopSharedBuilds: true, CanCancelSharedTasks: true})
+	owner, token := permissionUser(t, a, storage.User{Username: "owner", Role: "developer"})
+	_, other := permissionUser(t, a, storage.User{Username: "other", Role: "developer"})
 	w := req(h, "POST", "/api/projects", token, `{"name":"private","repo_url":"https://example.org/p.git","webhook_secret":"1234567890123456","owner_id":null}`)
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())
@@ -145,28 +145,25 @@ func TestPersonalProjectIsolation(t *testing.T) {
 	if req(h, "POST", fmt.Sprintf("/api/builds/%d/cancel", result.ID), token, "").Code != 202 {
 		t.Fatal("owner cannot cancel")
 	}
-	if req(h, "POST", "/api/builds", token, fmt.Sprintf(`{"project_id":%d}`, shared.ID)).Code != 403 {
-		t.Fatal("creator can launch shared")
+	if req(h, "POST", "/api/builds", token, fmt.Sprintf(`{"project_id":%d}`, shared.ID)).Code != 202 {
+		t.Fatal("developer cannot launch shared")
 	}
 }
 
-func TestSeparateCancellationPermissions(t *testing.T) {
+func TestRoleCancellationPermissions(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		stop, cancel bool
-	}{{"viewer", false, false}, {"stop", true, false}, {"cancel", false, true}, {"both", true, true}} {
+		name    string
+		allowed bool
+	}{{"viewer", false}, {"developer", true}, {"admin", true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, h, p, _ := fixture(t)
-			_, token := permissionUser(t, a, storage.User{Username: tc.name, Role: "viewer", CanStopSharedBuilds: tc.stop, CanCancelSharedTasks: tc.cancel})
+			_, token := permissionUser(t, a, storage.User{Username: "cancel-" + tc.name, Role: tc.name})
 			for _, status := range []string{"pending", "running"} {
 				b := storage.Build{ProjectID: p.ID, Status: status, Priority: "normal"}
 				if err := a.DB.Create(&b).Error; err != nil {
 					t.Fatal(err)
 				}
-				allowed := tc.cancel
-				if status == "running" {
-					allowed = tc.stop
-				}
+				allowed := tc.allowed
 				expected := 403
 				if allowed {
 					expected = 202
@@ -217,15 +214,33 @@ func TestQueueClearOnlyAuthorizedPendingProjects(t *testing.T) {
 	}
 }
 
-func TestUserPatchPreservesUnspecifiedPermissions(t *testing.T) {
+func TestRemovedPermissionsAreRejected(t *testing.T) {
 	a, h, _, admin := fixture(t)
-	u, _ := permissionUser(t, a, storage.User{Username: "partial", Role: "admin", CanCreateProjects: true, CanStopSharedBuilds: true})
-	w := req(h, "PATCH", fmt.Sprintf("/api/users/%d", u.ID), admin, `{"can_cancel_shared_tasks":true}`)
-	if w.Code != 200 {
-		t.Fatal(w.Body.String())
+	user, _ := permissionUser(t, a, storage.User{Username: "partial", Role: "developer"})
+	for _, field := range []string{"can_create_projects", "can_stop_shared_builds", "can_cancel_shared_tasks", "CAN_CREATE_PROJECTS"} {
+		for _, method := range []string{"POST", "PATCH"} {
+			path := "/api/users"
+			if method == "PATCH" {
+				path = fmt.Sprintf("/api/users/%d", user.ID)
+			}
+			response := req(h, method, path, admin, fmt.Sprintf(`{"%s":false}`, field))
+			if response.Code != 400 {
+				t.Fatal(response.Code, response.Body.String())
+			}
+		}
 	}
-	a.DB.First(&u, u.ID)
-	if u.Role != "admin" || !u.CanCreateProjects || !u.CanStopSharedBuilds || !u.CanCancelSharedTasks {
-		t.Fatal("PATCH reset unspecified fields")
+	response := req(h, "GET", "/api/users", admin, "")
+	if response.Code != 200 || strings.Contains(response.Body.String(), "can_create_projects") || strings.Contains(response.Body.String(), "can_stop_shared_builds") || strings.Contains(response.Body.String(), "can_cancel_shared_tasks") {
+		t.Fatal(response.Body.String())
+	}
+	if response := req(h, "PATCH", fmt.Sprintf("/api/users/%d", user.ID), admin, `{"role":"operator"}`); response.Code != 400 {
+		t.Fatal("operator accepted")
+	}
+	if response := req(h, "PATCH", fmt.Sprintf("/api/users/%d", user.ID), admin, `{"username":"renamed"}`); response.Code != 200 {
+		t.Fatal(response.Body.String())
+	}
+	a.DB.First(&user, user.ID)
+	if user.Role != "developer" {
+		t.Fatal("unspecified role changed")
 	}
 }

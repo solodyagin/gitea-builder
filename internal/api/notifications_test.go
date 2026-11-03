@@ -21,7 +21,7 @@ func TestNotificationRulesAndTestRequireManagementPermission(t *testing.T) {
 	api.Config.Notifications = notificationSettings()
 	path := fmt.Sprintf("/api/projects/%d/notifications", project.ID)
 	body := `{"rules":[{"environment":"","channel":"operations","enabled":true,"events":["build.failed","build.recovered"]}]}`
-	for _, role := range []string{"operator", "viewer"} {
+	for _, role := range []string{"developer", "viewer"} {
 		user := storage.User{Username: role, Role: role}
 		api.DB.Create(&user)
 		tokens, err := api.Auth.Issue(user.ID)
@@ -51,7 +51,7 @@ func TestNotificationRulesAndTestRequireManagementPermission(t *testing.T) {
 			t.Fatal(response.Code)
 		}
 	}
-	stranger := storage.User{Username: "stranger", Role: "operator"}
+	stranger := storage.User{Username: "stranger", Role: "developer"}
 	api.DB.Create(&stranger)
 	otherTokens, _ := api.Auth.Issue(stranger.ID)
 	if response := req(handler, "GET", path, otherTokens.Access, ""); response.Code != 404 {

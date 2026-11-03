@@ -62,15 +62,12 @@ test('administrator creates a project owner and promotes them', async ({ page, b
 	const dialog = page.getByRole('dialog');
 	await dialog.getByLabel('Имя пользователя').fill('browser-owner');
 	await dialog.getByLabel('Пароль (не менее 12 символов)', { exact: true }).fill('owner-password-123');
-	await dialog.getByText('Создавать свои проекты', { exact: true }).click();
-	await expect(dialog.getByRole('checkbox', { name: 'Создавать свои проекты', exact: true })).toBeChecked();
-	await dialog.getByText('Отменять задачи в очереди общих проектов', { exact: true }).click();
-	await expect(dialog.getByRole('checkbox', { name: 'Отменять задачи в очереди общих проектов', exact: true })).toBeChecked();
+	await dialog.locator('.el-select').click();
+	await page.getByRole('option', { name: 'Разработчик (developer)' }).click();
 	await dialog.getByRole('button', { name: 'Сохранить пользователя' }).click();
 	await expect(dialog).toBeHidden();
 	const row = page.getByRole('row').filter({ hasText: 'browser-owner' });
-	await expect(row).toContainText('Свои проекты');
-	await expect(row).toContainText('Отмена задач в очереди');
+	await expect(row).toContainText('Разработчик — свои проекты и управление общими сборками');
 	await page.screenshot({ path: 'test-results/users.png', fullPage: true });
 
 	const context = await browser.newContext();
@@ -95,8 +92,8 @@ test('administrator creates a project owner and promotes them', async ({ page, b
 	await expect(owner.getByText('Мой проект', { exact: true })).toBeVisible();
 
 	await row.getByRole('button', { name: 'Изменить' }).click();
-	await dialog.getByText('Администратор', { exact: true }).click();
-	await expect(dialog.getByRole('checkbox', { name: 'Администратор', exact: true })).toBeChecked();
+	await dialog.locator('.el-select').click();
+	await page.getByRole('option', { name: 'Администратор (admin)' }).click();
 	await dialog.getByRole('button', { name: 'Сохранить пользователя' }).click();
 	await expect(row).toContainText('Администратор — полный доступ');
 	await owner.reload();

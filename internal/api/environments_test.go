@@ -36,7 +36,7 @@ func TestEnvironmentPromotionPermissionsHistoryAndIntegrity(t *testing.T) {
 	api, handler, project, admin := fixture(t)
 	environmentTargets(t, api, &project)
 	api.Config.Builder.ArtifactsDir = t.TempDir()
-	_, operator := permissionUser(t, api, storage.User{Username: "stage-operator", Role: "operator"})
+	_, operator := permissionUser(t, api, storage.User{Username: "stage-operator", Role: "developer"})
 	_, viewer := permissionUser(t, api, storage.User{Username: "stage-viewer", Role: "viewer"})
 	for _, token := range []string{operator, admin} {
 		response := req(handler, "POST", "/api/builds", token, fmt.Sprintf(`{"project_id":%d,"environment":"production"}`, project.ID))

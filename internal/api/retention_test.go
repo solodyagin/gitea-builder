@@ -18,7 +18,7 @@ func TestStorageAdminAndReleasePinPermissions(t *testing.T) {
 	api.Config.Logging.Dir = filepath.Join(t.TempDir(), "logs")
 	api.Config.Retention = config.Retention{Interval: time.Hour, KeepArtifacts: 1, ArtifactDays: 30, LogDays: 30}
 	_, viewer := permissionUser(t, api, storage.User{Username: "retention-reader", Role: "viewer"})
-	_, operator := permissionUser(t, api, storage.User{Username: "retention-runner", Role: "operator"})
+	_, operator := permissionUser(t, api, storage.User{Username: "retention-runner", Role: "developer"})
 	for _, token := range []string{viewer, operator} {
 		if response := req(handler, "GET", "/api/storage", token, ""); response.Code != 403 {
 			t.Fatal(response.Code)

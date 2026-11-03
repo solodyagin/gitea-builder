@@ -3,16 +3,13 @@ package storage
 import "time"
 
 type User struct {
-	ZitadelIssuer        string    `json:"zitadel_issuer,omitempty"`
-	ZitadelSubject       string    `json:"zitadel_subject,omitempty"`
-	CanCreateProjects    bool      `json:"can_create_projects"`
-	CanStopSharedBuilds  bool      `json:"can_stop_shared_builds"`
-	CanCancelSharedTasks bool      `json:"can_cancel_shared_tasks"`
-	ID                   uint      `json:"id" gorm:"primaryKey"`
-	Username             string    `json:"username" gorm:"uniqueIndex;not null"`
-	PasswordHash         string    `json:"-"`
-	Role                 string    `json:"role"`
-	CreatedAt            time.Time `json:"created_at"`
+	ZitadelIssuer  string    `json:"zitadel_issuer,omitempty"`
+	ZitadelSubject string    `json:"zitadel_subject,omitempty"`
+	ID             uint      `json:"id" gorm:"primaryKey"`
+	Username       string    `json:"username" gorm:"uniqueIndex;not null"`
+	PasswordHash   string    `json:"-"`
+	Role           string    `json:"role"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 type DeployServer struct {
