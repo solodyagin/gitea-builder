@@ -115,12 +115,26 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		return
 	}
 	auditFields(requestContext, fields)
-	allowed := map[string]bool{"id": true, "created_at": true, "owner_id": true, "deploy_server_id": true, "deploy_targets": true, "environments": true, "health_check": true, "auto_rollback": true, "name": true, "repo_url": true, "webhook_secret": true, "target_branch": true, "deploy_host": true, "deploy_port": true, "deploy_user": true, "deploy_path": true, "service_name": true, "build_command": true, "go_proxy": true, "go_no_proxy": true, "go_no_sum_db": true, "artifact_glob": true, "git_username": true, "git_token": true, "clear_git_credentials": true, "ssh_key": true, "rootless": true}
+	allowed := map[string]bool{"id": true, "created_at": true, "owner_id": true, "deploy_server_id": true, "deploy_targets": true, "environments": true, "health_check": true, "auto_rollback": true, "name": true, "icon": true, "repo_url": true, "webhook_secret": true, "target_branch": true, "deploy_host": true, "deploy_port": true, "deploy_user": true, "deploy_path": true, "service_name": true, "build_command": true, "go_proxy": true, "go_no_proxy": true, "go_no_sum_db": true, "artifact_glob": true, "git_username": true, "git_token": true, "clear_git_credentials": true, "ssh_key": true, "rootless": true}
 	for key := range fields {
 		if !allowed[key] {
 			fail(requestContext, 400, "unknown project field: "+key)
 			return
 		}
+	}
+	if rawIcon, present := fields["icon"]; present {
+		var icon string
+		if strings.TrimSpace(string(rawIcon)) == "null" || json.Unmarshal(rawIcon, &icon) != nil {
+			fail(requestContext, 400, "icon must be a string")
+			return
+		}
+		normalized, err := normalizeProjectIcon(icon)
+		if err != nil {
+			fail(requestContext, 400, err.Error())
+			return
+		}
+		project.Icon = normalized
+		delete(fields, "icon")
 	}
 	delete(fields, "id")
 	delete(fields, "created_at")

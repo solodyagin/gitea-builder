@@ -49,14 +49,6 @@ func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
 		return
 	}
 	auditFields(requestContext, fields)
-	for _, field := range []string{"can_create_projects", "can_stop_shared_builds", "can_cancel_shared_tasks"} {
-		for name := range fields {
-			if strings.EqualFold(name, field) {
-				fail(requestContext, 400, "individual permissions were removed; use role")
-				return
-			}
-		}
-	}
 	raw, _ := json.Marshal(fields)
 	if json.Unmarshal(raw, &input) != nil {
 		fail(requestContext, 400, "invalid user")

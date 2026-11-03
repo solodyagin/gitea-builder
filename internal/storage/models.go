@@ -52,6 +52,7 @@ type HAProxyTarget struct {
 }
 
 type Project struct {
+	Icon           string         `json:"icon" gorm:"not null;default:''"`
 	GoProxy        string         `json:"go_proxy" gorm:"not null;default:''"`
 	GoNoProxy      string         `json:"go_no_proxy" gorm:"not null;default:''"`
 	GoNoSumDB      string         `json:"go_no_sum_db" gorm:"not null;default:''"`

@@ -6,6 +6,7 @@ import { http } from '@/api';
 import ProjectForm from '@/views/ProjectForm.vue';
 import Projects from '@/views/Projects.vue';
 import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
+import ProjectIconEditor from '@/components/ProjectIconEditor.vue';
 
 vi.mock('element-plus/es/components/base/style/css', () => ({}));
 vi.mock('element-plus/es/components/message/style/css', () => ({}));
@@ -93,6 +94,32 @@ describe('project routes and form', () => {
 	});
 
 	afterEach(() => wrapper.unmount());
+
+	it('saves icons with the form and discards unsaved changes', async () => {
+		project.icon = 'data:image/png;base64,initial';
+		await openProject();
+		wrapper.getComponent(ProjectIconEditor).vm.$emit('update:modelValue', 'data:image/png;base64,new');
+		expect(http.patch).not.toHaveBeenCalled();
+		await router.push('/projects');
+		await openProject();
+		expect(wrapper.getComponent(ProjectIconEditor).props('modelValue')).toBe(project.icon);
+		wrapper.getComponent(ProjectIconEditor).vm.$emit('update:modelValue', '');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ icon: '' }), expect.anything());
+	});
+
+	it('preserves the pending icon and other fields after a save failure', async () => {
+		await openProject();
+		wrapper.getComponent(ProjectIconEditor).vm.$emit('update:modelValue', 'data:image/png;base64,pending');
+		await wrapper.get('input[name="name"]').setValue('Pending name');
+		vi.mocked(http.patch).mockRejectedValueOnce(new Error('Save failed'));
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(wrapper.getComponent(ProjectIconEditor).props('modelValue')).toBe('data:image/png;base64,pending');
+		expect((wrapper.get('input[name="name"]').element as HTMLInputElement).value).toBe('Pending name');
+		expect(wrapper.text()).toContain('Save failed');
+	});
 
 	it('preserves multiline build commands when saving and reopening', async () => {
 		project.build_command = 'echo "initial"';

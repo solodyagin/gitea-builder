@@ -1,8 +1,6 @@
 package config
 
 import (
-	"fmt"
-	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -27,24 +25,19 @@ func TestZitadelConfiguration(t *testing.T) {
 	}
 }
 
-func TestZitadelRoleMappingIsRejected(t *testing.T) {
-	for _, value := range []string{"null", "{}", "{secret-role: {role: admin}}"} {
-		for _, enabled := range []bool{true, false} {
-			var settings Zitadel
-			err := yaml.Unmarshal([]byte(fmt.Sprintf("enabled: %t\nrole_mapping: %s\n", enabled, value)), &settings)
-			if err == nil || !strings.Contains(err.Error(), "role_mapping was removed") || strings.Contains(err.Error(), "secret-role") {
-				t.Fatal(err)
-			}
+func TestZitadelUnknownFieldsAreIgnored(t *testing.T) {
+	for _, document := range []string{
+		"zitadel:\n  enabled: true\n  issuer: https://identity.example\n  client_id: client\n  unknown_option: {value: true}\n",
+		"defaults: &defaults\n  unknown_option: null\nzitadel:\n  <<: *defaults\n  enabled: true\n  issuer: https://identity.example\n  client_id: client\n",
+	} {
+		var settings struct {
+			Zitadel Zitadel `yaml:"zitadel"`
 		}
-	}
-}
-
-func TestZitadelMergedRoleMappingIsRejected(t *testing.T) {
-	var settings struct {
-		Zitadel Zitadel `yaml:"zitadel"`
-	}
-	err := yaml.Unmarshal([]byte("defaults: &defaults\n  role_mapping: null\nzitadel:\n  <<: *defaults\n  enabled: false\n"), &settings)
-	if err == nil || !strings.Contains(err.Error(), "role_mapping was removed") {
-		t.Fatal(err)
+		if err := yaml.Unmarshal([]byte(document), &settings); err != nil {
+			t.Fatal(err)
+		}
+		if settings.Zitadel != (Zitadel{Enabled: true, Issuer: "https://identity.example", ClientID: "client"}) {
+			t.Fatal(settings.Zitadel)
+		}
 	}
 }

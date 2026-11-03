@@ -3,6 +3,7 @@
 package migrations
 
 import (
+	"gitea-builder/internal/storage"
 	"os"
 	"testing"
 	"time"
@@ -10,8 +11,6 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	postgres "github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
-
-	"gitea-builder/internal/storage"
 )
 
 func TestBuildCachePostgresUpgradeDown(t *testing.T) {
@@ -41,7 +40,7 @@ func TestBuildCachePostgresUpgradeDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := storage.Project{Name: "existing-cache-project", RepoURL: "https://example.org/repo", WebhookSecret: "encrypted"}
-	if err := db.Create(&project).Error; err != nil {
+	if err := db.Omit("Icon").Create(&project).Error; err != nil {
 		t.Fatal(err)
 	}
 	for attempt := 0; attempt < 2; attempt++ {

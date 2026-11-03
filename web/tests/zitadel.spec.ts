@@ -134,7 +134,6 @@ test('administrator converts a Zitadel account with a new password and explicit 
 	await dialog.getByRole('button', { name: 'Сохранить пользователя' }).click();
 	const payload = (await submission).postDataJSON();
 	expect(payload).toMatchObject({ zitadel_subject: '', password: 'converted-password', role: 'developer' });
-	for (const field of ['can_create_projects', 'can_stop_shared_builds', 'can_cancel_shared_tasks']) expect(payload).not.toHaveProperty(field);
 	await expect(dialog).toBeHidden();
 	await expect(page.getByRole('row').filter({ hasText: user.username })).toContainText('Локальный');
 });

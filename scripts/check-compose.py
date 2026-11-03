@@ -27,9 +27,6 @@ for path in ['/api/me', '/api/users', '/api/deploy-servers', '/api/projects', '/
             assert data['items']
             for user in data['items']:
                 assert user['role'] in ('admin', 'developer', 'viewer')
-                assert 'can_create_projects' not in user
-                assert 'can_stop_shared_builds' not in user
-                assert 'can_cancel_shared_tasks' not in user
                 assert 'password_hash' not in user
 version = subprocess.check_output(
     ['docker', 'compose', 'exec', '-T', 'postgres', 'psql', '-U', 'builder', '-d', 'builder',

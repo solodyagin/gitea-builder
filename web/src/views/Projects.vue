@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import ProjectIcon from '@/components/ProjectIcon.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import { onMounted, ref } from 'vue';
 	import { ElMessage, ElMessageBox } from 'element-plus';
@@ -56,7 +57,9 @@
 		<div class="project-grid">
 			<article v-for="p in projects" :key="p.id" class="project-card">
 				<div class="build-head">
-					<h2>{{ p.name }}</h2>
+					<h2 class="project-title">
+						<ProjectIcon :icon="p.icon" /><span>{{ p.name }}</span>
+					</h2>
 					<ElTag>{{ p.owner_id == null ? 'Общий' : p.owner_id === auth.user?.id ? 'Мой проект' : 'Личный проект' }}</ElTag>
 					<span class="branch"><AppIcon name="branch" /> {{ p.target_branch }}</span>
 				</div>

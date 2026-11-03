@@ -49,6 +49,7 @@ export interface Environments {
 }
 
 export interface Project {
+	icon: string;
 	environments?: Environments | null;
 	git_credentials_configured?: boolean;
 	health_check?: HealthCheck | null;

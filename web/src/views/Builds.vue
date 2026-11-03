@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import ProjectIcon from '@/components/ProjectIcon.vue';
 	import { computed, onMounted, reactive, ref, watch } from 'vue';
 	import { useRouter } from 'vue-router';
 	import { ElMessage } from 'element-plus';
@@ -157,7 +158,7 @@
 			<div class="build-card-main">
 				<div class="build-head">
 					<RouterLink :to="`/builds/${b.id}`" class="build-name"
-						>{{ b.project.name }}
+						><ProjectIcon :icon="b.project.icon" />{{ b.project.name }}
 						<small v-if="b.environment" class="muted">{{ b.environment }}</small>
 						<span class="muted">#{{ b.id }}</span></RouterLink
 					><BuildStatusBadge :status="b.status" />

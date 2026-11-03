@@ -300,6 +300,8 @@ nav a.router-link-active {
 	justify-content: space-between;
 }
 .build-name {
+	overflow-wrap: anywhere;
+	min-width: 0;
 	font-size: 15px;
 	font-weight: 600;
 }
@@ -833,4 +835,34 @@ nav a.router-link-active {
 	color: var(--el-color-primary);
 	text-decoration: underline;
 	text-underline-offset: 3px;
+}
+
+.project-title {
+	display: flex;
+	align-items: flex-start;
+	flex: 1 1 160px;
+	gap: 10px;
+	min-width: 0;
+}
+.project-title span:last-child {
+	overflow-wrap: anywhere;
+	min-width: 0;
+}
+.build-name .project-icon {
+	margin-right: 10px;
+}
+
+.project-card .build-head {
+	flex-wrap: wrap;
+}
+.project-card .build-head > .el-tag {
+	flex-shrink: 0;
+}
+.project-card .branch {
+	white-space: nowrap;
+}
+@media (max-width: 600px) {
+	.project-card .project-title {
+		flex-basis: 100%;
+	}
 }

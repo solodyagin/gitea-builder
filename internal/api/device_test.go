@@ -172,7 +172,7 @@ func TestZitadelBindingConversionAndDeletion(t *testing.T) {
 	if change := req(handler, "POST", "/api/me/password", token.Access, `{"current_password":"previous-password","new_password":"replacement-password"}`); change.Code != 403 {
 		t.Fatal(change.Code)
 	}
-	for _, body := range []string{`{"role":"admin"}`, `{"can_create_projects":true}`, `{"password":"replacement-password"}`, `{"zitadel_subject":""}`, `{"zitadel_subject":"","password":"replacement-password"}`} {
+	for _, body := range []string{`{"role":"admin"}`, `{"password":"replacement-password"}`, `{"zitadel_subject":""}`, `{"zitadel_subject":"","password":"replacement-password"}`} {
 		response := req(handler, "PATCH", path, admin, body)
 		if response.Code != 400 {
 			t.Fatal(response.Code, response.Body.String())

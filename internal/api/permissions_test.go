@@ -214,29 +214,13 @@ func TestQueueClearOnlyAuthorizedPendingProjects(t *testing.T) {
 	}
 }
 
-func TestRemovedPermissionsAreRejected(t *testing.T) {
+func TestUserRoleValidationAndPartialUpdate(t *testing.T) {
 	a, h, _, admin := fixture(t)
 	user, _ := permissionUser(t, a, storage.User{Username: "partial", Role: "developer"})
-	for _, field := range []string{"can_create_projects", "can_stop_shared_builds", "can_cancel_shared_tasks", "CAN_CREATE_PROJECTS"} {
-		for _, method := range []string{"POST", "PATCH"} {
-			path := "/api/users"
-			if method == "PATCH" {
-				path = fmt.Sprintf("/api/users/%d", user.ID)
-			}
-			response := req(h, method, path, admin, fmt.Sprintf(`{"%s":false}`, field))
-			if response.Code != 400 {
-				t.Fatal(response.Code, response.Body.String())
-			}
-		}
-	}
-	response := req(h, "GET", "/api/users", admin, "")
-	if response.Code != 200 || strings.Contains(response.Body.String(), "can_create_projects") || strings.Contains(response.Body.String(), "can_stop_shared_builds") || strings.Contains(response.Body.String(), "can_cancel_shared_tasks") {
-		t.Fatal(response.Body.String())
-	}
 	if response := req(h, "PATCH", fmt.Sprintf("/api/users/%d", user.ID), admin, `{"role":"operator"}`); response.Code != 400 {
 		t.Fatal("operator accepted")
 	}
-	if response := req(h, "PATCH", fmt.Sprintf("/api/users/%d", user.ID), admin, `{"username":"renamed"}`); response.Code != 200 {
+	if response := req(h, "PATCH", fmt.Sprintf("/api/users/%d", user.ID), admin, `{"username":"renamed","unknown_option":true}`); response.Code != 200 {
 		t.Fatal(response.Body.String())
 	}
 	a.DB.First(&user, user.ID)

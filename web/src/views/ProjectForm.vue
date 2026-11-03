@@ -1,5 +1,6 @@
 <script setup lang="ts">
 	import AppIcon from '@/components/AppIcon.vue';
+	import ProjectIconEditor from '@/components/ProjectIconEditor.vue';
 	import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
 	import { computed, onBeforeUnmount, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
@@ -22,6 +23,7 @@
 	const authorized = computed(() => (project.value ? auth.canManage(project.value) : !route.params.id && auth.canCreateProjects));
 	let controller: AbortController | undefined;
 	const busy = ref(false);
+	const iconLoading = ref(false);
 	const error = ref('');
 	const gitConfigured = ref(false);
 	const clearingCache = ref(false);
@@ -38,6 +40,7 @@
 		deploy_targets: [] as DeployTarget[],
 		owner_id: null as number | null,
 		name: '',
+		icon: '',
 		repo_url: '',
 		target_branch: 'main',
 		deploy_host: '',
@@ -143,7 +146,7 @@
 
 	/** Проверяет обязательные поля и сохраняет доступный проект; при ошибке сохраняет введённые данные. */
 	async function save() {
-		if (busy.value || loading.value || !ready.value || !authorized.value || !controller || !formRef.value) return;
+		if (busy.value || iconLoading.value || loading.value || !ready.value || !authorized.value || !controller || !formRef.value) return;
 		const { signal } = controller;
 		busy.value = true;
 		error.value = '';
@@ -199,6 +202,9 @@
 			<p v-if="!auth.isAdmin" class="muted">Личный проект доступен вам и администраторам. Для деплоя выберите разрешённый сервер или укажите собственный SSH-ключ.</p>
 			<ElFormItem label="Название" prop="name">
 				<ElInput v-model="form.name" name="name" />
+			</ElFormItem>
+			<ElFormItem label="Иконка">
+				<ProjectIconEditor v-model="form.icon" @busy="iconLoading = $event" />
 			</ElFormItem>
 			<ElFormItem label="URL репозитория (HTTP/HTTPS)" prop="repo_url">
 				<ElInput v-model="form.repo_url" name="repo_url" placeholder="https://gitea.example.org/team/app.git" />
@@ -344,7 +350,7 @@
 					</ElFormItem>
 				</template>
 			</template>
-			<ElButton native-type="submit" type="primary" :loading="busy">Сохранить проект</ElButton>
+			<ElButton native-type="submit" type="primary" :loading="busy" :disabled="iconLoading">Сохранить проект</ElButton>
 		</ElForm>
 	</section>
 </template>
