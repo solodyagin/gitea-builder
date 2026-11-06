@@ -199,9 +199,6 @@
 					<div v-if="row.affected_count != null">Отменено заданий: {{ row.affected_count }}</div>
 				</template></ElTableColumn
 			>
-			<ElTableColumn label="Поля запроса" min-width="210"
-				><template #default="{ row }">{{ row.fields?.join(', ') || '—' }}</template></ElTableColumn
-			>
 
 			<ElTableColumn label="Результат" min-width="120"
 				><template #default="{ row }"

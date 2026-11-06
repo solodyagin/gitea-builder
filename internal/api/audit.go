@@ -2,9 +2,7 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -77,18 +75,6 @@ func (serverAPI *API) auditActions() gin.HandlerFunc {
 	}
 }
 
-// auditFields сохраняет только известные имена полей, никогда не включая значения или произвольные ключи клиента.
-func auditFields(requestContext *gin.Context, fields map[string]json.RawMessage) {
-	names := make([]string, 0)
-	for _, name := range []string{"transfer_owner_id", "icon", "name", "repo_url", "target_branch", "webhook_secret", "git_username", "git_token", "clear_git_credentials", "deploy_server_id", "deploy_targets", "environments", "health_check", "auto_rollback", "deploy_host", "deploy_port", "deploy_user", "deploy_path", "service_name", "build_command", "pre_start_command", "rollback_command", "command_timeout_seconds", "go_proxy", "go_no_proxy", "go_no_sum_db", "artifact_glob", "ssh_key", "rootless", "owner_id", "kind", "host", "port", "user", "host_key", "allow_personal_projects", "s3_bucket", "s3_region", "s3_endpoint", "s3_path_style", "s3_access_key", "s3_secret_key", "s3_session_token", "username", "password", "role", "zitadel_subject"} {
-		if _, present := fields[name]; present {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-	requestContext.Set("audit_fields", names)
-}
-
 // auditBuild связывает запрос с принятым заданием, окружением и признаком дедупликации.
 func auditBuild(requestContext *gin.Context, build storage.Build, duplicate bool) {
 	requestContext.Set("audit_build_id", build.ID)
@@ -99,10 +85,6 @@ func auditBuild(requestContext *gin.Context, build storage.Build, duplicate bool
 
 // recordAuditEvent сохраняет снимок даже после разрыва соединения; ошибка записи не меняет уже выполненную операцию.
 func (serverAPI *API) recordAuditEvent(requestContext *gin.Context, record storage.AuditEvent, status int) {
-	record.Fields = []string{}
-	if fields, ok := requestContext.Get("audit_fields"); ok {
-		record.Fields = fields.([]string)
-	}
 	if resourceID := requestContext.GetUint("audit_resource_id"); resourceID != 0 {
 		record.ResourceID = &resourceID
 	}

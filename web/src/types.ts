@@ -192,7 +192,6 @@ export interface AuditEvent {
 	project_id: number | null;
 	build_id: number | null;
 	environment: string;
-	fields: string[];
 	affected_count: number | null;
 	duplicate: boolean | null;
 	outcome: 'success' | 'failure';

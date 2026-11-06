@@ -77,7 +77,6 @@ func (serverAPI *API) saveNotificationRules(requestContext *gin.Context) {
 		fail(requestContext, 400, "expected up to 20 notification rules")
 		return
 	}
-	requestContext.Set("audit_fields", []string{"rules"})
 	seen := map[string]bool{}
 	for _, rule := range input.Rules {
 		if (project.Environments == nil && rule.Environment != "") || (project.Environments != nil && rule.Environment != "staging" && rule.Environment != "production") {

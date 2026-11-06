@@ -57,7 +57,9 @@ test('administrator reviews real actions and failures without exposing secrets; 
 	await page.getByRole('link', { name: 'Журнал действий', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
 	await expect(page.getByRole('row').filter({ hasText: 'action-audit-viewer' })).toContainText('Неудачно');
-	await expect(page.getByRole('row').filter({ hasText: projectResponse.headers()['x-request-id'] })).toContainText('git_token');
+	for (const item of items) expect(item).not.toHaveProperty('fields');
+	await expect(page.getByRole('columnheader', { name: 'Поля запроса', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('row').filter({ hasText: projectResponse.headers()['x-request-id'] })).toContainText('Создание проекта');
 	await page.screenshot({ path: '/tmp/gb-audit-desktop.png', fullPage: true });
 	const search = page.getByPlaceholder('Пользователь, IP или ID запроса');
 	await search.fill('action-audit-viewer');
@@ -105,7 +107,6 @@ test('audit table loads older events inside its viewport and resets on refresh',
 			action: 'project.update',
 			resource_type: 'project',
 			resource_id: 1,
-			fields: ['name'],
 			outcome: 'success',
 			status_code: 200,
 			ip: '127.0.0.1',

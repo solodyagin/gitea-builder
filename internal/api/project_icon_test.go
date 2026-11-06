@@ -194,11 +194,11 @@ func TestProjectIconLifecycleAndPermissions(t *testing.T) {
 		if strings.Contains(string(encoded), "data:image") || strings.Contains(string(encoded), "base64") {
 			t.Fatal("image leaked to audit")
 		}
-		if strings.Join(event.Fields, ",") == "icon" && event.Outcome == "success" {
+		if event.Outcome == "success" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatal("icon field missing from audit")
+		t.Fatal("successful project update missing from audit")
 	}
 }

@@ -18,7 +18,6 @@ type AuditEvent struct {
 	ProjectID     *uint     `json:"project_id"`
 	BuildID       *uint     `json:"build_id"`
 	Environment   string    `json:"environment"`
-	Fields        []string  `json:"fields" gorm:"serializer:json"`
 	AffectedCount *int      `json:"affected_count"`
 	Duplicate     *bool     `json:"duplicate"`
 	Outcome       string    `json:"outcome"`
@@ -28,15 +27,12 @@ type AuditEvent struct {
 	CreatedAt     time.Time `json:"created_at"`
 }
 
-// BeforeCreate нормализует время в UTC для одинаковой фильтрации SQLite/PostgreSQL и сохраняет пустые имена полей как массив.
+// BeforeCreate нормализует время в UTC для одинаковой фильтрации SQLite/PostgreSQL.
 func (event *AuditEvent) BeforeCreate(_ *gorm.DB) error {
 	if event.CreatedAt.IsZero() {
 		event.CreatedAt = time.Now().UTC()
 	} else {
 		event.CreatedAt = event.CreatedAt.UTC()
-	}
-	if event.Fields == nil {
-		event.Fields = []string{}
 	}
 	return nil
 }

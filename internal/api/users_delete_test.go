@@ -51,7 +51,7 @@ func TestDeleteUserValidation(t *testing.T) {
 	if err := api.DB.Where("action = ? AND outcome = ?", "user.delete", "success").First(&audit).Error; err != nil {
 		t.Fatal(err)
 	}
-	if audit.ResourceID == nil || *audit.ResourceID != user.ID || len(audit.Fields) != 0 {
+	if audit.ResourceID == nil || *audit.ResourceID != user.ID {
 		t.Fatal(audit)
 	}
 }
@@ -144,7 +144,7 @@ func TestDeleteUserTransfersProjectsAndRevokesSessions(t *testing.T) {
 	if err := api.DB.Where("action = ? AND outcome = ?", "user.delete", "success").First(&audit).Error; err != nil {
 		t.Fatal(err)
 	}
-	if audit.AffectedCount == nil || *audit.AffectedCount != 2 || len(audit.Fields) != 1 || audit.Fields[0] != "transfer_owner_id" {
+	if audit.AffectedCount == nil || *audit.AffectedCount != 2 {
 		t.Fatal(audit)
 	}
 }

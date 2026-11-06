@@ -52,8 +52,8 @@ func TestProjectGoModuleSettingsLifecycleAndPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(encoded), `"go_proxy"`) || !strings.Contains(string(encoded), `"go_no_proxy"`) || !strings.Contains(string(encoded), `"go_no_sum_db"`) || strings.Contains(string(encoded), "proxy.example.org") || strings.Contains(string(encoded), "private.example.org") {
-		t.Fatal("audit must contain only field names", string(encoded))
+	if strings.Contains(string(encoded), `"go_proxy"`) || strings.Contains(string(encoded), `"go_no_proxy"`) || strings.Contains(string(encoded), `"go_no_sum_db"`) || strings.Contains(string(encoded), "proxy.example.org") || strings.Contains(string(encoded), "private.example.org") {
+		t.Fatal("audit must exclude request field names and values", string(encoded))
 	}
 	if response := req(handler, "PATCH", endpoint, ownerToken, `{"go_proxy":"","go_no_proxy":"","go_no_sum_db":""}`); response.Code != 200 {
 		t.Fatal(response.Code, response.Body.String())

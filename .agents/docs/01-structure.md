@@ -27,9 +27,9 @@
   `/auth-events` доступны только администраторам.
   Журнал действий хранится в `audit_events`; `/api/audit-events` и `/audit-events`
   доступны только администраторам. `internal/api/audit.go` фиксирует только
-  разрешённые метаданные и имена полей, без тел/значений секретов; описание: `docs/audit.md`.
-  Новые изменяющие API-маршруты добавляй в whitelist `auditOperations`; новые поля
-  включай в аудит только по имени, без значений.
+  разрешённые метаданные, без имён и значений полей запроса; описание: `docs/audit.md`.
+  Новые изменяющие API-маршруты добавляй в whitelist `auditOperations`; имена и значения полей
+  запроса в аудит не включай.
 - `internal/queue`, `internal/builder`, `internal/deployer` — очередь, сборка и деплой.
   Готовый образ билдера задаётся `builder.image` / `BUILDER_IMAGE` и собирается вручную
   из `build/builder/Dockerfile` командой `make builder-image`. Содержит Go 1.27.3,

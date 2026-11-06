@@ -62,7 +62,7 @@ func TestAuditMutationMetadataNeverStoresSecrets(t *testing.T) {
 	if records[0].Action != "project.create" || records[0].ResourceID == nil || *records[0].ResourceID != project.ID || records[0].ProjectID == nil || records[0].UserID == nil || records[0].Username != "admin" || records[0].StatusCode != 200 {
 		t.Fatal("creation identity missing")
 	}
-	if records[3].Outcome != "failure" || records[3].StatusCode != 400 || len(records[3].Fields) != 0 {
+	if records[3].Outcome != "failure" || records[3].StatusCode != 400 {
 		t.Fatal("invalid request leaked field names")
 	}
 	if records[4].Action != "project.delete" || records[4].Outcome != "success" {
@@ -71,10 +71,6 @@ func TestAuditMutationMetadataNeverStoresSecrets(t *testing.T) {
 	if records[2].RequestID != output.Header().Get("X-Request-ID") || records[2].RequestID == secret || records[2].IP == secret {
 		t.Fatal("client forged audit context")
 	}
-	fields := strings.Join(records[0].Fields, ",")
-	if !strings.Contains(fields, "git_token") || !strings.Contains(fields, "webhook_secret") || !strings.Contains(fields, "build_command") {
-		t.Fatal("field names not captured")
-	}
 	encoded, _ := json.Marshal(records)
 	if strings.Contains(string(encoded), secret) || strings.Contains(string(encoded), admin) {
 		t.Fatal("audit disclosed request/credentials")
@@ -82,6 +78,8 @@ func TestAuditMutationMetadataNeverStoresSecrets(t *testing.T) {
 	count := len(records)
 	if response := req(handler, "GET", "/api/audit-events", admin, ""); response.Code != 200 || response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("audit read failed", response.Code)
+	} else if strings.Contains(response.Body.String(), `"fields":`) {
+		t.Fatal("audit API exposed removed fields property")
 	}
 	api.DB.Find(&records)
 	if len(records) != count {
@@ -109,7 +107,7 @@ func TestAuditDeniedActionsAndReadAccess(t *testing.T) {
 	}
 	var records []storage.AuditEvent
 	api.DB.Find(&records)
-	if len(records) != 1 || records[0].Action != "deploy_server.update" || records[0].Username != "audit-operator" || records[0].Outcome != "failure" || records[0].StatusCode != 403 || records[0].ResourceID == nil || *records[0].ResourceID != 42 || len(records[0].Fields) != 0 {
+	if len(records) != 1 || records[0].Action != "deploy_server.update" || records[0].Username != "audit-operator" || records[0].Outcome != "failure" || records[0].StatusCode != 403 || records[0].ResourceID == nil || *records[0].ResourceID != 42 {
 		t.Fatal("role denial not captured before handler")
 	}
 	if response := req(handler, "GET", "/api/audit-events?action=deploy_server.update", admin, ""); response.Code != 200 {
@@ -175,7 +173,7 @@ func TestAuditSearchFiltersPaginationAndInvalidQueries(t *testing.T) {
 	projectID := uint(77)
 	actorID, buildID := uint(13), uint(91)
 	for index := range 3 {
-		record := storage.AuditEvent{UserID: &actorID, BuildID: &buildID, Username: []string{"alice", "alice%", "bob"}[index], ActorType: "user", Action: "project.update", ResourceType: "project", ProjectID: &projectID, ResourceID: &projectID, Environment: "staging", Fields: []string{}, Outcome: "success", StatusCode: 200, IP: "192.0.2.10", RequestID: fmt.Sprintf("request-%d", index), CreatedAt: time.Now().Add(time.Duration(index) * time.Second)}
+		record := storage.AuditEvent{UserID: &actorID, BuildID: &buildID, Username: []string{"alice", "alice%", "bob"}[index], ActorType: "user", Action: "project.update", ResourceType: "project", ProjectID: &projectID, ResourceID: &projectID, Environment: "staging", Outcome: "success", StatusCode: 200, IP: "192.0.2.10", RequestID: fmt.Sprintf("request-%d", index), CreatedAt: time.Now().Add(time.Duration(index) * time.Second)}
 		if err := api.DB.Create(&record).Error; err != nil {
 			t.Fatal(err)
 		}

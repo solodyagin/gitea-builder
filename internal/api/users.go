@@ -48,7 +48,6 @@ func (serverAPI *API) saveUser(requestContext *gin.Context, create bool) {
 		fail(requestContext, 400, "invalid user")
 		return
 	}
-	auditFields(requestContext, fields)
 	raw, _ := json.Marshal(fields)
 	if json.Unmarshal(raw, &input) != nil {
 		fail(requestContext, 400, "invalid user")
@@ -237,7 +236,6 @@ func (serverAPI *API) deleteUser(requestContext *gin.Context) {
 			fail(requestContext, 400, "invalid transfer owner")
 			return
 		}
-		auditFields(requestContext, map[string]json.RawMessage{"transfer_owner_id": nil})
 	}
 	serverAPI.usersMu.Lock()
 	defer serverAPI.usersMu.Unlock()

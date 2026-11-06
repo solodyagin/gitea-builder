@@ -90,7 +90,7 @@ func (serverAPI *API) provisionZitadel(requestContext *gin.Context, transaction 
 		if created {
 			action = "user.zitadel.create"
 		}
-		record := storage.AuditEvent{UserID: &user.ID, Username: user.Username, ActorType: "user", Action: action, ResourceType: "user", ResourceID: &user.ID, Outcome: "success", StatusCode: 200, IP: requestContext.ClientIP(), RequestID: requestContext.Writer.Header().Get("X-Request-ID"), Fields: []string{"role"}}
+		record := storage.AuditEvent{UserID: &user.ID, Username: user.Username, ActorType: "user", Action: action, ResourceType: "user", ResourceID: &user.ID, Outcome: "success", StatusCode: 200, IP: requestContext.ClientIP(), RequestID: requestContext.Writer.Header().Get("X-Request-ID")}
 		if err := transaction.Create(&record).Error; err != nil {
 			return user, false, err
 		}

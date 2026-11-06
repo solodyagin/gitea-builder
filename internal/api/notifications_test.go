@@ -119,7 +119,7 @@ func TestNotificationConfigurationValidationAndAudit(t *testing.T) {
 	}
 	var audit storage.AuditEvent
 	api.DB.Where("action = ? AND outcome = ?", "notification.update", "success").First(&audit)
-	if audit.ProjectID == nil || *audit.ProjectID != project.ID || len(audit.Fields) != 1 || audit.Fields[0] != "rules" {
+	if audit.ProjectID == nil || *audit.ProjectID != project.ID {
 		t.Fatal("audit metadata missing")
 	}
 }

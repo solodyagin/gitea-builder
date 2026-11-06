@@ -50,7 +50,6 @@ func (serverAPI *API) saveDeployServer(requestContext *gin.Context) {
 		fail(requestContext, 400, "invalid server")
 		return
 	}
-	auditFields(requestContext, fields)
 	for field := range fields {
 		switch field {
 		case "kind", "s3_bucket", "s3_region", "s3_endpoint", "s3_path_style", "s3_access_key", "s3_secret_key", "s3_session_token", "name", "host", "port", "user", "ssh_key", "host_key", "allow_personal_projects":
