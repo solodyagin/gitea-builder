@@ -10,7 +10,7 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: () => state.auth }));
 vi.mock('vue-router', () => ({ useRoute: () => state.route, useRouter: () => ({ push: vi.fn<() => void>() }) }));
 
 function renderApp() {
-	return mount(App, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, RouterView: true, AppIcon: true } } });
+	return mount(App, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, RouterView: true, AppIcon: true, OfflineScreen: true } } });
 }
 
 describe('server build version', () => {

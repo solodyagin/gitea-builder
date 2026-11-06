@@ -3,6 +3,7 @@
 	import { useRoute, useRouter } from 'vue-router';
 	import { useAuthStore } from '@/stores/auth';
 	import { http } from '@/api';
+	import OfflineScreen from '@/components/OfflineScreen.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 
 	// Composables
@@ -44,6 +45,7 @@
 </script>
 
 <template>
+	<OfflineScreen />
 	<RouterView v-if="route.path === '/login'" />
 	<div v-else class="shell">
 		<aside class="sidebar">

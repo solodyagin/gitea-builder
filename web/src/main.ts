@@ -6,6 +6,7 @@ import 'element-plus/es/components/base/style/css';
 import 'element-plus/dist/index.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 
+import { registerPWA } from '@/pwa';
 import App from '@/App.vue';
 import router from '@/router';
 import { initializeTheme } from '@/composables/theme.ts';
@@ -18,3 +19,5 @@ app.onUnmount(initializeTheme());
 app.use(pinia);
 app.use(router);
 app.mount('#app');
+
+registerPWA();

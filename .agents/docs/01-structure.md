@@ -80,6 +80,11 @@
   Роутер, маршруты и проверка авторизации находятся в `web/src/router/index.ts`; Pinia подключается до роутера в `web/src/main.ts`.
   Страницы загружаются лениво по маршрутам; компоненты Element Plus подключаются
   автоматически через Vite resolver, без глобальной регистрации библиотеки.
+  PWA: `web/public/manifest.webmanifest`, `sw.js` и автономная `offline.html`;
+  регистрация в `web/src/pwa.ts`, экран потери сети — `OfflineScreen.vue`.
+  Worker сохраняет только автономную страницу; при её изменении повышай версию кэша в `sw.js`.
+  PNG-иконки из favicon воспроизводятся через `node scripts/generate-pwa-icons.mjs`
+  (нужны frontend-зависимости и Chromium Playwright); новые зависимости не требуются.
   `web/public/favicon.svg` — общий SVG-знак бренда в интерфейсе и favicon; Vite копирует его в `dist`.
   Создание и настройки проекта используют общую страницу `ProjectForm.vue`
   по маршрутам `/projects/new` и `/projects/:id/edit`; `Projects.vue` содержит список.

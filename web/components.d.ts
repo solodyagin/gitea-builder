@@ -41,6 +41,7 @@ declare module 'vue' {
     HealthCheckEditor: typeof import('./src/components/HealthCheckEditor.vue')['default']
     InfiniteScroll: typeof import('./src/components/InfiniteScroll.vue')['default']
     LogViewer: typeof import('./src/components/LogViewer.vue')['default']
+    OfflineScreen: typeof import('./src/components/OfflineScreen.vue')['default']
     ProjectIcon: typeof import('./src/components/ProjectIcon.vue')['default']
     ProjectIconEditor: typeof import('./src/components/ProjectIconEditor.vue')['default']
     ReleaseHistory: typeof import('./src/components/ReleaseHistory.vue')['default']

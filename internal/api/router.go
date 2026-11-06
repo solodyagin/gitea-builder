@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -168,7 +169,15 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 			if assetPath == "" {
 				assetPath = "index.html"
 			}
+			if assetPath == "sw.js" || assetPath == "manifest.webmanifest" || strings.HasSuffix(assetPath, ".html") {
+				requestContext.Header("Cache-Control", "no-cache")
+			}
 			if _, operationErr := fs.Stat(web, assetPath); operationErr != nil {
+				if assetPath == "sw.js" || assetPath == "manifest.webmanifest" || strings.HasPrefix(assetPath, "icons/") {
+					fail(requestContext, http.StatusNotFound, "not found")
+					return
+				}
+				requestContext.Header("Cache-Control", "no-cache")
 				indexHTML, operationErr := fs.ReadFile(web, "index.html")
 				if operationErr != nil {
 					fail(requestContext, 503, "build frontend first")
@@ -176,6 +185,12 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 				}
 				requestContext.Data(200, "text/html; charset=utf-8", indexHTML)
 				return
+			}
+			switch path.Ext(assetPath) {
+			case ".webmanifest":
+				requestContext.Header("Content-Type", "application/manifest+json")
+			case ".js":
+				requestContext.Header("Content-Type", "text/javascript; charset=utf-8")
 			}
 			server.ServeHTTP(requestContext.Writer, requestContext.Request)
 		})
