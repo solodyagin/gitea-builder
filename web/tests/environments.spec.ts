@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 import { generateKeyPairSync } from 'node:crypto';
 
 /** Входит в изолированный сервер для проверки настроек и продвижения окружений. */
@@ -27,9 +27,9 @@ test('independent environment plans and health checks are saved through the real
 	expect(projectResponse.status()).toBe(200);
 	const project = await projectResponse.json();
 	await page.goto('/projects');
-	const card = page.locator('article.project-card').filter({ hasText: 'Environments UI' });
+	const card = workspace(page).locator('article.project-card').filter({ hasText: 'Environments UI' });
 	await card.getByRole('button', { name: 'Настроить' }).click();
-	const form = page.locator('form.project-form');
+	const form = workspace(page).locator('form.project-form');
 	await form.getByText('Разделить staging и production', { exact: true }).click();
 	for (const name of ['staging', 'production']) {
 		const section = form.locator(`section[aria-label="Настройки ${name}"]`);
@@ -37,7 +37,7 @@ test('independent environment plans and health checks are saved through the real
 		const serverSelect = section.getByLabel('SSH-сервер', { exact: true });
 		await expect(serverSelect).toHaveAttribute('role', 'combobox');
 		await section.locator('.el-select').first().click();
-		await page
+		await workspace(page)
 			.locator(`[id="${await serverSelect.getAttribute('aria-controls')}"]`)
 			.getByRole('option', { name: 'Environment SSH', exact: true })
 			.click();
@@ -49,7 +49,7 @@ test('independent environment plans and health checks are saved through the real
 		const haproxySelect = section.getByLabel('SSH-сервер HAProxy', { exact: true });
 		await expect(haproxySelect).toHaveAttribute('role', 'combobox');
 		await section.locator('.el-select').nth(1).click();
-		await page
+		await workspace(page)
 			.locator(`[id="${await haproxySelect.getAttribute('aria-controls')}"]`)
 			.getByRole('option', { name: 'Environment SSH', exact: true })
 			.click();
@@ -72,7 +72,7 @@ test('independent environment plans and health checks are saved through the real
 	await card.getByRole('button', { name: 'Настроить' }).click();
 	await expect(form.locator('section[aria-label="Настройки production"]').getByLabel('Systemd-служба', { exact: true })).toHaveValue('app-production');
 	await page.evaluate(() => window.scrollTo(0, 0));
-	await expect(page.getByText('Проект сохранён', { exact: true })).toBeHidden();
+	await expect(workspace(page).getByText('Проект сохранён', { exact: true })).toBeHidden();
 	await page.screenshot({ path: 'test-results/project-environments-settings.png', fullPage: true });
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.evaluate(() => window.scrollTo(0, 0));
@@ -115,22 +115,22 @@ test('release history filters environments and confirms promotion without a rebu
 		return route.fulfill({ json: { build_id: 970002 } });
 	});
 	await page.goto('/builds/970001');
-	await expect(page.getByRole('button', { name: 'Продвинуть в production', exact: true })).toHaveCount(1);
-	const history = page.getByRole('region', { name: 'История релизов' });
+	await expect(workspace(page).getByRole('button', { name: 'Продвинуть в production', exact: true })).toHaveCount(1);
+	const history = workspace(page).getByRole('region', { name: 'История релизов' });
 	await history.locator('.el-select').click();
-	await page.getByRole('option', { name: 'Production', exact: true }).click();
+	await workspace(page).getByRole('option', { name: 'Production', exact: true }).click();
 	await expect(history.locator('.release-card')).toHaveCount(1);
 	await expect(history.getByRole('button', { name: 'Продвинуть в production' })).toHaveCount(0);
 	await history.locator('.el-select').click();
-	await page.getByRole('option', { name: 'Staging', exact: true }).click();
+	await workspace(page).getByRole('option', { name: 'Staging', exact: true }).click();
 	await history.getByRole('button', { name: 'Продвинуть в production', exact: true }).click();
-	await page.getByRole('button', { name: 'Отмена', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'Продвижение в production' })).toBeHidden();
+	await workspace(page).getByRole('button', { name: 'Отмена', exact: true }).click();
+	await expect(workspace(page).getByRole('dialog', { name: 'Продвижение в production' })).toBeHidden();
 	expect(promotions).toBe(0);
 	await page.screenshot({ path: '/tmp/gb-environments-releases.png', fullPage: true });
 	await history.getByRole('button', { name: 'Продвинуть в production', exact: true }).click();
-	await page.getByRole('button', { name: 'Продвинуть', exact: true }).click();
+	await workspace(page).getByRole('button', { name: 'Продвинуть', exact: true }).click();
 	await expect(page).toHaveURL(/builds\/970002/);
-	await expect(page.getByText('Продвижение релиза #1 без пересборки', { exact: true })).toBeVisible();
+	await expect(workspace(page).getByText('Продвижение релиза #1 без пересборки', { exact: true })).toBeVisible();
 	expect(promotions).toBe(1);
 });

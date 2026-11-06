@@ -1,9 +1,11 @@
 <script setup lang="ts">
-	import { onMounted, ref } from 'vue';
+	import { onBeforeUnmount, onMounted, ref } from 'vue';
 	import { ElMessage } from 'element-plus';
 	import { http, errorText } from '@/api';
+	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
 	import { useAuthStore } from '@/stores/auth';
 	import AppIcon from '@/components/AppIcon.vue';
+	import { useUnsavedChanges } from '@/composables/unsavedChanges';
 	import type { User } from '@/types';
 
 	const auth = useAuthStore();
@@ -17,6 +19,9 @@
 	const deleting = ref(false);
 	const deleteError = ref('');
 
+	let loadController: AbortController | undefined;
+	onBeforeUnmount(() => loadController?.abort());
+
 	/** Создаёт начальные значения формы пользователя с ролью наблюдателя. */
 	const defaults = () => ({
 		id: 0,
@@ -27,13 +32,24 @@
 	});
 	const form = ref(defaults());
 	const mode = ref<'local' | 'zitadel' | 'link' | 'convert'>('local');
+	const { beforeClose } = useUnsavedChanges(
+		() => ({ form: form.value, mode: mode.value }),
+		() => dialog.value
+	);
 
 	/** Загружает список пользователей для администратора. */
 	async function load() {
+		loadController?.abort();
+		loadController = new AbortController();
+		const { signal } = loadController;
 		try {
-			users.value = (await http.get('/users')).data.items;
-		} catch (e) {
-			error.value = errorText(e);
+			const response = await http.get('/users', { signal });
+			if (!signal.aborted) {
+				users.value = response.data.items;
+				error.value = '';
+			}
+		} catch (failure) {
+			if (!signal.aborted) error.value = errorText(failure);
 		}
 	}
 
@@ -109,6 +125,7 @@
 		}
 	}
 
+	useWorkspaceActivation(load);
 	onMounted(load);
 </script>
 
@@ -181,7 +198,7 @@
 		</ElForm>
 	</ElDialog>
 
-	<ElDialog v-model="dialog" :title="form.id ? 'Права пользователя' : 'Новый пользователь'" width="600px">
+	<ElDialog :before-close="beforeClose" v-model="dialog" :title="form.id ? 'Права пользователя' : 'Новый пользователь'" width="600px">
 		<ElAlert v-if="error" :title="error" type="error" />
 		<ElForm label-position="top" class="project-form" @submit.prevent="save">
 			<ElFormItem label="Имя пользователя"><ElInput v-model="form.username" :disabled="!!form.id" required maxlength="100" /></ElFormItem>

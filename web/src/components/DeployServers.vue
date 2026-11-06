@@ -1,9 +1,11 @@
 <script setup lang="ts">
-	import { onMounted, ref } from 'vue';
+	import { onBeforeUnmount, onMounted, ref } from 'vue';
 	import { ElMessage, ElMessageBox } from 'element-plus';
 	import { http, errorText } from '@/api';
+	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
 	import type { DeployServer } from '@/types';
 	import AppIcon from '@/components/AppIcon.vue';
+	import { useUnsavedChanges } from '@/composables/unsavedChanges';
 
 	const servers = ref<DeployServer[]>([]);
 	const dialog = ref(false);
@@ -11,6 +13,9 @@
 	const error = ref('');
 	const editing = ref<number | null>(null);
 	const clearToken = ref(false);
+
+	let loadController: AbortController | undefined;
+	onBeforeUnmount(() => loadController?.abort());
 
 	/** Создаёт начальные настройки SSH- или S3-сервера без секретов. */
 	const defaults = () => ({
@@ -31,13 +36,24 @@
 		allow_personal_projects: false,
 	});
 	const form = ref(defaults());
+	const { beforeClose } = useUnsavedChanges(
+		() => ({ form: form.value, clearToken: clearToken.value }),
+		() => dialog.value
+	);
 
 	/** Загружает доступные серверы деплоя. */
 	async function load() {
+		loadController?.abort();
+		loadController = new AbortController();
+		const { signal } = loadController;
 		try {
-			servers.value = (await http.get('/deploy-servers')).data.items;
-		} catch (e) {
-			error.value = errorText(e);
+			const response = await http.get('/deploy-servers', { signal });
+			if (!signal.aborted) {
+				servers.value = response.data.items;
+				error.value = '';
+			}
+		} catch (failure) {
+			if (!signal.aborted) error.value = errorText(failure);
 		}
 	}
 
@@ -103,6 +119,7 @@
 		}
 	}
 
+	useWorkspaceActivation(load);
 	onMounted(load);
 </script>
 
@@ -132,7 +149,7 @@
 		</ElTable>
 	</div>
 
-	<ElDialog v-model="dialog" :title="editing ? 'Настройки назначения' : 'Новое назначение'" width="640px" @closed="form = defaults()">
+	<ElDialog :before-close="beforeClose" v-model="dialog" :title="editing ? 'Настройки назначения' : 'Новое назначение'" width="640px" @closed="form = defaults()">
 		<ElAlert v-if="error" :title="error" type="error" />
 
 		<ElForm label-position="top" class="project-form" @submit.prevent="save">

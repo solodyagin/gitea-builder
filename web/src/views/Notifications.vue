@@ -1,5 +1,6 @@
 <script setup lang="ts">
 	import AppIcon from '@/components/AppIcon.vue';
+	import { useUnsavedChanges } from '@/composables/unsavedChanges';
 	import { onBeforeUnmount, onMounted, ref } from 'vue';
 	import { useRoute } from 'vue-router';
 	import { ElMessage } from 'element-plus';
@@ -20,6 +21,10 @@
 	const testChannel = ref('');
 	const testEnvironment = ref('');
 	const controller = new AbortController();
+	const { markSaved } = useUnsavedChanges(
+		() => rules.value,
+		() => authorized.value
+	);
 	let refreshTimer: ReturnType<typeof setInterval> | undefined;
 	const events: Record<string, string> = {
 		'build.failed': 'Ошибка сборки или деплоя',
@@ -72,6 +77,7 @@
 			enabled.value = data.enabled;
 			channels.value = data.channels;
 			rules.value = data.rules;
+			markSaved();
 			testChannel.value = data.channels[0] || '';
 			testEnvironment.value = data.project.has_environments ? 'staging' : '';
 			await loadHistory();
@@ -103,6 +109,7 @@
 			await http.put(`/projects/${projectID}/notifications`, {
 				rules: rules.value.map(({ environment, channel, enabled, events }) => ({ environment, channel, enabled, events })),
 			});
+			markSaved();
 			ElMessage.success('Правила уведомлений сохранены');
 		} catch (failure) {
 			error.value = errorText(failure);

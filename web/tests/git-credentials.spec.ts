@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 
 test('project credentials are write-only, preserved on edit, rotated and removed', async ({ page, request }) => {
 	await page.goto('/login');
@@ -15,9 +15,9 @@ test('project credentials are write-only, preserved on edit, rotated and removed
 	expect(response.status()).toBe(200);
 	const project = await response.json();
 	await page.goto('/projects');
-	const card = page.locator('article.project-card').filter({ hasText: 'Private Git project' });
+	const card = workspace(page).locator('article.project-card').filter({ hasText: 'Private Git project' });
 	await card.getByRole('button', { name: 'Настроить' }).click();
-	const form = page.locator('form.project-form');
+	const form = workspace(page).locator('form.project-form');
 	await form.getByLabel('Git username', { exact: true }).fill('fixture-user');
 	await form.getByLabel('Git token / пароль', { exact: true }).fill('browser-test-private-token');
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
@@ -40,7 +40,7 @@ test('project credentials are write-only, preserved on edit, rotated and removed
 	await card.getByRole('button', { name: 'Настроить' }).click();
 	await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://another.example.org/private.git');
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(page.getByText('replace or clear Git credentials when changing repo_url')).toBeVisible();
+	await expect(workspace(page).getByText('replace or clear Git credentials when changing repo_url')).toBeVisible();
 	await form.getByLabel('Git username', { exact: true }).fill('replacement-user');
 	await form.getByLabel('Git token / пароль', { exact: true }).fill('browser-test-rotated-token');
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();

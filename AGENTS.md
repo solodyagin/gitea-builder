@@ -30,6 +30,13 @@ Gitea Builder принимает события Gitea, выполняет сбо
 Правила кэширования и команда генерации иконок описаны в
 [карте frontend](.agents/docs/01-structure.md); установка — в [справке](docs/usage.md#установка-приложения).
 
+## Вкладки интерфейса
+
+Оболочка вкладок находится в `web/src/components/WorkspaceTabs.vue`, состояние — в
+`web/src/stores/tabs.ts`, протокол iframe и окон — в `web/src/workspace/bridge.ts`.
+Правила маршрутизации и восстановления описаны в [карте frontend](.agents/docs/01-structure.md),
+поведение для пользователя — в [справке](docs/usage.md#вкладки-рабочего-пространства).
+
 ## Локальные скилы
 
 - [commit](.agents/skills/commit/SKILL.md) — подготовка сообщений и создание Git-коммитов по Conventional Commits.

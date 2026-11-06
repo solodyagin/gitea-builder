@@ -33,7 +33,9 @@ export const useBuildsStore = defineStore('builds', () => {
 				params: { ...filters, cursor: cursor.value, limit: 20 },
 			});
 			if (g !== generation) return;
-			items.value.push(...data.items);
+			// Live-обновление могло завершиться раньше страницы; сохраняем его более свежие данные.
+			const loadedIDs = new Set(items.value.map((build) => build.id));
+			items.value.push(...(data.items as Build[]).filter((build) => !loadedIDs.has(build.id)));
 			cursor.value = data.next_cursor;
 			more.value = !!cursor.value;
 		} finally {

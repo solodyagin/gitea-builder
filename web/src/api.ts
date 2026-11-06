@@ -1,16 +1,40 @@
+import { releaseHost, requestHost, workspaceHost, WorkspaceRequestError } from '@/workspace/bridge';
 import axios from 'axios';
 export const http = axios.create({ baseURL: import.meta.env.VITE_APP_API, withCredentials: true });
 
 let refreshPromise: Promise<string> | null = null;
+let sessionGeneration = 0;
 
 /** Обновляет access-токен, объединяя одновременные запросы обновления. */
 export async function refreshToken() {
 	if (!refreshPromise) {
-		refreshPromise = axios
-			.post('/api/auth/refresh', {}, { withCredentials: true })
+		const generation = sessionGeneration;
+		const host = workspaceHost();
+		refreshPromise = (
+			host
+				? requestHost({ type: 'refresh' })
+						.catch(async (error: unknown) => {
+							if (error instanceof WorkspaceRequestError && error.code === 'unknown-window' && window.self === window.top) releaseHost();
+							// При перезагрузке родителя вынесенное окно продолжает собственную сессию.
+							if (!workspaceHost() && window.self === window.top && generation === sessionGeneration) {
+								return (await axios.post('/api/auth/refresh', {}, { withCredentials: true })).data.access_token as string;
+							}
+							throw error;
+						})
+						.then((token) => {
+							if (typeof token !== 'string') throw new Error('Неверный ответ авторизации');
+							return { data: { access_token: token } };
+						})
+				: axios.post('/api/auth/refresh', {}, { withCredentials: true })
+		)
 			.then((r) => {
+				if (generation !== sessionGeneration) throw new Error('Сессия завершена');
 				localStorage.setItem('gb_access', r.data.access_token);
 				return r.data.access_token as string;
+			})
+			.catch((error: unknown) => {
+				if (isAuthenticationFailure(error)) endSession();
+				throw error;
 			})
 			.finally(() => {
 				refreshPromise = null;
@@ -37,8 +61,7 @@ http.interceptors.response.use(
 				await refreshToken();
 				return http(c);
 			} catch {
-				localStorage.removeItem('gb_access');
-				if (location.pathname != '/login') location.assign('/login');
+				// Сетевой сбой не уничтожает открытые формы; отказ сессии уже обработан refreshToken.
 			}
 		}
 		throw e;
@@ -60,4 +83,16 @@ export async function accessToken() {
 		}
 	}
 	return refreshToken();
+}
+
+/** Отличает отказ авторизации от сетевого сбоя или потери связи с оболочкой. */
+export function isAuthenticationFailure(error: unknown) {
+	return (axios.isAxiosError(error) && error.response?.status === 401) || (error instanceof WorkspaceRequestError && error.code === 'unauthorized');
+}
+
+/** Очищает авторизацию во всех контекстах без повторного запроса logout. */
+export function endSession() {
+	sessionGeneration++;
+	localStorage.removeItem('gb_access');
+	window.dispatchEvent(new Event('builder:logout'));
 }

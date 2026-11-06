@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 
 test('project icons preview, persist and update old builds', async ({ page, request }, testInfo) => {
 	await page.goto('/login');
@@ -32,14 +32,14 @@ test('project icons preview, persist and update old builds', async ({ page, requ
 	});
 
 	await page.goto(`/projects/${project.id}/edit`);
-	const form = page.locator('form.project-form');
+	const form = workspace(page).locator('form.project-form');
 	const preview = form.locator('.project-icon img');
 	await expect(form.locator('.project-icon svg')).toBeVisible();
 	await form.getByLabel('Иконка проекта', { exact: true }).setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from(images.png.split(',')[1]!, 'base64') });
 	await expect(preview).toHaveAttribute('src', images.png);
 	let saved = await request.get('/api/projects', { headers });
 	expect((await saved.json()).items.find((item: { id: number }) => item.id === project.id).icon).toBe('');
-	await page.getByRole('button', { name: 'К списку проектов' }).click();
+	await workspace(page).getByRole('button', { name: 'К списку проектов' }).click();
 	await page.goto(`/projects/${project.id}/edit`);
 	await expect(preview).toHaveCount(0);
 	await form.getByLabel('Иконка проекта', { exact: true }).setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from(images.png.split(',')[1]!, 'base64') });
@@ -51,7 +51,9 @@ test('project icons preview, persist and update old builds', async ({ page, requ
 	}
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(page).toHaveURL(/\/projects$/);
-	const card = page.locator('.project-card').filter({ has: page.getByRole('heading', { name, exact: true }) });
+	const card = workspace(page)
+		.locator('.project-card')
+		.filter({ has: page.getByRole('heading', { name, exact: true }) });
 	await expect(card.locator('.project-icon img')).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	await page.screenshot({ path: testInfo.outputPath('project-icon-list-mobile.png'), fullPage: true });
@@ -67,7 +69,9 @@ test('project icons preview, persist and update old builds', async ({ page, requ
 	const normalized = (await saved.json()).project.icon;
 	expect(normalized).toMatch(/^data:image\/png;base64,/);
 	await page.goto('/builds');
-	const buildCard = page.locator('.build-card').filter({ has: page.getByRole('link', { name: new RegExp(`#${build.build_id}\\b`) }) });
+	const buildCard = workspace(page)
+		.locator('.build-card')
+		.filter({ has: page.getByRole('link', { name: new RegExp(`#${build.build_id}\\b`) }) });
 	await expect(buildCard.locator('.project-icon img')).toHaveAttribute('src', normalized);
 	for (const width of [1280, 390]) {
 		await page.setViewportSize({ width, height: 900 });

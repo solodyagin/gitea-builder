@@ -866,3 +866,34 @@ nav a.router-link-active {
 		flex-basis: 100%;
 	}
 }
+
+// Вкладки занимают доступную высоту; каждая страница прокручивается в собственном iframe.
+.workspace-shell {
+	height: 100dvh;
+	min-height: 0;
+	overflow: hidden;
+}
+.workspace-main {
+	height: 100%;
+	min-height: 0;
+}
+.workspace-window-toolbar {
+	padding: 10px 18px;
+	border-bottom: 1px solid var(--border);
+	background: var(--surface);
+}
+@media (max-width: 760px) {
+	.workspace-shell {
+		display: flex;
+		flex-direction: column;
+	}
+	.workspace-shell .sidebar {
+		flex-shrink: 0;
+		max-height: 42dvh;
+		overflow-y: auto;
+	}
+	.workspace-main {
+		height: auto;
+		flex: 1;
+	}
+}

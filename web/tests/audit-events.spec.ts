@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 
 test('administrator reviews real actions and failures without exposing secrets; viewer cannot read audit', async ({ page, request, browser }) => {
 	await page.goto('/login');
@@ -55,28 +55,28 @@ test('administrator reviews real actions and failures without exposing secrets; 
 		status_code: 204,
 	});
 	await page.getByRole('link', { name: 'Журнал действий', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
-	await expect(page.getByRole('row').filter({ hasText: 'action-audit-viewer' })).toContainText('Неудачно');
+	await expect(workspace(page).getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
+	await expect(workspace(page).getByRole('row').filter({ hasText: 'action-audit-viewer' })).toContainText('Неудачно');
 	for (const item of items) expect(item).not.toHaveProperty('fields');
-	await expect(page.getByRole('columnheader', { name: 'Поля запроса', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('row').filter({ hasText: projectResponse.headers()['x-request-id'] })).toContainText('Создание проекта');
+	await expect(workspace(page).getByRole('columnheader', { name: 'Поля запроса', exact: true })).toHaveCount(0);
+	await expect(workspace(page).getByRole('row').filter({ hasText: projectResponse.headers()['x-request-id'] })).toContainText('Создание проекта');
 	await page.screenshot({ path: '/tmp/gb-audit-desktop.png', fullPage: true });
-	const search = page.getByPlaceholder('Пользователь, IP или ID запроса');
+	const search = workspace(page).getByPlaceholder('Пользователь, IP или ID запроса');
 	await search.fill('action-audit-viewer');
-	await page
+	await workspace(page)
 		.locator('label')
 		.filter({ hasText: /^Действие/ })
 		.locator('.el-select')
 		.click();
-	await page.getByRole('option', { name: 'Создание сервера', exact: true }).click();
-	await page.getByRole('button', { name: 'Найти', exact: true }).click();
-	await expect(page.locator('.el-table__row')).toHaveCount(1);
-	await expect(page.locator('.el-table__row')).toContainText('403');
+	await workspace(page).getByRole('option', { name: 'Создание сервера', exact: true }).click();
+	await workspace(page).getByRole('button', { name: 'Найти', exact: true }).click();
+	await expect(workspace(page).locator('.el-table__row')).toHaveCount(1);
+	await expect(workspace(page).locator('.el-table__row')).toContainText('403');
 	await search.fill('no-such-audit-user');
-	await page.getByRole('button', { name: 'Найти', exact: true }).click();
-	await expect(page.getByText('События не найдены', { exact: true })).toBeVisible();
-	await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
-	await expect(page.locator('.el-table__row')).toHaveCount(items.length);
+	await workspace(page).getByRole('button', { name: 'Найти', exact: true }).click();
+	await expect(workspace(page).getByText('События не найдены', { exact: true })).toBeVisible();
+	await workspace(page).getByRole('button', { name: 'Сбросить', exact: true }).click();
+	await expect(workspace(page).locator('.el-table__row')).toHaveCount(items.length);
 	await page.setViewportSize({ width: 390, height: 844 });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	await page.screenshot({ path: '/tmp/gb-audit-mobile.png', fullPage: true });
@@ -116,9 +116,9 @@ test('audit table loads older events inside its viewport and resets on refresh',
 		await route.fulfill({ json: { items, next_cursor: top > 50 ? String(top - 49) : '' } });
 	});
 	await page.goto('/audit-events');
-	const rows = page.locator('.el-table__row');
-	const viewport = page.locator('.el-table__body-wrapper .el-scrollbar__wrap');
-	const header = page.locator('.el-table__header-wrapper');
+	const rows = workspace(page).locator('.el-table__row');
+	const viewport = workspace(page).locator('.el-table__body-wrapper .el-scrollbar__wrap');
+	const header = workspace(page).locator('.el-table__header-wrapper');
 	await expect(rows).toHaveCount(50);
 	const headerBefore = await header.boundingBox();
 	await viewport.evaluate((element) => {
@@ -133,8 +133,8 @@ test('audit table loads older events inside its viewport and resets on refresh',
 		element.scrollTop = element.scrollHeight;
 	});
 	await expect(rows).toHaveCount(120);
-	await expect(page.getByRole('button', { name: 'Загрузить ещё' })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+	await expect(workspace(page).getByRole('button', { name: 'Загрузить ещё' })).toHaveCount(0);
+	await workspace(page).getByRole('button', { name: 'Обновить', exact: true }).click();
 	await expect(rows).toHaveCount(50);
 	expect(await viewport.evaluate((element) => element.scrollTop)).toBe(0);
 	await page.screenshot({ path: '/tmp/gb-audit-scroll-desktop.png', fullPage: true });

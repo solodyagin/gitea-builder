@@ -1,6 +1,7 @@
 <script setup lang="ts">
 	import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 	import {
+		faThumbtack,
 		faLayerGroup,
 		faXmark,
 		faArrowLeft,
@@ -30,6 +31,7 @@
 	} from '@fortawesome/free-solid-svg-icons';
 
 	const icons = {
+		pin: faThumbtack,
 		dataset: faLayerGroup,
 		close: faXmark,
 		left: faArrowLeft,

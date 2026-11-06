@@ -49,5 +49,6 @@ declare module 'vue' {
     RouterView: typeof import('vue-router')['RouterView']
     StepTimeline: typeof import('./src/components/StepTimeline.vue')['default']
     StorageSettings: typeof import('./src/components/StorageSettings.vue')['default']
+    WorkspaceTabs: typeof import('./src/components/WorkspaceTabs.vue')['default']
   }
 }

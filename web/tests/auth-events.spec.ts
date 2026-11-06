@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 
 test('administrator searches authentication events and sees logout', async ({ page, request }) => {
 	const failed = await request.post('/api/auth/login', { data: { username: 'audit-unknown', password: 'incorrect-password' } });
@@ -10,17 +10,17 @@ test('administrator searches authentication events and sees logout', async ({ pa
 	await expect(page).toHaveURL(/builds/);
 	const token = await page.evaluate(() => localStorage.getItem('gb_access'));
 	await page.getByRole('link', { name: 'Журнал входов', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Журнал входов', exact: true })).toBeVisible();
-	const search = page.getByPlaceholder('Пользователь, IP или ID запроса');
+	await expect(workspace(page).getByRole('heading', { name: 'Журнал входов', exact: true })).toBeVisible();
+	const search = workspace(page).getByPlaceholder('Пользователь, IP или ID запроса');
 	await search.fill('audit-unknown');
-	await page.getByRole('button', { name: 'Найти', exact: true }).click();
-	await expect(page.getByRole('row').filter({ hasText: 'audit-unknown' })).toContainText('Неудачно');
-	await expect(page.getByRole('row').filter({ hasText: 'audit-unknown' })).toContainText('Пароль');
+	await workspace(page).getByRole('button', { name: 'Найти', exact: true }).click();
+	await expect(workspace(page).getByRole('row').filter({ hasText: 'audit-unknown' })).toContainText('Неудачно');
+	await expect(workspace(page).getByRole('row').filter({ hasText: 'audit-unknown' })).toContainText('Пароль');
 	await search.fill('missing-user');
-	await page.getByRole('button', { name: 'Найти', exact: true }).click();
-	await expect(page.getByText('События не найдены', { exact: true })).toBeVisible();
-	await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
-	await expect(page.getByRole('row').filter({ hasText: 'admin' }).first()).toContainText('Успешно');
+	await workspace(page).getByRole('button', { name: 'Найти', exact: true }).click();
+	await expect(workspace(page).getByText('События не найдены', { exact: true })).toBeVisible();
+	await workspace(page).getByRole('button', { name: 'Сбросить', exact: true }).click();
+	await expect(workspace(page).getByRole('row').filter({ hasText: 'admin' }).first()).toContainText('Успешно');
 	await page.screenshot({ path: 'test-results/auth-events-desktop.png', fullPage: true });
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.screenshot({ path: 'test-results/auth-events-mobile.png', fullPage: true });
@@ -61,9 +61,9 @@ test('authentication table loads older events inside its viewport and resets on 
 		await route.fulfill({ json: { items, next_cursor: top > 50 ? String(top - 49) : '' } });
 	});
 	await page.goto('/auth-events');
-	const rows = page.locator('.el-table__row');
-	const viewport = page.locator('.el-table__body-wrapper .el-scrollbar__wrap');
-	const header = page.locator('.el-table__header-wrapper');
+	const rows = workspace(page).locator('.el-table__row');
+	const viewport = workspace(page).locator('.el-table__body-wrapper .el-scrollbar__wrap');
+	const header = workspace(page).locator('.el-table__header-wrapper');
 	await expect(rows).toHaveCount(50);
 	const headerBefore = await header.boundingBox();
 	const scrollTop = await viewport.evaluate((element) => {
@@ -80,8 +80,8 @@ test('authentication table loads older events inside its viewport and resets on 
 		element.scrollTop = element.scrollHeight;
 	});
 	await expect(rows).toHaveCount(120);
-	await expect(page.getByRole('button', { name: 'Загрузить ещё' })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+	await expect(workspace(page).getByRole('button', { name: 'Загрузить ещё' })).toHaveCount(0);
+	await workspace(page).getByRole('button', { name: 'Обновить', exact: true }).click();
 	await expect(rows).toHaveCount(50);
 	expect(await viewport.evaluate((element) => element.scrollTop)).toBe(0);
 	await page.screenshot({ path: '/tmp/gb-auth-scroll-desktop.png', fullPage: true });

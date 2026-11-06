@@ -8,16 +8,62 @@ import 'element-plus/theme-chalk/dark/css-vars.css';
 
 import { registerPWA } from '@/pwa';
 import App from '@/App.vue';
-import router from '@/router';
-import { initializeTheme } from '@/composables/theme.ts';
+import router, { navigateLocally } from '@/router';
+import { endSession } from '@/api';
+import { canonicalPath, initializeWorkspaceBridge, releaseHost, requestHost, workspaceHost } from '@/workspace/bridge';
+import { discardChanges, initializeUnsavedGuard } from '@/composables/unsavedChanges';
+import { applyWorkspaceTheme, initializeTheme } from '@/composables/theme';
 import '@/assets/style.scss';
 
+// Обработчики устанавливаются до начальной проверки авторизации роутером.
+const stopBridge = initializeWorkspaceBridge((command) => {
+	switch (command.type) {
+		case 'navigate':
+			void navigateLocally(command.path);
+			break;
+		case 'activate':
+			window.dispatchEvent(new Event('builder:activate'));
+			break;
+		case 'reload':
+			location.reload();
+			break;
+		case 'discard':
+			discardChanges();
+			break;
+		case 'theme':
+			applyWorkspaceTheme(command.dark);
+			break;
+		case 'logout':
+			discardChanges();
+			endSession();
+			break;
+		case 'release':
+			releaseHost();
+			window.dispatchEvent(new Event('builder:released'));
+			break;
+	}
+});
+const stopUnsavedGuard = initializeUnsavedGuard();
 const pinia = createPinia();
 
 const app = createApp(App);
 app.onUnmount(initializeTheme());
+app.onUnmount(stopBridge);
+app.onUnmount(stopUnsavedGuard);
 app.use(pinia);
 app.use(router);
-app.mount('#app');
 
+// Окно после F5 родителя становится самостоятельным, если новый родитель его не зарегистрировал.
+void router.isReady().then(async () => {
+	app.mount('#app');
+	if (!workspaceHost()) return;
+	try {
+		await requestHost({ type: 'ready', path: canonicalPath(router.currentRoute.value.fullPath) }, 2000);
+	} catch {
+		if (window.self === window.top) {
+			releaseHost();
+			window.dispatchEvent(new Event('builder:released'));
+		}
+	}
+});
 registerPWA();

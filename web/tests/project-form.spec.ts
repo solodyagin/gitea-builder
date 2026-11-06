@@ -1,6 +1,7 @@
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 
 test('project pages support direct URLs, refresh, cancellation and browser history', async ({ page, request }) => {
+	page.on('dialog', (dialog) => dialog.accept());
 	await page.goto('/projects/new');
 	await expect(page).toHaveURL(/login/);
 	await page.locator('input[autocomplete="username"]').fill('admin');
@@ -9,8 +10,8 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await expect(page).toHaveURL(/builds/);
 
 	await page.goto('/projects/new');
-	const form = page.locator('form.project-form');
-	await expect(page.getByRole('heading', { name: 'Новый проект', exact: true })).toBeVisible();
+	const form = workspace(page).locator('form.project-form');
+	await expect(workspace(page).getByRole('heading', { name: 'Новый проект', exact: true })).toBeVisible();
 	let saves = 0;
 	page.on('request', (request) => {
 		if (/\/api\/projects(?:\/\d+)?$/.test(request.url()) && ['POST', 'PATCH'].includes(request.method())) saves++;
@@ -23,11 +24,11 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await page.reload();
 	await expect(form.getByLabel('Название', { exact: true })).toHaveValue('');
 	await form.getByLabel('Название', { exact: true }).fill('Cancelled project');
-	await page.getByRole('button', { name: 'К списку проектов' }).click();
+	await workspace(page).getByRole('button', { name: 'К списку проектов' }).click();
 	await expect(page).toHaveURL(/\/projects$/);
 	await page.goBack();
 	await expect(page).toHaveURL(/\/projects\/new$/);
-	await expect(form.getByLabel('Название', { exact: true })).toHaveValue('');
+	await expect(form.getByLabel('Название', { exact: true })).toHaveValue('Cancelled project');
 	await form.getByLabel('Название', { exact: true }).fill('Routed project');
 	await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/routed.git');
 	await form.getByRole('button', { name: 'Создать', exact: true }).click();
@@ -55,11 +56,11 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await form.getByLabel('Название', { exact: true }).fill('Updated routed project');
 	await form.getByLabel('Название', { exact: true }).press('Enter');
 	await expect(page).toHaveURL(/\/projects$/);
-	await expect(page.getByRole('heading', { name: 'Updated routed project', exact: true })).toBeVisible();
+	await expect(workspace(page).getByRole('heading', { name: 'Updated routed project', exact: true })).toBeVisible();
 	expect(saves).toBe(2);
 
 	await page.goto('/projects/2147483647/edit');
-	await expect(page.getByText('Проект не найден или недоступен', { exact: false })).toBeVisible();
+	await expect(workspace(page).getByText('Проект не найден или недоступен', { exact: false })).toBeVisible();
 	await expect(form).toHaveCount(0);
 });
 
@@ -70,9 +71,9 @@ test('build command editor highlights Bash, resizes and preserves the script', a
 	await page.getByRole('button', { name: 'Войти' }).click();
 	await expect(page).toHaveURL(/builds/);
 	await page.goto('/projects/new');
-	const editor = page.getByRole('textbox', { name: 'Команда сборки', exact: true });
-	const box = page.locator('.build-command-editor .cm-editor');
-	const scroller = page.locator('.build-command-editor .cm-scroller');
+	const editor = workspace(page).getByRole('textbox', { name: 'Команда сборки', exact: true });
+	const box = workspace(page).locator('.build-command-editor .cm-editor');
+	const scroller = workspace(page).locator('.build-command-editor .cm-scroller');
 	await expect(editor).toBeVisible();
 	await expect.poll(async () => (await box.boundingBox())!.height).toBe(210);
 	await editor.fill(Array.from({ length: 12 }, () => 'echo "$GIT_BRANCH"').join('\n'));
@@ -89,19 +90,19 @@ test('build command editor highlights Bash, resizes and preserves the script', a
 	await expect(page).toHaveURL(/\/projects\/new$/);
 	await expect(editor).toHaveText('echo test');
 	await editor.press('Tab');
-	await expect(page.locator('input[name="go_proxy"]')).toBeFocused();
-	await page.locator('input[name="go_proxy"]').press('Shift+Tab');
+	await expect(workspace(page).locator('input[name="go_proxy"]')).toBeFocused();
+	await workspace(page).locator('input[name="go_proxy"]').press('Shift+Tab');
 	await expect(editor).toBeFocused();
 
 	const command = '# сборка\nif [ -n "$GIT_BRANCH" ]; then\n  echo "Сборка $GIT_BRANCH"\n\tmake all\nfi\n\n';
 	await editor.fill(command);
 	await expect(editor.locator('.bash-keyword').first()).toBeVisible();
 	await expect(editor.locator('.bash-comment').first()).toHaveText('# сборка');
-	await page.getByLabel('Название', { exact: true }).fill('Bash editor project');
-	await page.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/bash-editor.git');
-	await page.getByRole('button', { name: 'Создать', exact: true }).click();
+	await workspace(page).getByLabel('Название', { exact: true }).fill('Bash editor project');
+	await workspace(page).getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/bash-editor.git');
+	await workspace(page).getByRole('button', { name: 'Создать', exact: true }).click();
 	const save = page.waitForResponse((response) => response.url().endsWith('/api/projects') && response.request().method() === 'POST');
-	await page.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	const response = await save;
 	expect(response.request().postDataJSON().build_command).toBe(command);
 	expect(response.ok()).toBe(true);
@@ -130,18 +131,18 @@ test('deployment commands persist and remain usable in both themes and viewport 
 	await page.getByRole('button', { name: 'Войти' }).click();
 	await expect(page).toHaveURL(/builds/);
 	await page.goto('/projects/new');
-	await page.getByLabel('Название', { exact: true }).fill('Deployment commands project');
-	await page.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/commands.git');
-	await page.getByRole('button', { name: 'Создать', exact: true }).click();
-	await page.getByLabel('Хост', { exact: true }).fill('deploy.example.org');
-	await page.getByLabel('Пользователь', { exact: true }).fill('deploy');
-	await page.getByLabel('Путь', { exact: true }).fill('/opt/app');
-	await page.getByLabel('Systemd-служба', { exact: true }).fill('app.service');
-	await page.getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
-	await expect(page.getByLabel('Автоматически восстановить текущую цель SSH при ошибке')).toBeChecked();
-	const prepare = page.getByLabel('Команды перед запуском службы', { exact: true });
-	const rollback = page.getByLabel('Команды при откате', { exact: true });
-	const timeout = page.getByRole('spinbutton', { name: 'Таймаут команд' });
+	await workspace(page).getByLabel('Название', { exact: true }).fill('Deployment commands project');
+	await workspace(page).getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/commands.git');
+	await workspace(page).getByRole('button', { name: 'Создать', exact: true }).click();
+	await workspace(page).getByLabel('Хост', { exact: true }).fill('deploy.example.org');
+	await workspace(page).getByLabel('Пользователь', { exact: true }).fill('deploy');
+	await workspace(page).getByLabel('Путь', { exact: true }).fill('/opt/app');
+	await workspace(page).getByLabel('Systemd-служба', { exact: true }).fill('app.service');
+	await workspace(page).getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
+	await expect(workspace(page).getByLabel('Автоматически восстановить текущую цель SSH при ошибке')).toBeChecked();
+	const prepare = workspace(page).getByLabel('Команды перед запуском службы', { exact: true });
+	const rollback = workspace(page).getByLabel('Команды при откате', { exact: true });
+	const timeout = workspace(page).getByRole('spinbutton', { name: 'Таймаут команд' });
 	await prepare.fill('./app prepare\nprintf ready');
 	await rollback.fill('./app undo-prepare');
 	await timeout.fill('900');
@@ -149,7 +150,7 @@ test('deployment commands persist and remain usable in both themes and viewport 
 	await rollback.press('Tab');
 	await expect(timeout).toBeFocused();
 	const saved = page.waitForResponse((response) => response.url().endsWith('/api/projects') && response.request().method() === 'POST');
-	await page.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	const response = await saved;
 	expect(response.ok()).toBe(true);
 	const project = await response.json();

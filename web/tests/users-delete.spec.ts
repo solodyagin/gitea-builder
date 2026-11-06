@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 
 test('administrator deletes a user and transfers personal projects', async ({ page, request }) => {
 	await page.goto('/login');
@@ -21,11 +21,13 @@ test('administrator deletes a user and transfers personal projects', async ({ pa
 	expect(createdProject.status()).toBe(200);
 	const project = await createdProject.json();
 	await page.goto('/users');
-	const adminRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'admin', exact: true }) });
+	const adminRow = workspace(page)
+		.getByRole('row')
+		.filter({ has: page.getByRole('cell', { name: 'admin', exact: true }) });
 	await expect(adminRow.getByRole('button', { name: 'Удалить', exact: true })).toBeDisabled();
-	const row = page.getByRole('row').filter({ hasText: user.username });
+	const row = workspace(page).getByRole('row').filter({ hasText: user.username });
 	await row.getByRole('button', { name: 'Удалить', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Удаление пользователя' });
+	const dialog = workspace(page).getByRole('dialog', { name: 'Удаление пользователя' });
 	await expect(dialog).toContainText(user.username);
 	await expect(dialog.getByRole('combobox')).toHaveValue('');
 	await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
@@ -35,9 +37,9 @@ test('administrator deletes a user and transfers personal projects', async ({ pa
 	await dialog.getByRole('button', { name: 'Удалить пользователя', exact: true }).click();
 	await expect(dialog.getByRole('alert')).toContainText('select a new owner');
 	await dialog.getByText('Выберите пользователя', { exact: true }).click();
-	await expect(page.getByRole('option', { name: user.username, exact: true })).toHaveCount(0);
-	await page.getByRole('option', { name: 'admin', exact: true }).click();
-	await expect(page.getByRole('option', { name: 'admin', exact: true })).toBeHidden();
+	await expect(workspace(page).getByRole('option', { name: user.username, exact: true })).toHaveCount(0);
+	await workspace(page).getByRole('option', { name: 'admin', exact: true }).click();
+	await expect(workspace(page).getByRole('option', { name: 'admin', exact: true })).toBeHidden();
 	await expect(dialog.getByRole('alert')).toHaveCount(0);
 	await page.screenshot({ path: 'test-results/users-delete.png', fullPage: true });
 	let releaseDeletion!: () => void;

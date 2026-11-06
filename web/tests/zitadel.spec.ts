@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 
 test('Zitadel login shows a code and opens the workspace after confirmation', async ({ page }) => {
 	await page.route('**/api/auth/providers', (route) => route.fulfill({ json: { zitadel: true } }));
@@ -15,6 +15,7 @@ test('Zitadel login shows a code and opens the workspace after confirmation', as
 		})
 	);
 	await page.route('**/api/auth/zitadel/token', (route) => route.fulfill({ json: { access_token: 'local-session-token' } }));
+	await page.route('**/api/auth/refresh', (route) => route.fulfill({ json: { access_token: 'local-session-token' } }));
 	await page.route('**/api/me', (route) => route.fulfill({ json: { id: 2, username: 'zitadel-user', role: 'viewer' } }));
 	await page.route('**/api/version', (route) => route.fulfill({ json: { version: 'browser-test' } }));
 	await page.route('**/api/builds?*', (route) => route.fulfill({ json: { items: [], next_cursor: '' } }));
@@ -26,7 +27,7 @@ test('Zitadel login shows a code and opens the workspace after confirmation', as
 	await page.screenshot({ path: 'test-results/zitadel-device-login.png', fullPage: true });
 	// Первый опрос выполняется через 5 секунд; ожидание должно учитывать и ответы API.
 	await expect(page).toHaveURL(/\/builds$/, { timeout: 15000 });
-	await expect(page.getByRole('heading', { name: /Сборки/ })).toBeVisible();
+	await expect(workspace(page).getByRole('heading', { name: /Сборки/ })).toBeVisible();
 	expect(await page.evaluate(() => localStorage.getItem('gb_access'))).toBe('local-session-token');
 });
 
@@ -92,8 +93,8 @@ test('administrator submits the exact Zitadel subject without a local password',
 		} else await route.fulfill({ json: { items: saved ? [user] : [] } });
 	});
 	await page.goto('/users');
-	await page.getByRole('button', { name: 'Добавить пользователя', exact: true }).click();
-	const dialog = page.getByRole('dialog');
+	await workspace(page).getByRole('button', { name: 'Добавить пользователя', exact: true }).click();
+	const dialog = workspace(page).getByRole('dialog');
 	await dialog.getByLabel('Имя пользователя').fill(user.username);
 	await dialog.getByRole('button', { name: 'Привязать к Zitadel', exact: true }).click();
 	await dialog.getByLabel('Zitadel User ID (subject)').fill(user.zitadel_subject);
@@ -102,7 +103,7 @@ test('administrator submits the exact Zitadel subject without a local password',
 	await dialog.getByRole('button', { name: 'Сохранить пользователя' }).click();
 	expect((await submission).postDataJSON()).toMatchObject({ username: user.username, zitadel_subject: user.zitadel_subject });
 	await expect(dialog).toBeHidden();
-	await expect(page.getByRole('row').filter({ hasText: user.username })).toBeVisible();
+	await expect(workspace(page).getByRole('row').filter({ hasText: user.username })).toBeVisible();
 });
 
 test('administrator converts a Zitadel account with a new password and explicit local rights', async ({ page }) => {
@@ -117,8 +118,8 @@ test('administrator converts a Zitadel account with a new password and explicit 
 		await route.fulfill({ json: { ...user, zitadel_subject: '', zitadel_issuer: '' } });
 	});
 	await page.goto('/users');
-	await page.getByRole('row').filter({ hasText: user.username }).getByRole('button', { name: 'Изменить' }).click();
-	const dialog = page.getByRole('dialog');
+	await workspace(page).getByRole('row').filter({ hasText: user.username }).getByRole('button', { name: 'Изменить' }).click();
+	const dialog = workspace(page).getByRole('dialog');
 	await expect(dialog.getByLabel('Zitadel User ID (subject)')).toBeDisabled();
 	await expect(dialog.getByRole('combobox')).toBeDisabled();
 	await expect(dialog.getByRole('checkbox', { name: 'Администратор', exact: true })).toHaveCount(0);
@@ -129,13 +130,13 @@ test('administrator converts a Zitadel account with a new password and explicit 
 	await page.screenshot({ path: 'test-results/zitadel-convert-user.png', fullPage: true, animations: 'disabled' });
 	await dialog.getByLabel('Пароль (не менее 12 символов)', { exact: true }).fill('converted-password');
 	await dialog.locator('.el-select').click();
-	await page.getByRole('option', { name: 'Разработчик (developer)' }).click();
+	await workspace(page).getByRole('option', { name: 'Разработчик (developer)' }).click();
 	const submission = page.waitForRequest((request) => request.url().endsWith('/api/users/2') && request.method() === 'PATCH');
 	await dialog.getByRole('button', { name: 'Сохранить пользователя' }).click();
 	const payload = (await submission).postDataJSON();
 	expect(payload).toMatchObject({ zitadel_subject: '', password: 'converted-password', role: 'developer' });
 	await expect(dialog).toBeHidden();
-	await expect(page.getByRole('row').filter({ hasText: user.username })).toContainText('Локальный');
+	await expect(workspace(page).getByRole('row').filter({ hasText: user.username })).toContainText('Локальный');
 });
 
 test('Zitadel user cannot change a local password in settings', async ({ page }) => {
@@ -143,7 +144,7 @@ test('Zitadel user cannot change a local password in settings', async ({ page })
 	await page.route('**/api/me', (route) => route.fulfill({ json: { id: 2, username: 'zitadel-demo', role: 'viewer', zitadel_subject: 'subject' } }));
 	await page.route('**/api/version', (route) => route.fulfill({ json: { version: 'browser-test' } }));
 	await page.goto('/settings');
-	await expect(page.getByRole('heading', { name: 'Вход через Zitadel', exact: true })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Сменить пароль' })).toHaveCount(0);
-	await expect(page.getByLabel('Текущий пароль')).toHaveCount(0);
+	await expect(workspace(page).getByRole('heading', { name: 'Вход через Zitadel', exact: true })).toBeVisible();
+	await expect(workspace(page).getByRole('button', { name: 'Сменить пароль' })).toHaveCount(0);
+	await expect(workspace(page).getByLabel('Текущий пароль')).toHaveCount(0);
 });

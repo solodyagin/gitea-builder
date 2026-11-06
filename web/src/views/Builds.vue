@@ -1,6 +1,6 @@
 <script setup lang="ts">
 	import ProjectIcon from '@/components/ProjectIcon.vue';
-	import { computed, onMounted, reactive, ref, watch } from 'vue';
+	import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 	import { useRouter } from 'vue-router';
 	import { ElMessage } from 'element-plus';
 	import ru from 'element-plus/es/locale/lang/ru';
@@ -8,6 +8,8 @@
 	import { useBuildsStore } from '@/stores/builds';
 	import { useAuthStore } from '@/stores/auth';
 	import { useLive } from '@/composables/live';
+	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
+	import { useUnsavedChanges } from '@/composables/unsavedChanges';
 	import { duration, type Project, type Build } from '@/types';
 	import AppIcon from '@/components/AppIcon.vue';
 	import BuildStatusBadge from '@/components/BuildStatusBadge.vue';
@@ -25,11 +27,18 @@
 	const trigger = ref(false);
 	const triggerProject = ref<number>();
 	const triggering = ref(false);
+	const { beforeClose } = useUnsavedChanges(
+		() => triggerProject.value,
+		() => trigger.value
+	);
 	const filters = reactive({ project_id: '', status: '', environment: '', branch: '', from: '', to: '' });
 
 	// Computed
 	const runnableProjects = computed(() => projects.value.filter(auth.canRun));
 	const running = computed(() => store.items.filter((b) => b.status === 'running').length);
+
+	let loadController: AbortController | undefined;
+	onBeforeUnmount(() => loadController?.abort());
 
 	/** Убирает пустые фильтры и переводит даты в ISO-формат для API. */
 	function params() {
@@ -85,13 +94,25 @@
 		}
 	}
 
+	/** Обновляет доступные проекты без сброса списка сборок, фильтров и пагинации. */
+	async function loadProjects() {
+		loadController?.abort();
+		loadController = new AbortController();
+		const { signal } = loadController;
+		try {
+			const response = await http.get('/projects', { signal });
+			if (!signal.aborted) {
+				projects.value = response.data.items;
+				error.value = '';
+			}
+		} catch (failure) {
+			if (!signal.aborted) error.value = errorText(failure);
+		}
+	}
+	useWorkspaceActivation(loadProjects);
 	onMounted(async () => {
 		await load();
-		try {
-			projects.value = (await http.get('/projects')).data.items;
-		} catch (e) {
-			error.value = errorText(e);
-		}
+		await loadProjects();
 	});
 
 	let debounce: ReturnType<typeof setTimeout>;
@@ -203,7 +224,7 @@
 		<InfiniteScroll v-if="store.more" @load="next"><ElButton :loading="store.busy" @click="next">Загрузить ещё</ElButton></InfiniteScroll>
 		<p v-else-if="store.items.length" class="end-list">Вся история загружена</p>
 	</section>
-	<ElDialog v-model="trigger" title="Запуск сборки" width="440px"
+	<ElDialog :before-close="beforeClose" v-model="trigger" title="Запуск сборки" width="440px"
 		><p>Будет собран последний коммит целевой ветки проекта.</p>
 		<ElSelect v-model="triggerProject" placeholder="Выберите проект" style="width: 100%"
 			><ElOption v-for="p in runnableProjects" :key="p.id" :label="p.name" :value="p.id" /></ElSelect

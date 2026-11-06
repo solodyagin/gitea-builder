@@ -41,4 +41,33 @@ describe('cursor pagination', () => {
 		await stale;
 		expect(store.items.map((b) => b.id)).toEqual([3]);
 	});
+	it('does not duplicate builds or replace live data when the initial page finishes after a live update', async () => {
+		let complete!: (value: unknown) => void;
+		vi.mocked(http.get)
+			.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						complete = resolve;
+					})
+			)
+			.mockResolvedValueOnce({ data: { items: [{ id: 2, status: 'success' }], next_cursor: '' } });
+		const store = useBuildsStore();
+		const loading = store.reset({});
+		await store.update();
+		complete({
+			data: {
+				items: [
+					{ id: 2, status: 'pending' },
+					{ id: 1, status: 'failed' },
+				],
+				next_cursor: '1',
+			},
+		});
+		await loading;
+		expect(store.items.map((build) => [build.id, build.status])).toEqual([
+			[2, 'success'],
+			[1, 'failed'],
+		]);
+		expect(store.cursor).toBe('1');
+	});
 });

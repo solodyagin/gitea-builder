@@ -10,3 +10,8 @@ export const test = base.extend({
 		await use({ ...extraHTTPHeaders, 'X-Forwarded-For': `10.${bytes[0]}.${bytes[1]}.${bytes[2]}` });
 	},
 });
+
+/** Возвращает содержимое выбранной вкладки; меню и полоса вкладок остаются в page. */
+export function workspace(page: import('@playwright/test').Page) {
+	return page.frameLocator('.workspace-frame:visible');
+}

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 
 test('build artifacts download individual files and ZIP with authentication', async ({ page }) => {
 	await page.goto('/login');
@@ -34,8 +34,8 @@ test('build artifacts download individual files and ZIP with authentication', as
 		return route.fulfill({ contentType: 'application/zip', body: archive });
 	});
 	await page.goto('/builds/920001');
-	await expect(page.getByRole('heading', { name: 'Артефакты', exact: true })).toBeVisible();
-	const artifacts = page.locator('.build-artifacts');
+	await expect(workspace(page).getByRole('heading', { name: 'Артефакты', exact: true })).toBeVisible();
+	const artifacts = workspace(page).locator('.build-artifacts');
 	const fileRow = artifacts.getByRole('row').filter({ hasText: 'nested/данные.txt' });
 	await expect(artifacts.getByRole('columnheader', { name: 'Файл', exact: true })).toBeVisible();
 	await expect(artifacts.getByRole('columnheader', { name: 'Размер', exact: true })).toBeVisible();
@@ -46,18 +46,18 @@ test('build artifacts download individual files and ZIP with authentication', as
 	await expect(artifacts.getByRole('row').filter({ hasText: 'empty' }).getByRole('cell', { name: '0 Б', exact: true })).toBeVisible();
 	await expect(artifacts.getByRole('row').filter({ hasText: 'long-name-' }).getByRole('cell', { name: '1,2 МБ', exact: true })).toBeVisible();
 	const singlePromise = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Скачать nested/данные.txt', exact: true }).click();
+	await workspace(page).getByRole('button', { name: 'Скачать nested/данные.txt', exact: true }).click();
 	const single = await singlePromise;
 	expect(single.suggestedFilename()).toBe('данные.txt');
 	expect(await readFile((await single.path())!, 'utf8')).toBe('hello');
 	const archivePromise = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Скачать всё ZIP' }).click();
+	await workspace(page).getByRole('button', { name: 'Скачать всё ZIP' }).click();
 	const zip = await archivePromise;
 	expect(zip.suggestedFilename()).toBe('build-920001-artifacts.zip');
 	expect(await readFile((await zip.path())!)).toEqual(archive);
 	await page.screenshot({ path: 'test-results/build-artifacts.png', fullPage: true });
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect(page.getByRole('heading', { name: 'Артефакты', exact: true })).toBeVisible();
+	await expect(workspace(page).getByRole('heading', { name: 'Артефакты', exact: true })).toBeVisible();
 	await expect(fileRow.locator('.artifact-file')).toBeVisible();
 	const longFile = artifacts.locator('.artifact-file > span').filter({ hasText: 'long-name-' });
 	await expect(longFile).toBeVisible();

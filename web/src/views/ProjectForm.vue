@@ -13,6 +13,9 @@
 	import type { Environments, HealthCheck } from '@/types';
 	import type { Project, DeployServer, DeployTarget } from '@/types';
 	import { useAuthStore } from '@/stores/auth';
+	import { useUnsavedChanges } from '@/composables/unsavedChanges';
+	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
+	import { requestHost, workspaceHost } from '@/workspace/bridge';
 
 	const auth = useAuthStore();
 	const servers = ref<DeployServer[]>([]);
@@ -23,6 +26,7 @@
 	const ready = ref(false);
 	const authorized = computed(() => (project.value ? auth.canManage(project.value) : !route.params.id && auth.canCreateProjects));
 	let controller: AbortController | undefined;
+	let serversGeneration = 0;
 	const busy = ref(false);
 	const iconLoading = ref(false);
 	const error = ref('');
@@ -65,6 +69,10 @@
 		clear_git_credentials: false,
 	});
 	const form = ref(defaults());
+	const { markSaved } = useUnsavedChanges(
+		() => form.value,
+		() => ready.value && authorized.value
+	);
 	const formRef = ref<FormInstance>();
 	const rules: FormRules = {
 		name: [{ required: true, message: 'Введите название проекта', trigger: 'blur' }],
@@ -165,7 +173,9 @@
 			if (id) await http.patch(`/projects/${id}`, data, { signal });
 			else await http.post('/projects', data, { signal });
 			if (signal.aborted) return;
-			await router.push('/projects');
+			markSaved();
+			if (workspaceHost()) await requestHost({ type: 'saved', path: '/projects' });
+			else await router.push('/projects');
 			ElMessage.success('Проект сохранён');
 		} catch (failure) {
 			if (!signal.aborted) error.value = errorText(failure);
@@ -173,6 +183,20 @@
 			if (!signal.aborted) busy.value = false;
 		}
 	}
+
+	/** Обновляет назначения после посещения настроек, сохраняя введённые поля проекта. */
+	async function refreshServers() {
+		if (!ready.value || !authorized.value || !controller) return;
+		const currentController = controller;
+		const generation = ++serversGeneration;
+		try {
+			const { data } = await http.get<{ items: DeployServer[] }>('/deploy-servers', { signal: currentController.signal });
+			if (generation === serversGeneration && controller === currentController && !currentController.signal.aborted) servers.value = data.items;
+		} catch (failure) {
+			if (generation === serversGeneration && controller === currentController && !currentController.signal.aborted) error.value = errorText(failure);
+		}
+	}
+	useWorkspaceActivation(refreshServers);
 
 	watch(() => route.path, load, { immediate: true });
 	onBeforeUnmount(() => {

@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 
 /** Входит в изолированный сервер для административных сценариев хранилища. */
 async function login(page: import('@playwright/test').Page) {
@@ -40,16 +40,16 @@ test('administrator previews storage and explicitly confirms cleanup', async ({ 
 		return route.fulfill({ json: { ...report, dry_run: false, freed_bytes: 2048 } });
 	});
 	await page.goto('/settings');
-	await expect(page.getByRole('heading', { name: 'Хранение и место на диске' })).toBeVisible();
-	await expect(page.getByText('Достигнут лимит хранения или мало свободного места.', { exact: false })).toBeVisible();
-	await page.getByRole('button', { name: 'Выполнить очистку' }).click();
-	await page.getByRole('button', { name: 'Отмена', exact: true }).click();
+	await expect(workspace(page).getByRole('heading', { name: 'Хранение и место на диске' })).toBeVisible();
+	await expect(workspace(page).getByText('Достигнут лимит хранения или мало свободного места.', { exact: false })).toBeVisible();
+	await workspace(page).getByRole('button', { name: 'Выполнить очистку' }).click();
+	await workspace(page).getByRole('button', { name: 'Отмена', exact: true }).click();
 	expect(cleanups).toBe(0);
-	await page.getByRole('button', { name: 'Выполнить очистку' }).click();
-	await page.getByRole('button', { name: 'Очистить', exact: true }).click();
-	await expect(page.getByText('Удалено: 2 комплектов артефактов', { exact: false })).toBeVisible();
+	await workspace(page).getByRole('button', { name: 'Выполнить очистку' }).click();
+	await workspace(page).getByRole('button', { name: 'Очистить', exact: true }).click();
+	await expect(workspace(page).getByText('Удалено: 2 комплектов артефактов', { exact: false })).toBeVisible();
 	expect(cleanups).toBe(1);
-	await page.getByRole('heading', { name: 'Хранение и место на диске' }).scrollIntoViewIfNeeded();
+	await workspace(page).getByRole('heading', { name: 'Хранение и место на диске' }).scrollIntoViewIfNeeded();
 	await page.screenshot({ path: 'test-results/storage-settings.png', fullPage: true });
 	await page.setViewportSize({ width: 390, height: 844 });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -89,14 +89,14 @@ test('release pin changes protection and expired artifacts cannot be deployed', 
 		return route.fulfill({ json: { pinned } });
 	});
 	await page.goto('/builds/910001');
-	await expect(page.getByText('Артефакты удалены по политике хранения', { exact: true })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Откатить к этому релизу' })).toHaveCount(1);
-	await page.getByRole('button', { name: 'Закрепить релиз', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Снять закрепление' })).toBeVisible();
-	await expect(page.getByText('Закреплён: артефакты защищены от очистки')).toBeVisible();
+	await expect(workspace(page).getByText('Артефакты удалены по политике хранения', { exact: true })).toBeVisible();
+	await expect(workspace(page).getByRole('button', { name: 'Откатить к этому релизу' })).toHaveCount(1);
+	await workspace(page).getByRole('button', { name: 'Закрепить релиз', exact: true }).click();
+	await expect(workspace(page).getByRole('button', { name: 'Снять закрепление' })).toBeVisible();
+	await expect(workspace(page).getByText('Закреплён: артефакты защищены от очистки')).toBeVisible();
 	await page.screenshot({ path: 'test-results/pinned-release.png', fullPage: true });
-	await page.getByRole('button', { name: 'Снять закрепление' }).click();
-	await expect(page.getByRole('button', { name: 'Закрепить релиз', exact: true })).toBeVisible();
+	await workspace(page).getByRole('button', { name: 'Снять закрепление' }).click();
+	await expect(workspace(page).getByRole('button', { name: 'Закрепить релиз', exact: true })).toBeVisible();
 });
 
 test('expired logs show retention notice without opening a log stream', async ({ page }) => {
@@ -122,6 +122,6 @@ test('expired logs show retention notice without opening a log stream', async ({
 		return route.fulfill({ status: 410, json: { error: 'logs expired' } });
 	});
 	await page.goto('/builds/920001');
-	await expect(page.getByText('Логи удалены по политике хранения', { exact: true })).toBeVisible();
+	await expect(workspace(page).getByText('Логи удалены по политике хранения', { exact: true })).toBeVisible();
 	expect(logRequests).toBe(0);
 });

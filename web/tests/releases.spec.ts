@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, workspace } from './fixtures';
 
 /** Входит в изолированный тестовый сервер под администратором. */
 async function login(page: import('@playwright/test').Page) {
@@ -20,9 +20,9 @@ test('project saves optional application checks and automatic rollback', async (
 	expect(response.status()).toBe(200);
 	const project = await response.json();
 	await page.goto('/projects');
-	const row = page.locator('article.project-card').filter({ hasText: 'Health settings' });
+	const row = workspace(page).locator('article.project-card').filter({ hasText: 'Health settings' });
 	await row.getByRole('button', { name: 'Настроить' }).click();
-	const form = page.locator('form.project-form');
+	const form = workspace(page).locator('form.project-form');
 	await form.getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
 	await form.getByText('Проверять HTTP-готовность приложения', { exact: true }).click();
 	await form.getByLabel('URL проверки (запрос с сервера Builder)').fill('http://app.internal:3001/health');
@@ -87,16 +87,16 @@ test('release history shows partial deployment and queues selected rollback', as
 		return route.fulfill({ status: 202, json: { build_id: 900002, duplicate: false } });
 	});
 	await page.goto('/builds/900001');
-	await expect(page.getByRole('heading', { name: 'Релизы SSH' })).toBeVisible();
-	await expect(page.getByText('Восстановлена прежняя версия', { exact: false })).toBeVisible();
+	await expect(workspace(page).getByRole('heading', { name: 'Релизы SSH' })).toBeVisible();
+	await expect(workspace(page).getByText('Восстановлена прежняя версия', { exact: false })).toBeVisible();
 	await page.screenshot({ path: 'test-results/release-history.png', fullPage: true });
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.getByText('Артефакты и SHA-256', { exact: true }).last().click();
+	await workspace(page).getByText('Артефакты и SHA-256', { exact: true }).last().click();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 	await page.screenshot({ path: 'test-results/release-history-mobile.png', fullPage: true });
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.getByRole('button', { name: 'Откатить к этому релизу' }).click();
-	await page.getByRole('button', { name: 'Развернуть', exact: true }).click();
+	await workspace(page).getByRole('button', { name: 'Откатить к этому релизу' }).click();
+	await workspace(page).getByRole('button', { name: 'Развернуть', exact: true }).click();
 	await expect(page).toHaveURL(/builds\/900002$/);
 	expect(queued).toBe(true);
 });

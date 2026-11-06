@@ -1,9 +1,10 @@
 <script setup lang="ts">
 	import ProjectIcon from '@/components/ProjectIcon.vue';
 	import AppIcon from '@/components/AppIcon.vue';
-	import { onMounted, ref } from 'vue';
+	import { onBeforeUnmount, onMounted, ref } from 'vue';
 	import { ElMessage, ElMessageBox } from 'element-plus';
 	import { http, errorText } from '@/api';
+	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
 	import type { Project, DeployServer } from '@/types';
 	import { useAuthStore } from '@/stores/auth';
 
@@ -13,13 +14,24 @@
 	const error = ref('');
 	const origin = location.origin;
 
+	let loadController: AbortController | undefined;
+	onBeforeUnmount(() => loadController?.abort());
+
 	/** Загружает доступные проекты и серверы для подписей карточек. */
 	async function load() {
+		loadController?.abort();
+		loadController = new AbortController();
+		const { signal } = loadController;
 		try {
-			projects.value = (await http.get('/projects')).data.items;
-			servers.value = (await http.get('/deploy-servers')).data.items;
+			const projectResponse = await http.get('/projects', { signal });
+			const serverResponse = await http.get('/deploy-servers', { signal });
+			if (!signal.aborted) {
+				projects.value = projectResponse.data.items;
+				servers.value = serverResponse.data.items;
+				error.value = '';
+			}
 		} catch (failure) {
-			error.value = errorText(failure);
+			if (!signal.aborted) error.value = errorText(failure);
 		}
 	}
 
@@ -34,6 +46,7 @@
 		}
 	}
 
+	useWorkspaceActivation(load);
 	onMounted(load);
 </script>
 

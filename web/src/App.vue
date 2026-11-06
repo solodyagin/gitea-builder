@@ -1,10 +1,14 @@
 <script setup lang="ts">
-	import { ref, watch } from 'vue';
+	import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
 	import { useAuthStore } from '@/stores/auth';
-	import { http } from '@/api';
+	import { http, endSession } from '@/api';
+	import { ElMessage } from 'element-plus';
 	import OfflineScreen from '@/components/OfflineScreen.vue';
 	import AppIcon from '@/components/AppIcon.vue';
+	import WorkspaceTabs from '@/components/WorkspaceTabs.vue';
+	import { releaseHost, requestHost, workspaceHost } from '@/workspace/bridge';
+	import { confirmDiscard, discardChanges } from '@/composables/unsavedChanges';
 
 	// Composables
 	const route = useRoute();
@@ -13,6 +17,73 @@
 
 	// Refs
 	const version = ref('');
+	const childMode = computed(() => window.self !== window.top || route.meta?.detached === true);
+	const managed = ref(!!workspaceHost());
+	const returning = ref(false);
+	let hostTimer: ReturnType<typeof setInterval> | undefined;
+	let checkingHost = false;
+
+	/** Возвращает окно во вкладки только после подтверждения потери несохранённых данных. */
+	async function returnToWorkspace() {
+		if (returning.value || !confirmDiscard()) return;
+		returning.value = true;
+		clearInterval(hostTimer);
+		try {
+			await requestHost({ type: 'return' });
+			discardChanges();
+			window.close();
+		} catch {
+			releaseHost();
+			managed.value = false;
+			ElMessage.warning('Родительское окно недоступно. Страница продолжает работать самостоятельно.');
+		} finally {
+			returning.value = false;
+		}
+	}
+
+	/** Очищает локальное состояние и показывает вход после завершения общей сессии. */
+	function sessionEnded() {
+		discardChanges();
+		auth.user = null;
+		void router.replace('/login');
+	}
+	/** Следует завершению сессии из другого документа того же origin. */
+	function storageChanged(event: StorageEvent) {
+		if ((event.key === 'gb_access' || event.key === null) && event.newValue === null && localStorage.getItem('gb_access') === null) endSession();
+	}
+	/** Убирает действие возврата после разрыва связи с оболочкой. */
+	function released() {
+		managed.value = false;
+		clearInterval(hostTimer);
+	}
+	/** Проверяет принадлежность окна после F5 родителя, даже если браузер потерял pagehide-сообщение. */
+	async function checkHost() {
+		if (checkingHost || !managed.value) return;
+		checkingHost = true;
+		try {
+			await requestHost({ type: 'ping' }, 2000);
+		} catch {
+			releaseHost();
+			released();
+		} finally {
+			checkingHost = false;
+		}
+	}
+	onMounted(() => {
+		window.addEventListener('builder:logout', sessionEnded);
+		window.addEventListener('storage', storageChanged);
+		window.addEventListener('builder:released', released);
+		if (route.meta?.detached && managed.value)
+			hostTimer = setInterval(() => {
+				void checkHost();
+			}, 1000);
+	});
+	onBeforeUnmount(() => {
+		clearInterval(hostTimer);
+		window.removeEventListener('builder:logout', sessionEnded);
+		window.removeEventListener('storage', storageChanged);
+		window.removeEventListener('builder:released', released);
+	});
 
 	// Consts
 	const appTitle = import.meta.env.VITE_APP_TITLE;
@@ -22,7 +93,7 @@
 		() => auth.user?.id,
 		async (userID, _previousUserID, onCleanup) => {
 			version.value = '';
-			if (userID == null) return;
+			if (userID == null || childMode.value) return;
 			let active = true;
 			onCleanup(() => {
 				active = false;
@@ -47,7 +118,14 @@
 <template>
 	<OfflineScreen />
 	<RouterView v-if="route.path === '/login'" />
-	<div v-else class="shell">
+	<div v-else-if="childMode" class="workspace-child">
+		<div v-if="route.meta.detached" class="workspace-window-toolbar">
+			<ElButton v-if="managed" :loading="returning" @click="returnToWorkspace"><AppIcon name="left" /> Вернуть во вкладки</ElButton>
+			<RouterLink v-else to="/builds" target="_blank" rel="noopener">Открыть Gitea Builder</RouterLink>
+		</div>
+		<RouterView />
+	</div>
+	<div v-else class="shell workspace-shell">
 		<aside class="sidebar">
 			<RouterLink class="brand" to="/builds">
 				<img class="brand-mark" src="/favicon.svg" alt="" width="32" height="32" />
@@ -75,8 +153,8 @@
 				<span class="version">SELF-HOSTED · {{ version || 'Версия недоступна' }}</span>
 			</div>
 		</aside>
-		<main class="main">
-			<RouterView />
+		<main class="main workspace-main">
+			<WorkspaceTabs />
 		</main>
 	</div>
 </template>

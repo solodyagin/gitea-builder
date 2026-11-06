@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
-import { http, refreshToken } from '@/api';
+import { http, refreshToken, endSession } from '@/api';
 import type { User, Project, Build } from '@/types';
 
 /** Хранит текущего пользователя и доступные ему действия в интерфейсе. */
@@ -51,7 +51,7 @@ export const useAuthStore = defineStore('auth', () => {
 		try {
 			await http.post('/auth/logout');
 		} finally {
-			localStorage.removeItem('gb_access');
+			endSession();
 			user.value = null;
 		}
 	}

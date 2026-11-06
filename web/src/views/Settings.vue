@@ -1,9 +1,10 @@
 <script setup lang="ts">
 	import { ref } from 'vue';
 	import { useRouter } from 'vue-router';
-	import { http, errorText } from '@/api';
+	import { http, errorText, endSession } from '@/api';
 	import { useAuthStore } from '@/stores/auth';
-	import { useTheme } from '@/composables/theme.ts';
+	import { useTheme } from '@/composables/theme';
+	import { useUnsavedChanges } from '@/composables/unsavedChanges';
 	import DeployServers from '@/components/DeployServers.vue';
 	import StorageSettings from '@/components/StorageSettings.vue';
 
@@ -13,6 +14,7 @@
 	const password = ref('');
 	const error = ref('');
 	const busy = ref(false);
+	useUnsavedChanges(() => ({ current: current.value, password: password.value }));
 	const router = useRouter();
 
 	/** Меняет пароль и переводит пользователя на вход после отзыва сессий. */
@@ -23,7 +25,7 @@
 				current_password: current.value,
 				new_password: password.value,
 			});
-			localStorage.removeItem('gb_access');
+			endSession();
 			await router.push('/login');
 		} catch (e) {
 			error.value = errorText(e);
@@ -44,7 +46,7 @@
 
 		<div class="settings-card">
 			<h2>Внешний вид</h2>
-			<ElSwitch v-model="dark" active-text="Тёмная тема" />
+			<ElSwitch v-model="dark" aria-label="Тёмная тема" active-text="Тёмная тема" />
 		</div>
 
 		<div v-if="!auth.user?.zitadel_subject" class="settings-card">
