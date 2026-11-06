@@ -28,7 +28,13 @@ export interface HealthCheck {
 	successes: number;
 }
 
-export interface DeployTarget {
+export interface DeployCommands {
+	pre_start_command?: string;
+	rollback_command?: string;
+	command_timeout_seconds?: number;
+}
+
+export interface DeployTarget extends DeployCommands {
 	health_check?: HealthCheck | null;
 	server_id: number;
 	artifact: string;
@@ -48,7 +54,7 @@ export interface Environments {
 	production: EnvironmentConfig;
 }
 
-export interface Project {
+export interface Project extends DeployCommands {
 	icon: string;
 	environments?: Environments | null;
 	git_credentials_configured?: boolean;

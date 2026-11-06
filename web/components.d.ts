@@ -15,6 +15,7 @@ declare module 'vue' {
     BuildArtifacts: typeof import('./src/components/BuildArtifacts.vue')['default']
     BuildCommandEditor: typeof import('./src/components/BuildCommandEditor.vue')['default']
     BuildStatusBadge: typeof import('./src/components/BuildStatusBadge.vue')['default']
+    DeployCommandsEditor: typeof import('./src/components/DeployCommandsEditor.vue')['default']
     DeployServers: typeof import('./src/components/DeployServers.vue')['default']
     DeployTargetsEditor: typeof import('./src/components/DeployTargetsEditor.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
+	"strings"
 	"time"
 
 	"gitea-builder/internal/storage"
@@ -12,6 +14,8 @@ import (
 
 type ReleaseClient interface {
 	RollingClient
+	CheckBash(context.Context, storage.Project) error
+	RunScript(context.Context, storage.Project, string, string, time.Duration, io.Writer, io.Writer) error
 	Upload(context.Context, storage.Project, string, io.Writer) error
 	BackupFiles(context.Context, storage.Project, string, string) (*Backup, error)
 }
@@ -19,6 +23,18 @@ type ReleaseClient interface {
 // DeployRelease обновляет цели по порядку и сохраняет результат каждой; при сбое следующие цели не трогает.
 // Автоматический откат восстанавливает только текущую цель, включая отмену, с отдельным таймаутом.
 func DeployRelease(ctx context.Context, client ReleaseClient, targets []storage.ResolvedTarget, dir string, autoRollback bool, report func(int, string) error, stdout, stderr io.Writer) error {
+	// Проверяем весь план до первой остановки, включая цели с командами в конце списка.
+	for index := range targets {
+		target := &targets[index].Target
+		if err := storage.ValidateDeployCommands(target.PreStartCommand, target.RollbackCommand, target.CommandTimeoutSeconds, autoRollback); err != nil {
+			return err
+		}
+		if strings.TrimSpace(target.PreStartCommand) != "" {
+			if err := client.CheckBash(ctx, targets[index].Project); err != nil {
+				return fmt.Errorf("target %d: Bash unavailable: %w", index+1, err)
+			}
+		}
+	}
 	for index, target := range targets {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -56,6 +72,12 @@ func deployReleaseTarget(ctx context.Context, client ReleaseClient, target stora
 	}
 	var backup *Backup
 	stopped, mutated := false, false
+	commandStarted := false
+	directory := target.Project.DeployPath
+	if target.Target.Artifact != "" {
+		directory = path.Dir(directory)
+	}
+	commandTimeout := storage.CommandTimeout(target.Target.CommandTimeoutSeconds)
 	// Восстановление не использует отменённый контекст и завершается до перехода очереди к следующей сборке.
 	defer func() {
 		if backup != nil {
@@ -72,7 +94,11 @@ func deployReleaseTarget(ctx context.Context, client ReleaseClient, target stora
 		if resultErr == nil {
 			return
 		}
-		cleanup, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+		recoveryTimeout := 120 * time.Second
+		if commandStarted {
+			recoveryTimeout += commandTimeout
+		}
+		cleanup, cancel := context.WithTimeout(context.Background(), recoveryTimeout)
 		defer cancel()
 		if proxy != nil {
 			if err := client.HAProxyState(cleanup, target.Proxy, *proxy, "maint", stdout); err != nil {
@@ -85,6 +111,13 @@ func deployReleaseTarget(ctx context.Context, client ReleaseClient, target stora
 			if err := client.Service(cleanup, target.Project, "stop", stdout, stderr); err != nil {
 				resultErr = errors.Join(resultErr, fmt.Errorf("rollback stop failed: %w", err))
 				return
+			}
+			if commandStarted {
+				fmt.Fprintln(stdout, "Running rollback commands")
+				if err := client.RunScript(cleanup, target.Project, directory, target.Target.RollbackCommand, commandTimeout, stdout, stderr); err != nil {
+					resultErr = errors.Join(resultErr, fmt.Errorf("rollback commands failed: %w", err))
+					return
+				}
 			}
 			if err := backup.Restore(cleanup); err != nil {
 				resultErr = errors.Join(resultErr, fmt.Errorf("rollback files failed: %w", err))
@@ -136,6 +169,13 @@ func deployReleaseTarget(ctx context.Context, client ReleaseClient, target stora
 	}
 	if resultErr != nil {
 		return status, resultErr
+	}
+	if strings.TrimSpace(target.Target.PreStartCommand) != "" {
+		commandStarted = true // Потерянный ответ не исключает частично выполненный скрипт.
+		fmt.Fprintln(stdout, "Running commands before service start")
+		if err := client.RunScript(ctx, target.Project, directory, target.Target.PreStartCommand, commandTimeout, stdout, stderr); err != nil {
+			return status, fmt.Errorf("pre-start commands failed: %w", err)
+		}
 	}
 	if err := client.Service(ctx, target.Project, "start", stdout, stderr); err != nil {
 		return status, err

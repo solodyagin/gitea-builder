@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import type { DeployTarget, DeployServer } from '@/types';
 	import HealthCheckEditor from '@/components/HealthCheckEditor.vue';
@@ -41,6 +42,11 @@
 			<ElFormItem label="Systemd-служба">
 				<ElInput v-model="target.service_name" placeholder="myapp@3001.service" />
 			</ElFormItem>
+			<DeployCommandsEditor
+				v-model:pre-start-command="target.pre_start_command"
+				v-model:rollback-command="target.rollback_command"
+				v-model:command-timeout-seconds="target.command_timeout_seconds"
+			/>
 			<HealthCheckEditor v-model="target.health_check" />
 			<ElFormItem>
 				<ElCheckbox v-model="target.rootless">Использовать systemctl --user</ElCheckbox>

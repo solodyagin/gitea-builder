@@ -10,9 +10,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gitea-builder/internal/storage"
 )
+
+func (recorder *releaseRecorder) CheckBash(context.Context, storage.Project) error { return nil }
+func (recorder *releaseRecorder) RunScript(context.Context, storage.Project, string, string, time.Duration, io.Writer, io.Writer) error {
+	return nil
+}
 
 type releaseRecorder struct {
 	rollingRecorder

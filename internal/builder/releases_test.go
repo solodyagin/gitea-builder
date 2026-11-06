@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gitea-builder/internal/config"
 	"gitea-builder/internal/deployer"
@@ -17,7 +18,16 @@ import (
 	"gitea-builder/internal/testutil"
 )
 
-type releaseFake struct{ uploads int }
+type releaseFake struct {
+	uploads int
+	scripts []string
+}
+
+func (fake *releaseFake) CheckBash(context.Context, storage.Project) error { return nil }
+func (fake *releaseFake) RunScript(_ context.Context, _ storage.Project, _, script string, _ time.Duration, _, _ io.Writer) error {
+	fake.scripts = append(fake.scripts, script)
+	return nil
+}
 
 func (fake *releaseFake) Service(context.Context, storage.Project, string, io.Writer, io.Writer) error {
 	return nil
@@ -53,6 +63,7 @@ func TestReleaseRollbackSkipsDockerBuildAndVerifiesDestinations(t *testing.T) {
 	project.DeployPort = 22
 	project.DeployUser = "deploy"
 	project.ServiceName = "app.service"
+	project.PreStartCommand, project.RollbackCommand, project.AutoRollback = "initial prepare", "undo", true
 	if err := db.Save(&project).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -98,6 +109,7 @@ func TestReleaseRollbackSkipsDockerBuildAndVerifiesDestinations(t *testing.T) {
 	if release.Status != "success" || release.Targets[0].Status != "success" || len(release.Artifacts) != 1 {
 		t.Fatal(release)
 	}
+	project.PreStartCommand = "current prepare"
 	rollback := storage.Build{ProjectID: project.ID, Project: project, Ref: "main", CommitSHA: build.CommitSHA, Status: "running", Priority: "normal", SourceReleaseID: &release.ID}
 	if err := db.Omit("Project").Create(&rollback).Error; err != nil {
 		t.Fatal(err)
@@ -108,8 +120,8 @@ func TestReleaseRollbackSkipsDockerBuildAndVerifiesDestinations(t *testing.T) {
 	if err := runner.Run(context.Background(), rollback); err != nil {
 		t.Fatal(err)
 	}
-	if fake.uploads != 2 {
-		t.Fatal("expected original and rollback deployments", fake.uploads)
+	if fake.uploads != 2 || strings.Join(fake.scripts, ",") != "initial prepare,current prepare" {
+		t.Fatal("expected original and rollback deployments with current commands", fake.uploads, fake.scripts)
 	}
 	var deployed storage.Release
 	if err := db.Where("build_id = ?", rollback.ID).First(&deployed).Error; err != nil {
@@ -148,6 +160,12 @@ func TestPromotionUsesStagingArtifactsAndProductionPlanWithoutDocker(t *testing.
 		Staging:    storage.EnvironmentConfig{DeployTargets: []storage.DeployTarget{{ServerID: server.ID, Artifact: "app", DeployPath: "/opt/staging/app", ServiceName: "stage-app"}}},
 		Production: storage.EnvironmentConfig{DeployTargets: []storage.DeployTarget{{ServerID: server.ID, Artifact: "app", DeployPath: "/opt/production/app", ServiceName: "prod-app"}}},
 	}
+	project.Environments.Staging.AutoRollback = true
+	project.Environments.Production.AutoRollback = true
+	project.Environments.Staging.DeployTargets[0].PreStartCommand = "staging prepare"
+	project.Environments.Staging.DeployTargets[0].RollbackCommand = "staging undo"
+	project.Environments.Production.DeployTargets[0].PreStartCommand = "production prepare"
+	project.Environments.Production.DeployTargets[0].RollbackCommand = "production undo"
 	project.BuildCommand = "exit 77"
 	project.GitCredentials = "unavailable-git-credentials"
 	if err := db.Save(&project).Error; err != nil {
@@ -205,7 +223,7 @@ func TestPromotionUsesStagingArtifactsAndProductionPlanWithoutDocker(t *testing.
 	}
 	var skipped int64
 	db.Model(&storage.Step{}).Where("build_id = ? AND status = ?", promotion.ID, "skipped").Count(&skipped)
-	if skipped != 7 || fake.uploads != 2 {
+	if skipped != 7 || fake.uploads != 2 || strings.Join(fake.scripts, ",") != "staging prepare,production prepare" {
 		t.Fatal("promotion rebuilt or redeployed staging", skipped, fake.uploads)
 	}
 	// Повторный деплой production использует его собственную историю и исходные артефакты staging.

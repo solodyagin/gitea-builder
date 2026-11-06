@@ -34,6 +34,10 @@ type DeployServer struct {
 
 // DeployTarget is one ordered rolling deployment. Paths name files, not directories.
 type DeployTarget struct {
+	PreStartCommand       string `json:"pre_start_command"`
+	RollbackCommand       string `json:"rollback_command"`
+	CommandTimeoutSeconds int    `json:"command_timeout_seconds"`
+
 	HealthCheck *HealthCheck   `json:"health_check,omitempty"`
 	ServerID    uint           `json:"server_id"`
 	Artifact    string         `json:"artifact"`
@@ -52,6 +56,10 @@ type HAProxyTarget struct {
 }
 
 type Project struct {
+	PreStartCommand       string `json:"pre_start_command" gorm:"not null;default:''"`
+	RollbackCommand       string `json:"rollback_command" gorm:"not null;default:''"`
+	CommandTimeoutSeconds int    `json:"command_timeout_seconds" gorm:"not null;default:300"`
+
 	Icon           string         `json:"icon" gorm:"not null;default:''"`
 	GoProxy        string         `json:"go_proxy" gorm:"not null;default:''"`
 	GoNoProxy      string         `json:"go_no_proxy" gorm:"not null;default:''"`

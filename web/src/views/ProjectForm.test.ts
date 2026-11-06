@@ -5,6 +5,7 @@ import { ElForm, ElOption, ElSelect } from 'element-plus';
 import { http } from '@/api';
 import ProjectForm from '@/views/ProjectForm.vue';
 import Projects from '@/views/Projects.vue';
+import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
 import ProjectIconEditor from '@/components/ProjectIconEditor.vue';
 
@@ -33,7 +34,7 @@ vi.mock('@/api', () => ({
 	errorText: (error: Error) => error.message,
 }));
 const auth = vi.hoisted(() => ({ isAdmin: true, canCreateProjects: true, canManage: vi.fn<() => boolean>(() => true), user: { id: 3 } }));
-vi.mock('../stores/auth', () => ({ useAuthStore: () => auth }));
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }));
 
 let wrapper: ReturnType<typeof mount>;
 let router: ReturnType<typeof createRouter>;
@@ -94,6 +95,36 @@ describe('project routes and form', () => {
 	});
 
 	afterEach(() => wrapper.unmount());
+
+	it('saves and reloads multiline deployment commands', async () => {
+		await openProject();
+		const fields = wrapper.getComponent(DeployCommandsEditor).findAll('textarea');
+		await fields[0]!.setValue('./app prepare\nprintf ready');
+		await fields[1]!.setValue('./app undo');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith(
+			'/projects/7',
+			expect.objectContaining({ pre_start_command: './app prepare\nprintf ready', rollback_command: './app undo', command_timeout_seconds: 300 }),
+			expect.anything()
+		);
+		await openProject();
+		const reloaded = wrapper.getComponent(DeployCommandsEditor).findAll('textarea');
+		expect((reloaded[0]!.element as HTMLTextAreaElement).value).toBe('./app prepare\nprintf ready');
+		expect((reloaded[1]!.element as HTMLTextAreaElement).value).toBe('./app undo');
+	});
+
+	it('clears hidden SSH commands when saving an S3 destination', async () => {
+		project.pre_start_command = 'prepare';
+		project.rollback_command = 'undo';
+		project.auto_rollback = true;
+		await openProject();
+		await chooseServer(2);
+		expect(wrapper.findComponent(DeployCommandsEditor).exists()).toBe(false);
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ deploy_server_id: 2, pre_start_command: '', rollback_command: '' }), expect.anything());
+	});
 
 	it('saves icons with the form and discards unsaved changes', async () => {
 		project.icon = 'data:image/png;base64,initial';

@@ -17,6 +17,17 @@ import (
 
 // ValidateProject проверяет параметры проекта и заполняет значения по умолчанию.
 func ValidateProject(project *storage.Project) error {
+	if project.Environments == nil && len(project.DeployTargets) == 0 {
+		if err := storage.ValidateDeployCommands(project.PreStartCommand, project.RollbackCommand, project.CommandTimeoutSeconds, project.AutoRollback); err != nil {
+			return err
+		}
+		if project.CommandTimeoutSeconds == 0 {
+			project.CommandTimeoutSeconds = 300
+		}
+		if project.S3Target != nil && (project.PreStartCommand != "" || project.RollbackCommand != "") {
+			return errors.New("deployment commands require SSH")
+		}
+	}
 	if err := config.ValidateGoModuleSettings(project.GoProxy, project.GoNoProxy, project.GoNoSumDB); err != nil {
 		return err
 	}
@@ -115,7 +126,7 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		return
 	}
 	auditFields(requestContext, fields)
-	allowed := map[string]bool{"id": true, "created_at": true, "owner_id": true, "deploy_server_id": true, "deploy_targets": true, "environments": true, "health_check": true, "auto_rollback": true, "name": true, "icon": true, "repo_url": true, "webhook_secret": true, "target_branch": true, "deploy_host": true, "deploy_port": true, "deploy_user": true, "deploy_path": true, "service_name": true, "build_command": true, "go_proxy": true, "go_no_proxy": true, "go_no_sum_db": true, "artifact_glob": true, "git_username": true, "git_token": true, "clear_git_credentials": true, "ssh_key": true, "rootless": true}
+	allowed := map[string]bool{"id": true, "created_at": true, "owner_id": true, "deploy_server_id": true, "deploy_targets": true, "environments": true, "health_check": true, "auto_rollback": true, "name": true, "icon": true, "repo_url": true, "webhook_secret": true, "target_branch": true, "deploy_host": true, "deploy_port": true, "deploy_user": true, "deploy_path": true, "service_name": true, "build_command": true, "pre_start_command": true, "rollback_command": true, "command_timeout_seconds": true, "go_proxy": true, "go_no_proxy": true, "go_no_sum_db": true, "artifact_glob": true, "git_username": true, "git_token": true, "clear_git_credentials": true, "ssh_key": true, "rootless": true}
 	for key := range fields {
 		if !allowed[key] {
 			fail(requestContext, 400, "unknown project field: "+key)
@@ -263,6 +274,9 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 	project.TargetBranch = validationProject.TargetBranch
 	project.BuildCommand = validationProject.BuildCommand
 	project.ArtifactGlob = validationProject.ArtifactGlob
+	if project.CommandTimeoutSeconds == 0 {
+		project.CommandTimeoutSeconds = 300
+	}
 	if project.Environments == nil && project.DeployServerID == nil {
 		project.DeployPort = validationProject.DeployPort
 	} else if project.Environments == nil {

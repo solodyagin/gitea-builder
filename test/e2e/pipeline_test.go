@@ -347,7 +347,7 @@ int main(int argc, char **argv) {
 	}
 
 	// Реальная HTTP-проверка отвергает новый файл и принимает прежний после восстановления через SFTP.
-	code, _, err = container.Exec(ctx, []string{"cp", "/deploy/myapp-3001", "/tmp/previous-release"})
+	code, _, err = container.Exec(ctx, []string{"sh", "-ec", "cp /deploy/myapp-3001 /tmp/previous-release; printf restored > /tmp/command-state"})
 	if err != nil || code != 0 {
 		t.Fatal("save previous binary", err, code)
 	}
@@ -361,8 +361,15 @@ int main(int argc, char **argv) {
 	}))
 	defer healthServer.Close()
 	p.AutoRollback = true
+	p.DeployTargets = append([]storage.DeployTarget(nil), p.DeployTargets...)
 	p.BuildCommand = "make clean && make all && printf release-v2 >> myapp"
 	p.DeployTargets[0].HealthCheck = &storage.HealthCheck{URL: healthServer.URL, ExpectedStatus: 200, TimeoutSeconds: 2, Successes: 1}
+	// Подготовка меняет внешнее состояние; компенсация должна видеть новый файл до восстановления.
+	p.DeployTargets[0].PreStartCommand = "if cmp -s myapp-3001 /tmp/previous-release; then exit 1; fi\nprintf prepared > /tmp/command-state"
+	p.DeployTargets[0].RollbackCommand = `test "$(cat /tmp/command-state)" = prepared
+if cmp -s myapp-3001 /tmp/previous-release; then exit 1; fi
+printf restored > /tmp/command-state`
+	p.DeployTargets[0].CommandTimeoutSeconds = 30
 	if err := db.Save(&p).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -378,7 +385,7 @@ int main(int argc, char **argv) {
 	if failedRelease.Status != "failed" || failedRelease.Targets[0].Status != "rolled_back" || failedRelease.Targets[1].Status != "pending" {
 		t.Fatal("incorrect rollback state", failedRelease)
 	}
-	code, _, err = container.Exec(ctx, []string{"sh", "-ec", "cmp /deploy/myapp-3001 /tmp/previous-release && cmp /deploy/myapp-3002 /tmp/previous-release && kill -0 $(cat /tmp/app-3001.pid)"})
+	code, _, err = container.Exec(ctx, []string{"sh", "-ec", `cmp /deploy/myapp-3001 /tmp/previous-release && cmp /deploy/myapp-3002 /tmp/previous-release && kill -0 $(cat /tmp/app-3001.pid) && test "$(cat /tmp/command-state)" = restored`})
 	if err != nil || code != 0 {
 		t.Fatal("previous binary or running service was not restored", code, err)
 	}

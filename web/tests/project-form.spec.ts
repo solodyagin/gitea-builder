@@ -122,3 +122,53 @@ test('build command editor highlights Bash, resizes and preserves the script', a
 		}
 	}
 });
+
+test('deployment commands persist and remain usable in both themes and viewport sizes', async ({ page }, testInfo) => {
+	await page.goto('/login');
+	await page.locator('input[autocomplete="username"]').fill('admin');
+	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
+	await page.getByRole('button', { name: 'Войти' }).click();
+	await expect(page).toHaveURL(/builds/);
+	await page.goto('/projects/new');
+	await page.getByLabel('Название', { exact: true }).fill('Deployment commands project');
+	await page.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/commands.git');
+	await page.getByRole('button', { name: 'Создать', exact: true }).click();
+	await page.getByLabel('Хост', { exact: true }).fill('deploy.example.org');
+	await page.getByLabel('Пользователь', { exact: true }).fill('deploy');
+	await page.getByLabel('Путь', { exact: true }).fill('/opt/app');
+	await page.getByLabel('Systemd-служба', { exact: true }).fill('app.service');
+	await page.getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
+	await expect(page.getByLabel('Автоматически восстановить текущую цель SSH при ошибке')).toBeChecked();
+	const prepare = page.getByLabel('Команды перед запуском службы', { exact: true });
+	const rollback = page.getByLabel('Команды при откате', { exact: true });
+	const timeout = page.getByRole('spinbutton', { name: 'Таймаут команд' });
+	await prepare.fill('./app prepare\nprintf ready');
+	await rollback.fill('./app undo-prepare');
+	await timeout.fill('900');
+	await rollback.focus();
+	await rollback.press('Tab');
+	await expect(timeout).toBeFocused();
+	const saved = page.waitForResponse((response) => response.url().endsWith('/api/projects') && response.request().method() === 'POST');
+	await page.getByRole('button', { name: 'Сохранить проект' }).click();
+	const response = await saved;
+	expect(response.ok()).toBe(true);
+	const project = await response.json();
+	await page.goto(`/projects/${project.id}/edit`);
+	await expect(prepare).toHaveValue('./app prepare\nprintf ready');
+	await expect(rollback).toHaveValue('./app undo-prepare');
+	await expect(timeout).toHaveValue('900');
+	for (const theme of ['light', 'dark']) {
+		await page.evaluate((theme) => {
+			localStorage.setItem('builder_theme', theme);
+		}, theme);
+		await page.reload();
+		await expect(prepare).toHaveValue('./app prepare\nprintf ready');
+		for (const width of [1280, 390]) {
+			await page.setViewportSize({ width, height: 900 });
+			await prepare.scrollIntoViewIfNeeded();
+			await expect(prepare).toBeVisible();
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+			await page.screenshot({ path: testInfo.outputPath(`deployment-commands-${theme}-${width}.png`), fullPage: true });
+		}
+	}
+});

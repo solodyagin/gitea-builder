@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import ProjectIconEditor from '@/components/ProjectIconEditor.vue';
 	import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
@@ -48,6 +49,9 @@
 		deploy_user: '',
 		deploy_path: '',
 		service_name: '',
+		pre_start_command: '',
+		rollback_command: '',
+		command_timeout_seconds: 300,
 		build_command: 'make clean && make all',
 		go_proxy: '',
 		go_no_proxy: '',
@@ -154,6 +158,10 @@
 			const valid = await formRef.value.validate().catch(() => false);
 			if (!valid || signal.aborted || !authorized.value) return;
 			const { id, ...data } = form.value;
+			if (isS3.value && !data.environments && !data.deploy_targets.length) {
+				data.pre_start_command = '';
+				data.rollback_command = '';
+			}
 			if (id) await http.patch(`/projects/${id}`, data, { signal });
 			else await http.post('/projects', data, { signal });
 			if (signal.aborted) return;
@@ -293,8 +301,8 @@
 					<p class="muted">Общая HTTP-проверка применяется к каждой цели без собственной проверки. При откате проверяется и восстановленная версия.</p>
 				</template>
 				<p class="muted">
-					Цели SSH обновляются по порядку: MAINT → остановка → замена файла → запуск → проверка systemd → READY. При ошибке следующие цели не обновляются, проблемная цель остаётся
-					в MAINT, если восстановление не завершилось успешно.
+					Цели SSH обновляются по порядку: MAINT → остановка → замена файла → команды перед запуском → запуск → проверка systemd → READY. При ошибке следующие цели не обновляются,
+					проблемная цель остаётся в MAINT, если восстановление не завершилось успешно.
 				</p>
 				<DeployTargetsEditor v-model="form.deploy_targets" :servers="availableSSHServers" />
 				<template v-if="!form.deploy_targets.length">
@@ -342,6 +350,12 @@
 					<ElFormItem v-if="!isS3" label="Systemd-служба">
 						<ElInput v-model="form.service_name" placeholder="myapp.service" />
 					</ElFormItem>
+					<DeployCommandsEditor
+						v-if="!isS3"
+						v-model:pre-start-command="form.pre_start_command"
+						v-model:rollback-command="form.rollback_command"
+						v-model:command-timeout-seconds="form.command_timeout_seconds"
+					/>
 					<ElFormItem v-if="!isS3">
 						<ElCheckbox v-model="form.rootless">Использовать systemctl --user</ElCheckbox>
 					</ElFormItem>

@@ -42,6 +42,9 @@ func ResolveDeployTargets(db *gorm.DB, project Project) ([]ResolvedTarget, error
 	}
 	seen := map[string]bool{}
 	for index, target := range project.DeployTargets {
+		if err := ValidateDeployCommands(target.PreStartCommand, target.RollbackCommand, target.CommandTimeoutSeconds, project.AutoRollback); err != nil {
+			return nil, fmt.Errorf("target %d: %w", index+1, err)
+		}
 		if err := ValidateHealthCheck(target.HealthCheck); err != nil {
 			return nil, err
 		}

@@ -88,6 +88,25 @@ func fixture(t *testing.T) (*Client, storage.Project) {
 									ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
 									return
 								}
+								if v.Command == "bash -e -o pipefail -s --" {
+									input, err := io.ReadAll(ch)
+									if err != nil {
+										return
+									}
+									cmd := exec.Command("bash", "-e", "-o", "pipefail", "-s", "--")
+									cmd.Stdin = bytes.NewReader(input)
+									cmd.Stdout = ch
+									cmd.Stderr = ch.Stderr()
+									status := uint32(0)
+									if cmd.Run() != nil {
+										status = 1
+									}
+									if strings.Contains(string(input), "# fixture:drop-reply") {
+										return
+									}
+									ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
+									return
+								}
 								fmt.Fprintln(ch, "executed", v.Command)
 								status := uint32(0)
 								if v.Command == "fail" {
