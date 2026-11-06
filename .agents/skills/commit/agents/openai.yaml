@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Git-коммит'
+  short_description: 'Git add и коммиты с типом'
+  default_prompt: 'Используй $commit для подготовки и создания коммита по правилам проекта.'
