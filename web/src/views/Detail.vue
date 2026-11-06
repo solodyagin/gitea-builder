@@ -59,7 +59,6 @@
 
 <template>
 	<section class="page">
-		<RouterLink to="/builds" class="back-link"><AppIcon name="left" />Все сборки</RouterLink>
 		<ElAlert v-if="error" :title="error" type="error" />
 		<template v-if="store.build">
 			<div class="page-title">
@@ -78,6 +77,7 @@
 					</div>
 				</div>
 				<div class="actions">
+					<ElButton native-type="button" @click="router.push('/builds')">Все сборки</ElButton>
 					<ElButton v-if="auth.canCancel(store.build)" @click="action('cancel')">
 						{{ store.build.status === 'running' ? 'Остановить' : 'Отменить задачу' }}
 					</ElButton>
