@@ -14,6 +14,18 @@
 	let generation = 0;
 	let controller: AbortController | undefined;
 
+	/** Форматирует размер в единицах по 1024 с точностью до одного знака после запятой. */
+	function formatSize(bytes: number) {
+		const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ', 'ПБ', 'ЭБ'];
+		let value = bytes;
+		let unitIndex = 0;
+		while (value >= 1024 && unitIndex < units.length - 1) {
+			value /= 1024;
+			unitIndex++;
+		}
+		return `${value.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ${units[unitIndex]}`;
+	}
+
 	/** Загружает доступный комплект после завершения задания, игнорируя ответы предыдущей сборки. */
 	async function load() {
 		const current = ++generation;
@@ -109,8 +121,10 @@
 						>
 					</template>
 				</ElTableColumn>
-				<ElTableColumn label="Размер" width="100">
-					<template #default="{ row }">{{ row.size.toLocaleString('ru-RU') }} байт</template>
+				<ElTableColumn label="Размер" width="140">
+					<template #default="{ row }"
+						><span class="artifact-size">{{ formatSize(row.size) }}</span></template
+					>
 				</ElTableColumn>
 				<ElTableColumn label="" width="135" align="right">
 					<template #default="{ row }">
@@ -131,6 +145,10 @@
 
 		.artifacts-table {
 			margin-top: 1rem;
+		}
+
+		.artifact-size {
+			white-space: nowrap;
 		}
 
 		.artifact-file {

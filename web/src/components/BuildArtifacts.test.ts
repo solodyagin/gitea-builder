@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { http } from '@/api';
-import BuildArtifacts from './BuildArtifacts.vue';
+import BuildArtifacts from '@/components/BuildArtifacts.vue';
 
 vi.mock('element-plus/es/components/alert/style/css', () => ({}));
 vi.mock('element-plus/es/components/button/style/css', () => ({}));
@@ -48,9 +48,9 @@ describe('build artifact downloads', () => {
 		const rows = view.findAll('.el-table__body-wrapper tr');
 		expect(rows).toHaveLength(2);
 		expect(rows[0]!.text()).toContain('nested/данные.txt');
-		expect(rows[0]!.text()).toContain('5 байт');
+		expect(rows[0]!.text()).toContain('5 Б');
 		expect(rows[1]!.text()).toContain('empty');
-		expect(rows[1]!.text()).toContain('0 байт');
+		expect(rows[1]!.text()).toContain('0 Б');
 		expect(view.findAll('th').map((header) => header.text())).toEqual(['Файл', 'Размер', '']);
 		expect(rows[0]!.find('.artifact-file svg[data-icon="file"]').exists()).toBe(true);
 		expect(rows[0]!.find('button svg[data-icon="download"]').exists()).toBe(true);
@@ -64,6 +64,26 @@ describe('build artifact downloads', () => {
 		await flushPromises();
 		expect(http.get).toHaveBeenLastCalledWith('/builds/7/artifacts/archive', expect.objectContaining({ responseType: 'blob' }));
 		expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+	});
+
+	it.each([
+		[0, '0 Б'],
+		[512, '512 Б'],
+		[1023, '1\u00a0023 Б'],
+		[1024, '1 КБ'],
+		[1536, '1,5 КБ'],
+		[1024 ** 2 - 1024, '1\u00a0023 КБ'],
+		[1024 ** 2, '1 МБ'],
+		[1.5 * 1024 ** 2, '1,5 МБ'],
+		[1.234 * 1024 ** 2, '1,2 МБ'],
+		[1024 ** 3, '1 ГБ'],
+		[1024 ** 4, '1 ТБ'],
+		[1024 ** 5, '1 ПБ'],
+		[1024 ** 6, '1 ЭБ'],
+	])('formats %s bytes as %s', async (size, expected) => {
+		vi.mocked(http.get).mockResolvedValue({ data: { items: [{ path: 'artifact.bin', size }] } });
+		const view = await open();
+		expect(view.get('.artifact-size').text()).toBe(expected);
 	});
 
 	it('waits for completion and loads files after a failed deployment', async () => {
