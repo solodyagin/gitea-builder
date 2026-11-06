@@ -3,6 +3,7 @@
 	import { computed, onMounted, reactive, ref, watch } from 'vue';
 	import { useRouter } from 'vue-router';
 	import { ElMessage } from 'element-plus';
+	import ru from 'element-plus/es/locale/lang/ru';
 	import { http, errorText } from '@/api';
 	import { useBuildsStore } from '@/stores/builds';
 	import { useAuthStore } from '@/stores/auth';
@@ -132,18 +133,34 @@
 				><span>завершено в текущей выборке</span>
 			</div>
 		</div>
-		<div class="filters">
-			<ElSelect v-model="filters.project_id" placeholder="Все проекты" clearable><ElOption v-for="p in projects" :key="p.id" :label="p.name" :value="String(p.id)" /></ElSelect
-			><ElSelect v-model="filters.status" placeholder="Все статусы" clearable
-				><ElOption v-for="s in ['pending', 'running', 'success', 'failed', 'cancelled', 'cancel_requested']" :key="s" :label="s" :value="s" /></ElSelect
-			><ElSelect v-model="filters.environment" placeholder="Окружение" clearable aria-label="Окружение сборок"
-				><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect
-			><ElInput v-model="filters.branch" placeholder="Ветка" clearable /><input v-model="filters.from" type="datetime-local" aria-label="С даты" /><input
-				v-model="filters.to"
-				type="datetime-local"
-				aria-label="По дату"
-			/>
-		</div>
+		<ElConfigProvider :locale="ru">
+			<div class="filters builds-filters">
+				<ElSelect v-model="filters.project_id" placeholder="Все проекты" clearable><ElOption v-for="p in projects" :key="p.id" :label="p.name" :value="String(p.id)" /></ElSelect
+				><ElSelect v-model="filters.status" placeholder="Все статусы" clearable
+					><ElOption v-for="s in ['pending', 'running', 'success', 'failed', 'cancelled', 'cancel_requested']" :key="s" :label="s" :value="s" /></ElSelect
+				><ElSelect v-model="filters.environment" placeholder="Окружение" clearable aria-label="Окружение сборок"
+					><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect
+				><ElInput v-model="filters.branch" placeholder="Ветка" clearable /><ElDatePicker
+					v-model="filters.from"
+					type="datetime"
+					format="DD.MM.YYYY HH:mm"
+					time-format="HH:mm"
+					value-format="YYYY-MM-DDTHH:mm"
+					aria-label="С даты"
+					placeholder="С даты"
+					clearable
+				/><ElDatePicker
+					v-model="filters.to"
+					type="datetime"
+					format="DD.MM.YYYY HH:mm"
+					time-format="HH:mm"
+					value-format="YYYY-MM-DDTHH:mm"
+					aria-label="По дату"
+					placeholder="По дату"
+					clearable
+				/>
+			</div>
+		</ElConfigProvider>
 		<ElAlert v-if="error" :title="error" type="error" />
 		<div class="section-heading">
 			<span>ИСТОРИЯ СБОРОК</span><span>Новые сверху <AppIcon name="down" /></span>
@@ -193,3 +210,15 @@
 		><template #footer><ElButton type="primary" :disabled="!triggerProject" :loading="triggering" @click="start">Запустить</ElButton></template></ElDialog
 	>
 </template>
+
+<style scoped lang="scss">
+	.builds-filters {
+		flex-wrap: wrap;
+	}
+
+	.builds-filters :deep(.el-date-editor.el-input) {
+		flex-shrink: 0;
+		max-width: 220px;
+		min-width: 0;
+	}
+</style>
