@@ -1,6 +1,7 @@
 <script setup lang="ts">
 	import { onBeforeUnmount, onMounted, reactive, ref, watchPostEffect } from 'vue';
 	import type { TableInstance } from 'element-plus';
+	import ru from 'element-plus/es/locale/lang/ru';
 	import { http, errorText } from '@/api';
 	import type { AuditEvent } from '@/types';
 
@@ -45,7 +46,7 @@
 	const cursor = ref('');
 	const busy = ref(false);
 	const error = ref('');
-	const filters = reactive({ q: '', action: '', resource_type: '', environment: '', project_id: '', outcome: '', from: '', to: '' });
+	const filters = reactive({ q: '', action: '', resource_type: '', environment: '', project_id: '', outcome: '', from: null as Date | null, to: null as Date | null });
 	let applied: Record<string, string> = {};
 	let controller: AbortController | undefined;
 
@@ -87,14 +88,14 @@
 			project_id: filters.project_id,
 			outcome: filters.outcome,
 		};
-		if (filters.from) applied.from = new Date(filters.from).toISOString();
-		if (filters.to) applied.to = new Date(filters.to).toISOString();
+		if (filters.from) applied.from = filters.from.toISOString();
+		if (filters.to) applied.to = filters.to.toISOString();
 		void load();
 	}
 
 	/** Сбрасывает поиск и показывает последние события. */
 	function reset() {
-		Object.assign(filters, { q: '', action: '', resource_type: '', environment: '', project_id: '', outcome: '', from: '', to: '' });
+		Object.assign(filters, { q: '', action: '', resource_type: '', environment: '', project_id: '', outcome: '', from: null, to: null });
 		search();
 	}
 
@@ -136,32 +137,38 @@
 			</div>
 			<ElButton @click="load()">Обновить</ElButton>
 		</div>
-		<form class="audit-filters" @submit.prevent="search">
-			<label class="audit-search">Поиск<ElInput v-model="filters.q" placeholder="Пользователь, IP или ID запроса" maxlength="256" clearable /></label>
+		<ElConfigProvider :locale="ru">
+			<form class="audit-filters" @submit.prevent="search">
+				<label class="audit-search">Поиск<ElInput v-model="filters.q" placeholder="Пользователь, IP или ID запроса" maxlength="256" clearable /></label>
 
-			<label
-				>Действие<ElSelect v-model="filters.action" aria-label="Действие" clearable placeholder="Все действия"
-					><ElOption v-for="(label, value) in actions" :key="value" :label="label" :value="value" /></ElSelect
-			></label>
-			<label
-				>Объект<ElSelect v-model="filters.resource_type" aria-label="Объект" clearable placeholder="Все объекты"
-					><ElOption v-for="(label, value) in resources" :key="value" :label="label" :value="value" /></ElSelect
-			></label>
-			<label
-				>Окружение<ElSelect v-model="filters.environment" aria-label="Окружение" clearable placeholder="Все окружения"
-					><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect
-			></label>
-			<label>ID проекта<ElInput v-model="filters.project_id" inputmode="numeric" maxlength="19" placeholder="Все проекты" /></label>
+				<label
+					>Действие<ElSelect v-model="filters.action" aria-label="Действие" clearable placeholder="Все действия"
+						><ElOption v-for="(label, value) in actions" :key="value" :label="label" :value="value" /></ElSelect
+				></label>
+				<label
+					>Объект<ElSelect v-model="filters.resource_type" aria-label="Объект" clearable placeholder="Все объекты"
+						><ElOption v-for="(label, value) in resources" :key="value" :label="label" :value="value" /></ElSelect
+				></label>
+				<label
+					>Окружение<ElSelect v-model="filters.environment" aria-label="Окружение" clearable placeholder="Все окружения"
+						><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect
+				></label>
+				<label>ID проекта<ElInput v-model="filters.project_id" inputmode="numeric" maxlength="19" placeholder="Все проекты" /></label>
 
-			<label
-				>Результат<ElSelect v-model="filters.outcome" aria-label="Результат" clearable placeholder="Все результаты">
-					<ElOption label="Успешно" value="success" /><ElOption label="Неудачно" value="failure" /> </ElSelect
-			></label>
-			<label>С<input v-model="filters.from" type="datetime-local" aria-label="Начало периода" /></label>
-			<label>По<input v-model="filters.to" type="datetime-local" aria-label="Конец периода" /></label>
-			<ElButton native-type="submit" type="primary">Найти</ElButton>
-			<ElButton @click="reset">Сбросить</ElButton>
-		</form>
+				<label
+					>Результат<ElSelect v-model="filters.outcome" aria-label="Результат" clearable placeholder="Все результаты">
+						<ElOption label="Успешно" value="success" /><ElOption label="Неудачно" value="failure" /> </ElSelect
+				></label>
+				<label class="audit-date-filter"
+					>С<ElDatePicker v-model="filters.from" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Начало периода" placeholder="Дата и время" clearable
+				/></label>
+				<label class="audit-date-filter"
+					>По<ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable
+				/></label>
+				<ElButton native-type="submit" type="primary">Найти</ElButton>
+				<ElButton @click="reset">Сбросить</ElButton>
+			</form>
+		</ElConfigProvider>
 		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<ElTable
 			ref="table"
@@ -235,19 +242,13 @@
 		flex: 2;
 		min-width: 260px;
 	}
+	.audit-filters .audit-date-filter {
+		min-width: 220px;
+	}
 	.audit-filters .el-select,
-	.audit-filters input {
-		display: block;
+	.audit-filters :deep(.el-date-editor) {
 		width: 100%;
 		margin-top: 8px;
-	}
-	.audit-filters input {
-		height: 32px;
-		padding: 4px 8px;
-		border: 1px solid var(--border);
-		border-radius: 7px;
-		background: var(--surface);
-		color: var(--text);
 	}
 	.audit-filters > .el-button {
 		margin: 0;

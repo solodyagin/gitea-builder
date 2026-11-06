@@ -13,6 +13,7 @@ vi.mock('element-plus/es/components/alert/style/css', () => ({}));
 vi.mock('element-plus/es/components/input/style/css', () => ({}));
 vi.mock('element-plus/es/components/select/style/css', () => ({}));
 vi.mock('element-plus/es/components/option/style/css', () => ({}));
+vi.mock('element-plus/es/components/date-picker/style/css', () => ({}));
 
 vi.mock('@/api', () => ({ http: { get: vi.fn<typeof http.get>() }, errorText: (error: Error) => error.message }));
 
@@ -35,7 +36,9 @@ let wrapper: ReturnType<typeof mount>;
 
 async function open() {
 	wrapper = mount(AuditEvents, {
-		global: { stubs: { ElTable: Table, ElTableColumn: true, ElButton: Button, ElInput: true, ElSelect: true, ElOption: true, ElAlert: true, RouterLink: true } },
+		global: {
+			stubs: { ElTable: Table, ElTableColumn: true, ElButton: Button, ElDatePicker: true, ElInput: true, ElSelect: true, ElOption: true, ElAlert: true, RouterLink: true },
+		},
 	});
 	await flushPromises();
 }
@@ -74,6 +77,49 @@ describe('audit table pagination', () => {
 	afterEach(() => {
 		wrapper?.unmount();
 		vi.unstubAllGlobals();
+	});
+
+	it.each(['from', 'to'] as const)('sends a single %s boundary as UTC and omits it after clearing', async (boundary) => {
+		vi.mocked(http.get).mockResolvedValue(page([1]));
+		await open();
+		const picker = wrapper.findAllComponents({ name: 'ElDatePicker' })[boundary === 'from' ? 0 : 1]!;
+		const date = new Date(2026, 10, 6, 14, 25);
+		picker.vm.$emit('update:modelValue', date);
+		expect(http.get).toHaveBeenCalledTimes(1);
+		await wrapper.find('form').trigger('submit');
+		await flushPromises();
+		const params = vi.mocked(http.get).mock.calls.at(-1)![1]!.params;
+		expect(params).toEqual(expect.objectContaining({ [boundary]: date.toISOString() }));
+		expect(params).not.toHaveProperty(boundary === 'from' ? 'to' : 'from');
+		picker.vm.$emit('update:modelValue', null);
+		await wrapper.find('form').trigger('submit');
+		await flushPromises();
+		expect(vi.mocked(http.get).mock.calls.at(-1)![1]!.params).not.toHaveProperty(boundary);
+	});
+
+	it('keeps the applied period on refresh and pagination, then clears both boundaries on reset', async () => {
+		vi.mocked(http.get).mockResolvedValue(page([3], '3'));
+		await open();
+		const pickers = wrapper.findAllComponents({ name: 'ElDatePicker' });
+		const from = new Date(2026, 10, 6, 9, 15);
+		const to = new Date(2026, 10, 6, 18, 45);
+		pickers[0]!.vm.$emit('update:modelValue', from);
+		pickers[1]!.vm.$emit('update:modelValue', to);
+		await wrapper.find('form').trigger('submit');
+		await flushPromises();
+		const period = { from: from.toISOString(), to: to.toISOString() };
+		expect(vi.mocked(http.get).mock.calls.at(-1)![1]!.params).toMatchObject(period);
+		pickers[0]!.vm.$emit('update:modelValue', new Date(2026, 10, 7));
+		pickers[1]!.vm.$emit('update:modelValue', null);
+		await click('Обновить');
+		expect(vi.mocked(http.get).mock.calls.at(-1)![1]!.params).toMatchObject(period);
+		await click('Загрузить ещё');
+		expect(vi.mocked(http.get).mock.calls.at(-1)![1]!.params).toMatchObject({ ...period, cursor: '3' });
+		await click('Сбросить');
+		const params = vi.mocked(http.get).mock.calls.at(-1)![1]!.params;
+		expect(params).not.toHaveProperty('from');
+		expect(params).not.toHaveProperty('to');
+		for (const picker of pickers) expect(picker.props('modelValue')).toBeNull();
 	});
 
 	it('appends pages once, rechecks a visible marker and stops at the end', async () => {
