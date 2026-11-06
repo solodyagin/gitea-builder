@@ -39,11 +39,12 @@ test('build artifacts download individual files and ZIP with authentication', as
 	const fileRow = artifacts.getByRole('row').filter({ hasText: 'nested/данные.txt' });
 	await expect(artifacts.getByRole('columnheader', { name: 'Файл', exact: true })).toBeVisible();
 	await expect(artifacts.getByRole('columnheader', { name: 'Размер', exact: true })).toBeVisible();
-	await expect(fileRow.getByRole('cell', { name: '5 байт', exact: true })).toBeVisible();
+	await expect(fileRow.getByRole('cell', { name: '5 Б', exact: true })).toBeVisible();
 	await expect(fileRow.locator('.artifact-file svg[data-icon="file"]')).toBeVisible();
 	await expect(fileRow.getByRole('button').locator('svg[data-icon="download"]')).toBeVisible();
 	await expect(artifacts.getByRole('button', { name: 'Скачать всё ZIP' }).locator('svg[data-icon="download"]')).toBeVisible();
-	await expect(artifacts.getByRole('row').filter({ hasText: 'empty' }).getByRole('cell', { name: '0 байт', exact: true })).toBeVisible();
+	await expect(artifacts.getByRole('row').filter({ hasText: 'empty' }).getByRole('cell', { name: '0 Б', exact: true })).toBeVisible();
+	await expect(artifacts.getByRole('row').filter({ hasText: 'long-name-' }).getByRole('cell', { name: '1,2 МБ', exact: true })).toBeVisible();
 	const singlePromise = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Скачать nested/данные.txt', exact: true }).click();
 	const single = await singlePromise;
