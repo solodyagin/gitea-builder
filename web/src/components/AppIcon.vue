@@ -23,6 +23,10 @@
 		faCircle,
 		faFile,
 		faDownload,
+		faBell,
+		faPenToSquare,
+		faTrash,
+		faBroom,
 	} from '@fortawesome/free-solid-svg-icons';
 
 	const icons = {
@@ -48,6 +52,10 @@
 		circle: faCircle,
 		file: faFile,
 		download: faDownload,
+		bell: faBell,
+		edit: faPenToSquare,
+		trash: faTrash,
+		broom: faBroom,
 	};
 
 	defineProps<{ name: keyof typeof icons }>();

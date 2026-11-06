@@ -85,8 +85,9 @@
 					<p>Gitea → Settings → Webhooks → Gitea. Выберите POST, application/json и событие Push; укажите секрет проекта.</p>
 				</div>
 				<footer v-if="auth.canManage(p)">
-					<ElButton @click="$router.push(`/projects/${p.id}/notifications`)">Уведомления</ElButton><ElButton @click="$router.push(`/projects/${p.id}/edit`)">Настроить</ElButton
-					><ElButton type="danger" text @click="remove(p)">Удалить</ElButton>
+					<ElButton @click="$router.push(`/projects/${p.id}/notifications`)"><AppIcon name="bell" /> Уведомления</ElButton
+					><ElButton @click="$router.push(`/projects/${p.id}/edit`)"><AppIcon name="settings" /> Настроить</ElButton
+					><ElButton type="danger" text @click="remove(p)"><AppIcon name="trash" /> Удалить</ElButton>
 				</footer>
 			</article>
 		</div>

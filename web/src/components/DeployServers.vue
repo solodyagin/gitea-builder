@@ -110,7 +110,7 @@
 	<div class="settings-card" style="max-width: 100%">
 		<h2>Серверы для деплоя</h2>
 		<p class="muted">Назначения SSH и S3. Путь или префикс объектов задаётся в проекте.</p>
-		<ElButton type="primary" @click="edit()">Добавить назначение</ElButton>
+		<ElButton type="primary" @click="edit()"><AppIcon name="plus" /> Добавить назначение</ElButton>
 		<ElAlert v-if="error && !dialog" :title="error" type="error" />
 		<ElTable :data="servers" style="width: 100%; margin-top: 16px">
 			<ElTableColumn prop="name" label="Название" min-width="160" />
@@ -121,11 +121,11 @@
 				<template #default="{ row }">{{ row.allow_personal_projects ? 'Общие и личные проекты' : 'Общие проекты' }}</template>
 			</ElTableColumn>
 			<!-- @vue-generic {DeployServer} -->
-			<ElTableColumn label="Действия" width="230">
+			<ElTableColumn label="Действия" width="280">
 				<template #default="{ row }">
 					<div class="actions">
-						<ElButton @click="edit(row)">Изменить</ElButton>
-						<ElButton type="danger" text @click="remove(row)">Удалить</ElButton>
+						<ElButton @click="edit(row)"><AppIcon name="edit" /> Изменить</ElButton>
+						<ElButton type="danger" text @click="remove(row)"><AppIcon name="trash" /> Удалить</ElButton>
 					</div>
 				</template>
 			</ElTableColumn>

@@ -3,6 +3,7 @@
 	import { ElMessageBox } from 'element-plus';
 	import { http, errorText } from '@/api';
 	import type { StorageReport } from '@/types';
+	import AppIcon from '@/components/AppIcon.vue';
 
 	const report = ref<StorageReport>();
 	const busy = ref(false);
@@ -87,7 +88,7 @@
 			<p class="muted">Копии неудачного восстановления не очищаются автоматически. История сборок и релизов остаётся в БД.</p>
 		</template>
 		<ElButton :disabled="busy" @click="preview">Предпросмотр очистки</ElButton>
-		<ElButton v-if="report?.dry_run" :disabled="busy || (!report.artifact_sets && !report.log_sets)" @click="cleanup">Выполнить очистку</ElButton>
+		<ElButton v-if="report?.dry_run" :disabled="busy || (!report.artifact_sets && !report.log_sets)" @click="cleanup"><AppIcon name="broom" /> Выполнить очистку</ElButton>
 	</div>
 </template>
 

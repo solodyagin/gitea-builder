@@ -120,7 +120,7 @@
 				<h1>Пользователи</h1>
 				<p class="muted">Назначайте права отдельно для каждого пользователя.</p>
 			</div>
-			<ElButton type="primary" @click="edit()">Добавить пользователя</ElButton>
+			<ElButton type="primary" @click="edit()"><AppIcon name="plus" /> Добавить пользователя</ElButton>
 		</div>
 
 		<ElAlert v-if="error && !dialog" :title="error" type="error" />
@@ -145,10 +145,10 @@
 				</template>
 			</ElTableColumn>
 			<!-- @vue-generic {User} -->
-			<ElTableColumn label="" width="250">
+			<ElTableColumn label="" width="280">
 				<template #default="{ row }">
-					<ElButton @click="edit(row)">Изменить</ElButton>
-					<ElButton type="danger" :disabled="row.id === auth.user?.id" @click="confirmDelete(row)">Удалить</ElButton>
+					<ElButton @click="edit(row)"><AppIcon name="edit" /> Изменить</ElButton>
+					<ElButton type="danger" :disabled="row.id === auth.user?.id" @click="confirmDelete(row)"><AppIcon name="trash" /> Удалить</ElButton>
 				</template>
 			</ElTableColumn>
 		</ElTable>
