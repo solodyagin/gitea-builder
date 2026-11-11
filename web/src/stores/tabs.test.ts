@@ -47,6 +47,23 @@ describe('workspace tabs', () => {
 		expect(store.orderedTabs.map((tab) => tab.id)).toEqual(['/builds', '/settings', '/projects']);
 	});
 
+	it('closes a group once, preserves protected tabs and chooses a surviving available neighbor', () => {
+		const store = useTabsStore();
+		store.restore(1, resolve, '/projects');
+		store.open('/settings');
+		store.pin('/settings');
+		store.open('/users');
+		store.open('/help');
+		store.open('/users');
+		const persist = vi.spyOn(Storage.prototype, 'setItem');
+		store.closeMany(new Set(['/builds', '/settings', '/projects', '/users']), new Set(['/settings']));
+		expect(store.orderedTabs.map((tab) => tab.id)).toEqual(['/builds', '/settings', '/help']);
+		expect(store.activeId).toBe('/builds');
+		expect(persist).toHaveBeenCalledTimes(1);
+		store.closeMany(new Set(['/help']));
+		expect(store.activeId).toBe('/builds');
+	});
+
 	it('restores order and pins, gives direct URLs priority and isolates users', () => {
 		const store = useTabsStore();
 		store.restore(1, resolve, '/projects');

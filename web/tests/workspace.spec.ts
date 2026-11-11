@@ -1,5 +1,11 @@
 import { test, expect } from './fixtures';
 
+/** Выполняет команду контекстного меню указанной вкладки. */
+async function tabCommand(page: import('@playwright/test').Page, title: string, command: string) {
+	await page.getByRole('tab', { name: title, exact: true }).click({ button: 'right' });
+	await page.getByRole('menuitem', { name: command, exact: true }).click();
+}
+
 /** Находит содержимое активной вкладки независимо от сохранённых скрытых iframe. */
 function content(page: import('@playwright/test').Page) {
 	return page.frameLocator('.workspace-frame:visible');
@@ -27,20 +33,22 @@ test('workspace preserves forms, orders tabs, restores configuration and protect
 	await page.getByRole('tab', { name: 'Новый проект', exact: true }).click();
 	await expect(form.getByLabel('Название', { exact: true })).toHaveValue('Workspace draft');
 	await expect(page.locator('iframe')).toHaveCount(frameCount + 1);
-	await page.getByRole('button', { name: 'Закрепить: Новый проект', exact: true }).click();
+	await tabCommand(page, 'Новый проект', 'Закрепить');
 	await expect(page.getByRole('button', { name: 'Закрыть: Новый проект', exact: true })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Открепить: Новый проект', exact: true }).click();
+	await tabCommand(page, 'Новый проект', 'Открепить');
 	page.once('dialog', (dialog) => dialog.dismiss());
 	await page.getByRole('button', { name: 'Закрыть: Новый проект', exact: true }).click();
 	await expect(form.getByLabel('Название', { exact: true })).toHaveValue('Workspace draft');
 	await page.getByRole('tab', { name: 'Новый проект', exact: true }).press('Alt+ArrowRight');
 	await expect(form.getByLabel('Название', { exact: true })).toHaveValue('Workspace draft');
-	await page.getByRole('button', { name: 'Закрепить: Проекты', exact: true }).click();
+	await tabCommand(page, 'Проекты', 'Закрепить');
 	page.once('dialog', (dialog) => dialog.accept());
 	await page.reload();
 	await expect(content(page).getByRole('heading', { name: 'Новый проект', exact: true })).toBeVisible();
 	await expect(form.getByLabel('Название', { exact: true })).toHaveValue('');
-	await expect(page.getByRole('button', { name: 'Открепить: Проекты', exact: true })).toBeVisible();
+	await page.getByRole('tab', { name: 'Проекты', exact: true }).click({ button: 'right' });
+	await expect(page.getByRole('menuitem', { name: 'Открепить', exact: true })).toBeVisible();
+	await page.getByRole('menu').press('Escape');
 	await expect(page.getByRole('tab', { name: 'Сборки', exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Закрыть: Сборки', exact: true })).toHaveCount(0);
 	await page.screenshot({ path: 'test-results/workspace-light.png' });
@@ -60,16 +68,20 @@ test('workspace detaches only after loading and returns windows; blocked popups 
 	await page.evaluate(() => {
 		window.open = () => null;
 	});
-	await page.getByRole('button', { name: 'В отдельное окно: Проекты', exact: true }).click();
+	await tabCommand(page, 'Проекты', 'В отдельном окне');
 	await expect(page.getByText('Браузер заблокировал окно.', { exact: false })).toBeVisible();
 	await expect(content(page).getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
 	await page.reload();
 	await expect(content(page).getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
 	const popupPromise = page.waitForEvent('popup');
-	await page.getByRole('button', { name: 'В отдельное окно: Проекты', exact: true }).click();
+	await tabCommand(page, 'Проекты', 'В отдельном окне');
 	const popup = await popupPromise;
 	await expect(popup.getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'Проекты', exact: true })).toHaveCount(0);
+	await page.getByRole('link', { name: 'Настройки', exact: true }).click();
+	await tabCommand(page, 'Сборки', 'Закрыть все');
+	expect(popup.isClosed()).toBe(false);
+	await expect(popup.getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
 	await popup.getByRole('button', { name: 'Вернуть во вкладки' }).click();
 	await expect(content(page).getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
 	await expect.poll(() => popup.isClosed()).toBe(true);
@@ -121,7 +133,7 @@ test('managed frames share refresh and logout; detached windows survive parent r
 	expect(refreshes).toBe(1);
 	await page.unroute('**/api/auth/refresh');
 	const popupPromise = page.waitForEvent('popup');
-	await page.getByRole('button', { name: 'В отдельное окно: Проекты', exact: true }).click();
+	await tabCommand(page, 'Проекты', 'В отдельном окне');
 	const popup = await popupPromise;
 	await expect(popup.getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'Проекты', exact: true })).toHaveCount(0);
@@ -152,4 +164,55 @@ test('saving a project closes its editor and updates launch choices in the prese
 	await content(page).getByRole('button', { name: 'Запустить сборку', exact: true }).click();
 	await content(page).getByRole('dialog').locator('.el-select').click();
 	await expect(content(page).getByRole('option', { name, exact: true })).toBeVisible();
+});
+
+test('tab menu supports keyboard, stays inside the viewport and closes a group without reloading survivors', async ({ page }, testInfo) => {
+	await login(page);
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+	await expect(content(page).getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
+	await page.getByRole('link', { name: 'Настройки', exact: true }).click();
+	const settings = page.getByRole('tab', { name: 'Настройки', exact: true });
+	const projects = page.getByRole('tab', { name: 'Проекты', exact: true });
+	await settings.press('Shift+F10');
+	await expect(page.getByRole('menu')).toBeVisible();
+	await expect(page.getByRole('menu')).toBeFocused();
+	await page.getByRole('menu').press('ArrowUp');
+	await expect(page.getByRole('menuitem', { name: 'Закрыть все', exact: true })).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('menuitem', { name: 'Закрепить', exact: true })).toBeFocused();
+	await page.keyboard.press('End');
+	await expect(page.getByRole('menuitem', { name: 'Закрыть все', exact: true })).toBeFocused();
+	await page.keyboard.press('Home');
+	await expect(page.getByRole('menuitem', { name: 'Закрепить', exact: true })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(settings.locator('..')).toHaveClass(/pinned/);
+	await expect(settings).toBeFocused();
+	await settings.press('ContextMenu');
+	await page.getByRole('menu').press('Escape');
+	await expect(page.getByRole('menu')).toBeHidden();
+	await expect(settings).toBeFocused();
+	await projects.click({ button: 'right' });
+	await expect(settings).toHaveAttribute('aria-selected', 'true');
+	await page.getByRole('menuitem', { name: 'Закрыть все', exact: true }).click();
+	await expect(projects).toHaveCount(0);
+	await expect(settings).toBeVisible();
+	await expect(settings).toHaveAttribute('aria-selected', 'true');
+	await expect(content(page).getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+	await expect(content(page).getByRole('switch', { name: 'Тёмная тема' })).not.toBeChecked();
+	for (const theme of ['dark', 'light']) {
+		await content(page).getByText('Тёмная тема', { exact: true }).click();
+		await expect(page.locator('html')).toHaveClass(theme === 'dark' ? 'dark' : '');
+		await page.setViewportSize({ width: 390, height: 844 });
+		await settings.click({ button: 'right', position: { x: 95, y: 20 } });
+		const menu = page.getByRole('menu');
+		await expect(menu).toBeVisible();
+		await expect
+			.poll(async () => {
+				const box = await menu.boundingBox();
+				return !!box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844;
+			})
+			.toBe(true);
+		await page.screenshot({ path: testInfo.outputPath(`tabs-menu-${theme}.png`), animations: 'disabled' });
+		await menu.press('Escape');
+	}
 });

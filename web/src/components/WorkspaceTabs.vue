@@ -1,7 +1,7 @@
 <script setup lang="ts">
 	import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
-	import { ElMessage } from 'element-plus';
+	import { ElMessage, type DropdownInstance } from 'element-plus';
 	import { isAuthenticationFailure, refreshToken } from '@/api';
 	import { useAuthStore } from '@/stores/auth';
 	import { useTabsStore, type WorkspaceTab } from '@/stores/tabs';
@@ -29,6 +29,97 @@
 	const visibleTabs = computed(() => store.orderedTabs.filter((tab) => !detached.has(tab.id)));
 	// Порядок iframe не зависит от порядка заголовков: перестановка DOM перезагружает iframe.
 	const contentTabs = computed(() => [...store.tabs].sort((a, b) => a.id.localeCompare(b.id)));
+	type CloseCommand = 'close' | 'left' | 'right' | 'others' | 'all';
+	type MenuCommand = 'pin' | 'detach' | CloseCommand;
+	const contextMenu = ref<DropdownInstance>();
+	const menuAnchor = ref<HTMLElement>();
+	const menuTabId = ref('');
+	const menuPosition = reactive({ left: '0px', top: '0px' });
+	const menuTab = computed(() => visibleTabs.value.find((tab) => tab.id === menuTabId.value));
+	const menuItems = computed(
+		() =>
+			[
+				{ command: 'pin', label: menuTab.value?.pinned ? 'Открепить' : 'Закрепить', icon: 'pin', disabled: !menuTab.value || menuTab.value.root },
+				{ command: 'detach', label: 'В отдельном окне', icon: 'external', disabled: !menuTab.value || menuTab.value.root || menuTab.value.pinned || launches.has(menuTabId.value) },
+				...(
+					[
+						['close', 'Закрыть', 'close'],
+						['left', 'Закрыть все слева', 'left'],
+						['right', 'Закрыть все справа', 'right'],
+						['others', 'Закрыть другие', 'dataset'],
+						['all', 'Закрыть все', 'broom'],
+					] as const
+				).map(([command, label, icon]) => ({ command, label, icon, disabled: !closeCandidates(command).length })),
+			] as const
+	);
+
+	/** Выбирает обычные видимые вкладки относительно текущего заголовка меню. */
+	function closeCandidates(command: CloseCommand) {
+		const index = visibleTabs.value.findIndex((tab) => tab.id === menuTabId.value);
+		if (index < 0) return [];
+		return visibleTabs.value.filter((tab, position) => {
+			if (tab.root || tab.pinned) return false;
+			switch (command) {
+				case 'close':
+					return position === index;
+				case 'left':
+					return position < index;
+				case 'right':
+					return position > index;
+				case 'others':
+					return position !== index;
+				case 'all':
+					return true;
+			}
+		});
+	}
+
+	/** Показывает общее меню у указателя или заголовка без активации вкладки. */
+	async function showMenu(event: MouseEvent | KeyboardEvent, tab: WorkspaceTab) {
+		event.preventDefault();
+		contextMenu.value?.handleClose();
+		await nextTick();
+		menuTabId.value = tab.id;
+		const rect = tabButtons.get(tab.id)?.getBoundingClientRect();
+		const mouse = event instanceof MouseEvent;
+		menuPosition.left = `${mouse ? event.clientX : (rect?.left ?? 0)}px`;
+		menuPosition.top = `${mouse ? event.clientY : (rect?.bottom ?? 0)}px`;
+		await nextTick();
+		contextMenu.value?.handleOpen();
+	}
+
+	/** Возвращает фокус к заголовку после закрытия меню. */
+	function menuVisibility(visible: boolean) {
+		if (!visible) tabButtons.get(menuTabId.value)?.focus({ preventScroll: true });
+	}
+
+	/** Скрывает меню при переходе фокуса в содержимое iframe. */
+	function hideMenu() {
+		contextMenu.value?.handleClose();
+	}
+
+	/** Переводит фокус по доступным пунктам вертикального контекстного меню. */
+	function menuKeydown(event: KeyboardEvent) {
+		if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const menu = event.currentTarget as HTMLElement;
+		const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')];
+		const index = items.findIndex((item) => item === document.activeElement);
+		const target =
+			event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : event.key === 'ArrowUp' ? (index <= 0 ? items.length - 1 : index - 1) : (index + 1) % items.length;
+		items[target]?.focus();
+	}
+
+	/** Выполняет доступную команду меню; перенос окна остаётся синхронным с кликом. */
+	function menuCommand(command: MenuCommand) {
+		const tab = menuTab.value;
+		if (!tab || menuItems.value.find((item) => item.command === command)?.disabled) return;
+		if (command === 'pin') store.pin(tab.id);
+		else if (command === 'detach') detach(tab);
+		else void closeTabs(closeCandidates(command));
+	}
+
 	let poll: ReturnType<typeof setInterval> | undefined;
 	let disposed = false;
 	let firstRestore = true;
@@ -102,17 +193,32 @@
 		launches.delete(id);
 	}
 
-	/** Закрывает обычную вкладку и переключает оболочку на выбранного соседа. */
-	async function close(tab: WorkspaceTab) {
-		if (tab.root || tab.pinned || !canDiscard(tab.id)) return;
-		discard(tab.id);
-		popups.get(tab.id)?.close();
-		popups.delete(tab.id);
-		detached.delete(tab.id);
-		forget(tab.id);
-		store.close(tab.id, detached);
-		await open(store.tabs.find((item) => item.id === store.activeId)?.path ?? '/builds');
+	/** Подтверждает закрытие всей группы до удаления страниц и синхронизирует оболочку один раз. */
+	async function closeTabs(tabs: WorkspaceTab[]) {
+		const candidates = tabs.filter((tab) => !tab.root && !tab.pinned && !detached.has(tab.id));
+		if (!candidates.length || (candidates.some((tab) => dirty.has(tab.id)) && !window.confirm(unsavedWarning))) return;
+		const previousActiveID = store.activeId;
+		for (const tab of candidates) {
+			discard(tab.id);
+			popups.get(tab.id)?.close();
+			popups.delete(tab.id);
+			forget(tab.id);
+		}
+		store.closeMany(new Set(candidates.map((tab) => tab.id)), detached);
+		rendered.add(store.activeId);
+		const active = store.tabs.find((tab) => tab.id === store.activeId);
+		if (active && !framePaths.has(active.id)) framePaths.set(active.id, active.path);
+		await syncURL();
+		if (previousActiveID !== store.activeId) {
+			const target = frames.get(store.activeId)?.contentWindow;
+			if (target) sendCommand(target, { type: 'activate' });
+		}
 		tabButtons.get(store.activeId)?.focus();
+	}
+
+	/** Закрывает обычную вкладку с общей защитой несохранённых изменений. */
+	async function close(tab: WorkspaceTab) {
+		await closeTabs([tab]);
 	}
 
 	/** Перезагружает содержимое только по явному обновлению или возврату из отдельного окна. */
@@ -221,6 +327,10 @@
 
 	/** Перемещает вкладку с клавиатуры или переводит фокус между заголовками. */
 	function keydown(event: KeyboardEvent, tab: WorkspaceTab) {
+		if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+			void showMenu(event, tab);
+			return;
+		}
 		const index = visibleTabs.value.findIndex((item) => item.id === tab.id);
 		if (event.key === 'Delete') {
 			event.preventDefault();
@@ -246,6 +356,7 @@
 
 	/** Завершает дочерние сессии и удаляет страницы из памяти. */
 	function endSession() {
+		hideMenu();
 		for (const frame of frames.values()) if (frame.contentWindow) sendCommand(frame.contentWindow, { type: 'logout' });
 		for (const popup of popups.values()) {
 			if (!popup.closed) {
@@ -278,7 +389,8 @@
 	watch(
 		() => route.fullPath,
 		(path) => {
-			if (auth.user && path !== '/login') void open(path);
+			const active = store.tabs.find((tab) => tab.id === store.activeId);
+			if (auth.user && path !== '/login' && path !== active?.path) void open(path);
 		}
 	);
 	watch(dark, (value) => {
@@ -287,6 +399,7 @@
 	});
 
 	onMounted(() => {
+		window.addEventListener('blur', hideMenu);
 		window.addEventListener('pagehide', releaseWindows);
 		window.addEventListener('builder:logout', endSession);
 		poll = setInterval(() => {
@@ -313,6 +426,7 @@
 		clearInterval(poll);
 		stopRequests();
 		releaseWindows();
+		window.removeEventListener('blur', hideMenu);
 		window.removeEventListener('pagehide', releaseWindows);
 		window.removeEventListener('builder:logout', endSession);
 	});
@@ -327,6 +441,7 @@
 				class="workspace-tab"
 				:class="{ active: store.activeId === tab.id, pinned: tab.pinned }"
 				:draggable="!tab.root"
+				@contextmenu="showMenu($event, tab)"
 				@dragstart="dragging = tab.id"
 				@dragover.prevent
 				@drop.prevent="
@@ -346,6 +461,7 @@
 					class="workspace-tab-title"
 					role="tab"
 					:aria-selected="store.activeId === tab.id"
+					aria-haspopup="menu"
 					:aria-controls="`panel-${tab.id}`"
 					:tabindex="store.activeId === tab.id ? 0 : -1"
 					:title="tab.title"
@@ -354,25 +470,30 @@
 				>
 					{{ tab.title }}
 				</button>
-				<template v-if="!tab.root">
-					<button
-						class="workspace-action"
-						:aria-label="`${tab.pinned ? 'Открепить' : 'Закрепить'}: ${tab.title}`"
-						:title="tab.pinned ? 'Открепить' : 'Закрепить'"
-						:aria-pressed="tab.pinned"
-						@click="store.pin(tab.id)"
-					>
-						<AppIcon name="pin" />
-					</button>
-					<template v-if="!tab.pinned">
-						<button class="workspace-action" :aria-label="`В отдельное окно: ${tab.title}`" title="В отдельное окно" :disabled="launches.has(tab.id)" @click="detach(tab)">
-							<AppIcon name="external" />
-						</button>
-						<button class="workspace-action" :aria-label="`Закрыть: ${tab.title}`" title="Закрыть" @click="close(tab)"><AppIcon name="close" /></button>
-					</template>
-				</template>
+				<button v-if="!tab.root && !tab.pinned" class="workspace-action" :aria-label="`Закрыть: ${tab.title}`" title="Закрыть" @click="close(tab)"><AppIcon name="close" /></button>
 			</div>
 		</div>
+		<span ref="menuAnchor" class="workspace-menu-anchor" :style="menuPosition" aria-hidden="true" />
+		<ElDropdown
+			ref="contextMenu"
+			trigger="contextmenu"
+			:trigger-keys="[]"
+			virtual-triggering
+			:virtual-ref="menuAnchor"
+			:show-arrow="false"
+			placement="bottom-start"
+			max-height="calc(100dvh - 16px)"
+			@command="menuCommand"
+			@visible-change="menuVisibility"
+		>
+			<template #dropdown>
+				<ElDropdownMenu aria-label="Действия с вкладкой" @keydown.capture="menuKeydown" @keydown.esc.stop.prevent="hideMenu">
+					<ElDropdownItem v-for="item in menuItems" :key="item.command" :command="item.command" :disabled="item.disabled" :divided="item.command === 'close'">
+						<AppIcon :name="item.icon" /><span class="workspace-menu-label">{{ item.label }}</span>
+					</ElDropdownItem>
+				</ElDropdownMenu>
+			</template>
+		</ElDropdown>
 		<div class="workspace-content">
 			<template v-for="tab in contentTabs" :key="tab.id">
 				<div
@@ -402,6 +523,15 @@
 </template>
 
 <style scoped lang="scss">
+	.workspace-menu-anchor {
+		position: fixed;
+		width: 0;
+		height: 0;
+		pointer-events: none;
+	}
+	.workspace-menu-label {
+		margin-left: 8px;
+	}
 	.workspace {
 		display: flex;
 		flex-direction: column;

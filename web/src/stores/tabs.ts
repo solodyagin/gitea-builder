@@ -75,17 +75,22 @@ export const useTabsStore = defineStore('tabs', () => {
 		persist();
 	}
 
-	/** Закрывает обычную вкладку и выбирает ближайшего доступного соседа. */
-	function close(id: string, unavailable: ReadonlySet<string> = new Set()) {
+	/** Закрывает группу обычных вкладок, один раз выбирая соседа и сохраняя конфигурацию. */
+	function closeMany(ids: ReadonlySet<string>, unavailable: ReadonlySet<string> = new Set()) {
 		const ordered = orderedTabs.value;
-		const index = ordered.findIndex((tab) => tab.id === id);
-		const tab = ordered[index];
-		if (!tab || tab.root || tab.pinned) return;
-		tabs.value = tabs.value.filter((item) => item.id !== id);
-		if (activeId.value === id) {
-			activeId.value = [...ordered.slice(0, index).reverse(), ...ordered.slice(index + 1)].find((item) => !unavailable.has(item.id))?.id ?? '/builds';
+		const closing = new Set(ordered.filter((tab) => ids.has(tab.id) && !tab.root && !tab.pinned).map((tab) => tab.id));
+		if (!closing.size) return;
+		const index = ordered.findIndex((tab) => tab.id === activeId.value);
+		tabs.value = tabs.value.filter((tab) => !closing.has(tab.id));
+		if (closing.has(activeId.value)) {
+			activeId.value = [...ordered.slice(0, index).reverse(), ...ordered.slice(index + 1)].find((tab) => !closing.has(tab.id) && !unavailable.has(tab.id))?.id ?? '/builds';
 		}
 		persist();
+	}
+
+	/** Закрывает обычную вкладку и выбирает ближайшего доступного соседа. */
+	function close(id: string, unavailable: ReadonlySet<string> = new Set()) {
+		closeMany(new Set([id]), unavailable);
 	}
 
 	/** Закрепляет вкладку или возвращает её в обычную группу. */
@@ -117,5 +122,5 @@ export const useTabsStore = defineStore('tabs', () => {
 		storageKey = '';
 	}
 
-	return { tabs, activeId, orderedTabs, restore, open, close, pin, move, persist, reset };
+	return { tabs, activeId, orderedTabs, restore, open, close, closeMany, pin, move, persist, reset };
 });

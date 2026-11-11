@@ -23,6 +23,8 @@
 
 	// Refs
 	const projects = ref<Project[]>([]);
+	const header = ref<HTMLElement>();
+	const stickyHeader = ref(false);
 	const error = ref('');
 	const trigger = ref(false);
 	const triggerProject = ref<number>();
@@ -36,6 +38,23 @@
 	// Computed
 	const runnableProjects = computed(() => projects.value.filter(auth.canRun));
 	const running = computed(() => store.items.filter((b) => b.status === 'running').length);
+
+	/** Закрепляет панель, только если под ней остаётся место для истории сборок. */
+	function updateStickyHeader() {
+		stickyHeader.value = !!header.value && header.value.getBoundingClientRect().height + 160 <= window.innerHeight;
+	}
+
+	let headerObserver: ResizeObserver | undefined;
+	onMounted(() => {
+		headerObserver = new ResizeObserver(updateStickyHeader);
+		if (header.value) headerObserver.observe(header.value);
+		window.addEventListener('resize', updateStickyHeader);
+		updateStickyHeader();
+	});
+	onBeforeUnmount(() => {
+		headerObserver?.disconnect();
+		window.removeEventListener('resize', updateStickyHeader);
+	});
 
 	let loadController: AbortController | undefined;
 	onBeforeUnmount(() => loadController?.abort());
@@ -125,63 +144,65 @@
 
 <template>
 	<section class="page">
-		<div class="page-title">
-			<div>
-				<div class="eyebrow">PIPELINES / ОБЗОР</div>
-				<h1>
-					Сборки
-					<span class="live-state" :class="{ online: live }"><AppIcon name="circle" /> {{ live ? 'Live' : 'Переподключение' }}</span>
-				</h1>
-				<p class="muted">Отслеживайте путь каждого коммита до развёртывания.</p>
+		<div ref="header" class="builds-header" :class="{ sticky: stickyHeader }">
+			<div class="page-title">
+				<div>
+					<div class="eyebrow">PIPELINES / ОБЗОР</div>
+					<h1>
+						Сборки
+						<span class="live-state" :class="{ online: live }"><AppIcon name="circle" /> {{ live ? 'Live' : 'Переподключение' }}</span>
+					</h1>
+					<p class="muted">Отслеживайте путь каждого коммита до развёртывания.</p>
+				</div>
+				<ElButton v-if="runnableProjects.length" type="primary" size="large" @click="trigger = true"><AppIcon name="plus" /> Запустить сборку</ElButton>
 			</div>
-			<ElButton v-if="runnableProjects.length" type="primary" size="large" @click="trigger = true"><AppIcon name="plus" /> Запустить сборку</ElButton>
+			<div class="summary-grid">
+				<div>
+					<small>ЗАГРУЖЕНО СБОРОК</small><strong>{{ store.items.length }}</strong
+					><span>в текущей выборке</span>
+				</div>
+				<div>
+					<small>ВЫПОЛНЯЕТСЯ</small><strong class="blue">{{ running }}</strong
+					><span>активные пайплайны в выборке</span>
+				</div>
+				<div>
+					<small>В ОЧЕРЕДИ</small><strong>{{ store.items.filter((b) => b.status === 'pending').length }}</strong
+					><span>ожидают свободного воркера</span>
+				</div>
+				<div>
+					<small>УСПЕШНО</small><strong class="green">{{ store.items.filter((b) => b.status === 'success').length }}</strong
+					><span>завершено в текущей выборке</span>
+				</div>
+			</div>
+			<ElConfigProvider :locale="ru">
+				<div class="filters builds-filters">
+					<ElSelect v-model="filters.project_id" placeholder="Все проекты" clearable><ElOption v-for="p in projects" :key="p.id" :label="p.name" :value="String(p.id)" /></ElSelect
+					><ElSelect v-model="filters.status" placeholder="Все статусы" clearable
+						><ElOption v-for="s in ['pending', 'running', 'success', 'failed', 'cancelled', 'cancel_requested']" :key="s" :label="s" :value="s" /></ElSelect
+					><ElSelect v-model="filters.environment" placeholder="Окружение" clearable aria-label="Окружение сборок"
+						><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect
+					><ElInput v-model="filters.branch" placeholder="Ветка" clearable /><ElDatePicker
+						v-model="filters.from"
+						type="datetime"
+						format="DD.MM.YYYY HH:mm"
+						time-format="HH:mm"
+						value-format="YYYY-MM-DDTHH:mm"
+						aria-label="С даты"
+						placeholder="С даты"
+						clearable
+					/><ElDatePicker
+						v-model="filters.to"
+						type="datetime"
+						format="DD.MM.YYYY HH:mm"
+						time-format="HH:mm"
+						value-format="YYYY-MM-DDTHH:mm"
+						aria-label="По дату"
+						placeholder="По дату"
+						clearable
+					/>
+				</div>
+			</ElConfigProvider>
 		</div>
-		<div class="summary-grid">
-			<div>
-				<small>ЗАГРУЖЕНО СБОРОК</small><strong>{{ store.items.length }}</strong
-				><span>в текущей выборке</span>
-			</div>
-			<div>
-				<small>ВЫПОЛНЯЕТСЯ</small><strong class="blue">{{ running }}</strong
-				><span>активные пайплайны в выборке</span>
-			</div>
-			<div>
-				<small>В ОЧЕРЕДИ</small><strong>{{ store.items.filter((b) => b.status === 'pending').length }}</strong
-				><span>ожидают свободного воркера</span>
-			</div>
-			<div>
-				<small>УСПЕШНО</small><strong class="green">{{ store.items.filter((b) => b.status === 'success').length }}</strong
-				><span>завершено в текущей выборке</span>
-			</div>
-		</div>
-		<ElConfigProvider :locale="ru">
-			<div class="filters builds-filters">
-				<ElSelect v-model="filters.project_id" placeholder="Все проекты" clearable><ElOption v-for="p in projects" :key="p.id" :label="p.name" :value="String(p.id)" /></ElSelect
-				><ElSelect v-model="filters.status" placeholder="Все статусы" clearable
-					><ElOption v-for="s in ['pending', 'running', 'success', 'failed', 'cancelled', 'cancel_requested']" :key="s" :label="s" :value="s" /></ElSelect
-				><ElSelect v-model="filters.environment" placeholder="Окружение" clearable aria-label="Окружение сборок"
-					><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect
-				><ElInput v-model="filters.branch" placeholder="Ветка" clearable /><ElDatePicker
-					v-model="filters.from"
-					type="datetime"
-					format="DD.MM.YYYY HH:mm"
-					time-format="HH:mm"
-					value-format="YYYY-MM-DDTHH:mm"
-					aria-label="С даты"
-					placeholder="С даты"
-					clearable
-				/><ElDatePicker
-					v-model="filters.to"
-					type="datetime"
-					format="DD.MM.YYYY HH:mm"
-					time-format="HH:mm"
-					value-format="YYYY-MM-DDTHH:mm"
-					aria-label="По дату"
-					placeholder="По дату"
-					clearable
-				/>
-			</div>
-		</ElConfigProvider>
 		<ElAlert v-if="error" :title="error" type="error" />
 		<div class="section-heading">
 			<span>ИСТОРИЯ СБОРОК</span><span>Новые сверху <AppIcon name="down" /></span>
@@ -233,6 +254,17 @@
 </template>
 
 <style scoped lang="scss">
+	.builds-header {
+		background: var(--bg);
+		display: flow-root;
+		z-index: 10;
+	}
+
+	.builds-header.sticky {
+		position: sticky;
+		top: 0;
+	}
+
 	.builds-filters {
 		flex-wrap: wrap;
 	}
