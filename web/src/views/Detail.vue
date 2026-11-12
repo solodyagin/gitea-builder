@@ -84,7 +84,7 @@
 					<p v-if="store.build.environment">
 						Окружение: <strong>{{ store.build.environment }}</strong>
 					</p>
-					<p>{{ store.build.commit_message || 'Ручной запуск сборки' }}</p>
+					<p class="commit-message">{{ store.build.commit_message || 'Ручной запуск сборки' }}</p>
 					<div class="build-meta">
 						<span><AppIcon name="branch" />{{ store.build.ref }}</span
 						><code>{{ store.build.commit_sha.slice(0, 12) || 'SHA ещё не определён' }}</code

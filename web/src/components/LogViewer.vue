@@ -29,7 +29,7 @@
 	onMounted(() => window.addEventListener('keydown', searchShortcut));
 	onUnmounted(() => window.removeEventListener('keydown', searchShortcut));
 
-	const ansi = new Convert({ escapeXML: true, newline: false });
+	const ansi = new Convert({ escapeXML: true, newline: false, fg: 'var(--text)', bg: 'var(--bg)' });
 
 	const filtered = computed(() => lines.value.filter((l) => !query.value || l.line.toLowerCase().includes(query.value.toLowerCase())));
 

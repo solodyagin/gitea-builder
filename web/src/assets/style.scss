@@ -182,6 +182,10 @@ nav a.router-link-active {
 	gap: 24px;
 	margin-bottom: 29px;
 }
+.page-title > div:first-child {
+	min-width: 0;
+	max-width: 100%;
+}
 .page-title p {
 	font-size: 13px;
 	margin: 8px 0;
@@ -313,9 +317,8 @@ nav a.router-link-active {
 	font-size: 12px;
 	margin: 13px 0;
 	color: var(--muted);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 .build-meta {
 	display: flex;
@@ -495,11 +498,11 @@ nav a.router-link-active {
 }
 .log-panel {
 	min-width: 0;
-	background: #0c1118;
+	background: var(--bg);
 	border: 1px solid var(--border);
 	border-radius: 9px;
 	overflow: hidden;
-	color: #d5dde7;
+	color: var(--text);
 }
 .log-panel header,
 .log-panel footer {
@@ -507,16 +510,16 @@ nav a.router-link-active {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	background: #171e27;
+	background: var(--surface);
 	font-size: 11px;
 }
 .log-panel footer {
-	color: #8593a5;
+	color: var(--muted);
 	font-size: 10px;
 }
 .log-panel > .el-input {
 	padding: 8px 12px;
-	background: #171e27;
+	background: var(--surface);
 }
 .log-panel header strong {
 	font-family: 'IBM Plex Mono', monospace;
@@ -547,11 +550,11 @@ nav a.router-link-active {
 	flex-shrink: 0;
 	text-align: right;
 	margin-right: 16px;
-	color: #485565;
+	color: var(--muted);
 	user-select: none;
 }
 .log-line time {
-	color: #657489;
+	color: var(--muted);
 	margin-right: 16px;
 	font-family: monospace;
 }
@@ -561,7 +564,7 @@ nav a.router-link-active {
 	max-width: 1200px;
 }
 .log-line .stderr {
-	color: #f0a2a7;
+	color: var(--el-color-danger);
 }
 .text-button {
 	background: none;

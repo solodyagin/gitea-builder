@@ -407,7 +407,7 @@ test('switching preserves document and nested table scroll without resizing fram
 	await page.setViewportSize({ width: 1440, height: 1000 });
 	await login(page);
 	await expect(content(page).locator('.build-card')).toHaveCount(35);
-	const builds = page.frames().find((frame) => frame.parentFrame() && /\/builds$/.test(frame.url()))!;
+	const builds = page.frames().find((frame) => frame.parentFrame() && frame.url().endsWith('/builds'))!;
 	await builds.evaluate(() => window.scrollTo(0, 800));
 	await expect.poll(() => builds.evaluate(() => window.scrollY)).toBe(800);
 	const height = await builds.evaluate(() => innerHeight);
