@@ -96,25 +96,33 @@
 			<ElButton @click="load()">Обновить</ElButton>
 		</div>
 		<ElConfigProvider :locale="ru">
-			<form class="audit-filters" @submit.prevent="search">
-				<label class="audit-search">Поиск<ElInput v-model="filters.q" placeholder="Пользователь, IP или ID запроса" maxlength="256" clearable /></label>
-				<label
-					>Событие<ElSelect v-model="filters.event" aria-label="Событие" clearable placeholder="Все события">
-						<ElOption label="Вход" value="auth.login" /><ElOption label="Выход" value="auth.logout" /> </ElSelect
-				></label>
-				<label
-					>Результат<ElSelect v-model="filters.outcome" aria-label="Результат" clearable placeholder="Все результаты">
-						<ElOption label="Успешно" value="success" /><ElOption label="Неудачно" value="failure" /> </ElSelect
-				></label>
-				<label class="audit-date-filter"
-					>С<ElDatePicker v-model="filters.from" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Начало периода" placeholder="Дата и время" clearable
-				/></label>
-				<label class="audit-date-filter"
-					>По<ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable
-				/></label>
-				<ElButton native-type="submit" type="primary">Найти</ElButton>
-				<ElButton @click="reset">Сбросить</ElButton>
-			</form>
+			<ElForm label-position="top" class="audit-filters" @submit.prevent="search">
+				<ElFormItem label="Поиск" class="audit-search">
+					<ElInput v-model="filters.q" placeholder="Пользователь, IP или ID запроса" maxlength="256" clearable />
+				</ElFormItem>
+				<ElFormItem label="Событие">
+					<ElSelect v-model="filters.event" aria-label="Событие" clearable placeholder="Все события">
+						<ElOption label="Вход" value="auth.login" />
+						<ElOption label="Выход" value="auth.logout" />
+					</ElSelect>
+				</ElFormItem>
+				<ElFormItem label="Результат">
+					<ElSelect v-model="filters.outcome" aria-label="Результат" clearable placeholder="Все результаты">
+						<ElOption label="Успешно" value="success" />
+						<ElOption label="Неудачно" value="failure" />
+					</ElSelect>
+				</ElFormItem>
+				<ElFormItem label="С" class="audit-date-filter">
+					<ElDatePicker v-model="filters.from" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Начало периода" placeholder="Дата и время" clearable />
+				</ElFormItem>
+				<ElFormItem label="По" class="audit-date-filter">
+					<ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable />
+				</ElFormItem>
+				<ElFormItem>
+					<ElButton native-type="submit" type="primary">Найти</ElButton>
+					<ElButton @click="reset">Сбросить</ElButton>
+				</ElFormItem>
+			</ElForm>
 		</ElConfigProvider>
 		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<ElTable
@@ -126,23 +134,33 @@
 			style="width: 100%"
 			aria-label="События авторизации"
 		>
-			<ElTableColumn label="Время" min-width="175"
-				><template #default="{ row }">{{ formatTime(row.created_at) }}</template></ElTableColumn
-			>
-			<ElTableColumn label="Пользователь" min-width="150"
-				><template #default="{ row }">{{ row.username || 'Не определён' }}</template></ElTableColumn
-			>
-			<ElTableColumn label="Событие" min-width="100"
-				><template #default="{ row }">{{ row.event === 'auth.login' ? 'Вход' : 'Выход' }}</template></ElTableColumn
-			>
-			<ElTableColumn label="Результат" min-width="120"
-				><template #default="{ row }"
-					><ElTag :type="row.outcome === 'success' ? 'success' : 'danger'">{{ row.outcome === 'success' ? 'Успешно' : 'Неудачно' }}</ElTag></template
-				></ElTableColumn
-			>
-			<ElTableColumn label="Способ" min-width="100"
-				><template #default="{ row }">{{ row.auth_method === 'password' ? 'Пароль' : row.auth_method === 'zitadel' ? 'Zitadel' : '—' }}</template></ElTableColumn
-			>
+			<ElTableColumn label="Время" min-width="175">
+				<template #default="{ row }">
+					{{ formatTime(row.created_at) }}
+				</template>
+			</ElTableColumn>
+			<ElTableColumn label="Пользователь" min-width="150">
+				<template #default="{ row }">
+					{{ row.username || 'Не определён' }}
+				</template>
+			</ElTableColumn>
+			<ElTableColumn label="Событие" min-width="100">
+				<template #default="{ row }">
+					{{ row.event === 'auth.login' ? 'Вход' : 'Выход' }}
+				</template>
+			</ElTableColumn>
+			<ElTableColumn label="Результат" min-width="120">
+				<template #default="{ row }">
+					<ElTag :type="row.outcome === 'success' ? 'success' : 'danger'">
+						{{ row.outcome === 'success' ? 'Успешно' : 'Неудачно' }}
+					</ElTag>
+				</template>
+			</ElTableColumn>
+			<ElTableColumn label="Способ" min-width="100">
+				<template #default="{ row }">
+					{{ row.auth_method === 'password' ? 'Пароль' : row.auth_method === 'zitadel' ? 'Zitadel' : '—' }}
+				</template>
+			</ElTableColumn>
 			<ElTableColumn prop="ip" label="IP-адрес" min-width="140" />
 			<ElTableColumn prop="request_id" label="ID запроса" min-width="210" />
 			<template #append>
@@ -164,7 +182,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: end;
-		gap: 12px;
+		gap: 8px;
 		margin-bottom: 24px;
 	}
 	.audit-filters label {
@@ -182,9 +200,9 @@
 	.audit-filters .el-select,
 	.audit-filters :deep(.el-date-editor) {
 		width: 100%;
-		margin-top: 8px;
+		// margin-top: 8px;
 	}
-	.audit-filters > .el-button {
-		margin: 0;
-	}
+	// .audit-filters > .el-button {
+	// 	margin: 0;
+	// }
 </style>
