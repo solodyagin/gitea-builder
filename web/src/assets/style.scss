@@ -897,3 +897,68 @@ nav a.router-link-active {
 		flex: 1;
 	}
 }
+
+.workspace-tab-title.el-button {
+	height: auto;
+	margin: 0;
+}
+.workspace-tab-title.el-button > span {
+	gap: 8px;
+	min-width: 0;
+}
+.workspace-action.el-button {
+	margin-left: 0;
+	padding: 0;
+}
+.workspace-tab-icon {
+	&.success {
+		color: var(--el-color-success);
+	}
+	&.failed {
+		color: var(--el-color-danger);
+	}
+	&.pending,
+	&.cancel_requested {
+		color: var(--el-color-warning);
+	}
+	&.cancelled {
+		color: var(--muted);
+	}
+	&.running {
+		color: var(--el-color-primary);
+		animation: tab-spin 1s linear infinite;
+	}
+}
+@keyframes tab-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.workspace-tab-icon.running {
+		animation: none;
+	}
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+.step-item.el-button {
+	height: auto;
+	margin-left: 0;
+	white-space: normal;
+	justify-content: flex-start;
+}
+.step-item.el-button > span {
+	width: 100%;
+	justify-content: flex-start;
+	gap: 12px;
+	text-align: left;
+}

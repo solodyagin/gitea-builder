@@ -36,6 +36,8 @@ const stopBridge = initializeWorkspaceBridge((command) => {
 		case 'logout':
 			discardChanges();
 			endSession();
+			// Управляемое окно закрывается после снятия собственной защиты формы.
+			if (window.self === window.top && window.location.pathname.startsWith('/x/')) window.close();
 			break;
 		case 'release':
 			releaseHost();

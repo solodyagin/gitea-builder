@@ -1,10 +1,18 @@
 <script setup lang="ts">
+	// --- External ---
 	import { ref } from 'vue';
 	import { useRouter } from 'vue-router';
+
+	// --- Common ---
 	import { http, errorText, endSession } from '@/api';
+
+	// --- Stores and composables ---
 	import { useAuthStore } from '@/stores/auth';
 	import { useTheme } from '@/composables/theme';
 	import { useUnsavedChanges } from '@/composables/unsavedChanges';
+
+	// --- Components ---
+	import PageLayout from '@/components/PageLayout.vue';
 	import DeployServers from '@/components/DeployServers.vue';
 	import StorageSettings from '@/components/StorageSettings.vue';
 
@@ -36,42 +44,66 @@
 </script>
 
 <template>
-	<section class="page">
-		<div class="eyebrow">WORKSPACE / ПРЕДПОЧТЕНИЯ</div>
-		<h1>Настройки</h1>
+	<PageLayout>
+		<template #header>
+			<div class="eyebrow">WORKSPACE / ПРЕДПОЧТЕНИЯ</div>
+			<h1>Настройки</h1>
+		</template>
 
-		<DeployServers v-if="auth.isAdmin" />
+		<div class="settings-grid">
+			<DeployServers v-if="auth.isAdmin" />
 
-		<StorageSettings v-if="auth.isAdmin" />
+			<StorageSettings v-if="auth.isAdmin" />
 
-		<div class="settings-card">
-			<h2>Внешний вид</h2>
-			<ElSwitch v-model="dark" aria-label="Тёмная тема" active-text="Тёмная тема" />
+			<div class="settings-card">
+				<h2>Внешний вид</h2>
+				<ElSwitch v-model="dark" aria-label="Тёмная тема" active-text="Тёмная тема" />
+			</div>
+
+			<div v-if="!auth.user?.zitadel_subject" class="settings-card">
+				<h2>Смена пароля</h2>
+				<p class="muted">После смены пароля все сеансы будут завершены.</p>
+				<ElAlert v-if="error" :title="error" type="error" />
+				<ElForm label-position="top" @submit.prevent="save">
+					<ElFormItem label="Текущий пароль">
+						<ElInput v-model="current" type="password" show-password autocomplete="current-password" />
+					</ElFormItem>
+					<ElFormItem label="Новый пароль (не менее 12 символов)">
+						<ElInput v-model="password" type="password" show-password autocomplete="new-password" minlength="12" />
+					</ElFormItem>
+					<ElButton native-type="submit" type="primary" :loading="busy"> Сменить пароль </ElButton>
+				</ElForm>
+			</div>
+
+			<div v-else class="settings-card">
+				<h2>Вход через Zitadel</h2>
+				<p class="muted">Пароль управляется вашим провайдером. Для перехода на локальный вход обратитесь к администратору Gitea Builder.</p>
+			</div>
+			<div class="settings-card">
+				<h2>Уведомления</h2>
+				<RouterLink class="help-context" to="/help/notifications">Настройка SMTP и webhook-уведомлений</RouterLink>
+				<p class="muted">Администратор задаёт SMTP и webhook-каналы в конфигурации сервера. Подписки на события находятся в разделе «Уведомления» каждого проекта.</p>
+			</div>
 		</div>
-
-		<div v-if="!auth.user?.zitadel_subject" class="settings-card">
-			<h2>Смена пароля</h2>
-			<p class="muted">После смены пароля все сеансы будут завершены.</p>
-			<ElAlert v-if="error" :title="error" type="error" />
-			<ElForm label-position="top" @submit.prevent="save">
-				<ElFormItem label="Текущий пароль">
-					<ElInput v-model="current" type="password" show-password autocomplete="current-password" />
-				</ElFormItem>
-				<ElFormItem label="Новый пароль (не менее 12 символов)">
-					<ElInput v-model="password" type="password" show-password autocomplete="new-password" minlength="12" />
-				</ElFormItem>
-				<ElButton native-type="submit" type="primary" :loading="busy"> Сменить пароль </ElButton>
-			</ElForm>
-		</div>
-
-		<div v-else class="settings-card">
-			<h2>Вход через Zitadel</h2>
-			<p class="muted">Пароль управляется вашим провайдером. Для перехода на локальный вход обратитесь к администратору Gitea Builder.</p>
-		</div>
-		<div class="settings-card">
-			<h2>Уведомления</h2>
-			<RouterLink class="help-context" to="/help/notifications">Настройка SMTP и webhook-уведомлений</RouterLink>
-			<p class="muted">Администратор задаёт SMTP и webhook-каналы в конфигурации сервера. Подписки на события находятся в разделе «Уведомления» каждого проекта.</p>
-		</div>
-	</section>
+	</PageLayout>
 </template>
+
+<style scoped lang="scss">
+	.settings-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 22px;
+		align-items: start;
+		margin-top: 22px;
+	}
+	.settings-grid :deep(.settings-card) {
+		min-width: 0;
+		max-width: none;
+		margin-top: 0;
+	}
+	@media (max-width: 1100px) {
+		.settings-grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

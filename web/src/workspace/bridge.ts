@@ -1,6 +1,13 @@
+export const buildTabStatuses = ['pending', 'running', 'cancel_requested', 'success', 'failed', 'cancelled'] as const;
+export type BuildTabStatus = (typeof buildTabStatuses)[number];
+
 /** Узкий протокол между оболочкой и принадлежащими ей страницами. */
 export type WorkspaceRequest =
-	{ type: 'refresh' | 'return' | 'ping' } | { type: 'ready'; path: string } | { type: 'navigate' | 'saved'; path: string } | { type: 'dirty'; dirty: boolean };
+	| { type: 'refresh' | 'return' | 'ping' }
+	| { type: 'ready'; path: string }
+	| { type: 'navigate' | 'saved'; path: string }
+	| { type: 'dirty'; dirty: boolean }
+	| { type: 'build-status'; buildId: number; status: BuildTabStatus };
 export type WorkspaceCommand = { type: 'navigate'; path: string } | { type: 'release' | 'logout' | 'reload' | 'discard' | 'activate' } | { type: 'theme'; dark: boolean };
 
 type Envelope = { channel: 'builder-workspace'; id: string; request: WorkspaceRequest };
@@ -43,6 +50,10 @@ export function isWorkspaceRequest(value: unknown): value is WorkspaceRequest {
 		case 'navigate':
 		case 'saved':
 			return 'path' in value && typeof value.path === 'string' && value.path.length <= 8192;
+		case 'build-status':
+			return (
+				'buildId' in value && Number.isSafeInteger(value.buildId) && Number(value.buildId) > 0 && 'status' in value && buildTabStatuses.some((status) => status === value.status)
+			);
 		case 'dirty':
 			return 'dirty' in value && typeof value.dirty === 'boolean';
 		default:

@@ -208,7 +208,7 @@
 			<span
 				>{{ lines.length }} строк <span v-if="query">· найдено {{ filtered.length }}</span>
 			</span>
-			<button class="text-button" @click="resumeScroll"><AppIcon :name="follow ? 'check' : 'down'" /> {{ follow ? 'Автопрокрутка' : 'Прокрутить вниз' }}</button>
+			<ElButton class="text-button" @click="resumeScroll"><AppIcon :name="follow ? 'check' : 'down'" /> {{ follow ? 'Автопрокрутка' : 'Прокрутить вниз' }}</ElButton>
 		</footer>
 	</div>
 </template>

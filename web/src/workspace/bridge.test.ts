@@ -32,3 +32,12 @@ describe('workspace protocol', () => {
 		expect(requests).not.toHaveBeenCalled();
 	});
 });
+
+describe('build status validation', () => {
+	it.each([
+		{ type: 'build-status', buildId: -1, status: 'success' },
+		{ type: 'build-status', buildId: '7', status: 'success' },
+		{ type: 'build-status', buildId: 7, status: 'unknown' },
+	])('rejects invalid status metadata: %j', (request) => expect(isWorkspaceRequest(request)).toBe(false));
+	it('accepts a known state and positive build id', () => expect(isWorkspaceRequest({ type: 'build-status', buildId: 7, status: 'running' })).toBe(true));
+});

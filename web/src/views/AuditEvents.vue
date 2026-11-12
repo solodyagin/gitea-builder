@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import PageLayout from '@/components/PageLayout.vue';
 	import { onBeforeUnmount, onMounted, reactive, ref, watchPostEffect } from 'vue';
 	import type { TableInstance } from 'element-plus';
 	import ru from 'element-plus/es/locale/lang/ru';
@@ -128,47 +129,48 @@
 </script>
 
 <template>
-	<section class="page">
-		<div class="page-title">
-			<div>
-				<div class="eyebrow">WORKSPACE / БЕЗОПАСНОСТЬ</div>
-				<h1>Журнал действий</h1>
-				<p class="muted">Изменения настроек и запросы запуска, продвижения и отмены. Успешный API-запрос не означает успешное завершение задания.</p>
+	<PageLayout>
+		<template #header>
+			<div class="page-title">
+				<div>
+					<div class="eyebrow">WORKSPACE / БЕЗОПАСНОСТЬ</div>
+					<h1>Журнал действий</h1>
+					<p class="muted">Изменения настроек и запросы запуска, продвижения и отмены. Успешный API-запрос не означает успешное завершение задания.</p>
+				</div>
+				<ElButton @click="load()">Обновить</ElButton>
 			</div>
-			<ElButton @click="load()">Обновить</ElButton>
-		</div>
-		<ElConfigProvider :locale="ru">
-			<form class="audit-filters" @submit.prevent="search">
-				<label class="audit-search">Поиск<ElInput v-model="filters.q" placeholder="Пользователь, IP или ID запроса" maxlength="256" clearable /></label>
+			<ElConfigProvider :locale="ru">
+				<ElForm label-position="top" class="audit-filters" @submit.prevent="search">
+					<ElFormItem class="audit-search" label="Поиск"><ElInput v-model="filters.q" placeholder="Пользователь, IP или ID запроса" maxlength="256" clearable /></ElFormItem>
 
-				<label
-					>Действие<ElSelect v-model="filters.action" aria-label="Действие" clearable placeholder="Все действия"
-						><ElOption v-for="(label, value) in actions" :key="value" :label="label" :value="value" /></ElSelect
-				></label>
-				<label
-					>Объект<ElSelect v-model="filters.resource_type" aria-label="Объект" clearable placeholder="Все объекты"
-						><ElOption v-for="(label, value) in resources" :key="value" :label="label" :value="value" /></ElSelect
-				></label>
-				<label
-					>Окружение<ElSelect v-model="filters.environment" aria-label="Окружение" clearable placeholder="Все окружения"
-						><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect
-				></label>
-				<label>ID проекта<ElInput v-model="filters.project_id" inputmode="numeric" maxlength="19" placeholder="Все проекты" /></label>
+					<ElFormItem label="Действие"
+						><ElSelect v-model="filters.action" aria-label="Действие" clearable placeholder="Все действия"
+							><ElOption v-for="(label, value) in actions" :key="value" :label="label" :value="value" /></ElSelect
+					></ElFormItem>
+					<ElFormItem label="Объект"
+						><ElSelect v-model="filters.resource_type" aria-label="Объект" clearable placeholder="Все объекты"
+							><ElOption v-for="(label, value) in resources" :key="value" :label="label" :value="value" /></ElSelect
+					></ElFormItem>
+					<ElFormItem label="Окружение"
+						><ElSelect v-model="filters.environment" aria-label="Окружение" clearable placeholder="Все окружения"
+							><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect
+					></ElFormItem>
+					<ElFormItem label="ID проекта"><ElInput v-model="filters.project_id" inputmode="numeric" maxlength="19" placeholder="Все проекты" /></ElFormItem>
 
-				<label
-					>Результат<ElSelect v-model="filters.outcome" aria-label="Результат" clearable placeholder="Все результаты">
-						<ElOption label="Успешно" value="success" /><ElOption label="Неудачно" value="failure" /> </ElSelect
-				></label>
-				<label class="audit-date-filter"
-					>С<ElDatePicker v-model="filters.from" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Начало периода" placeholder="Дата и время" clearable
-				/></label>
-				<label class="audit-date-filter"
-					>По<ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable
-				/></label>
-				<ElButton native-type="submit" type="primary">Найти</ElButton>
-				<ElButton @click="reset">Сбросить</ElButton>
-			</form>
-		</ElConfigProvider>
+					<ElFormItem label="Результат"
+						><ElSelect v-model="filters.outcome" aria-label="Результат" clearable placeholder="Все результаты">
+							<ElOption label="Успешно" value="success" /><ElOption label="Неудачно" value="failure" /> </ElSelect
+					></ElFormItem>
+					<ElFormItem class="audit-date-filter" label="С"
+						><ElDatePicker v-model="filters.from" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Начало периода" placeholder="Дата и время" clearable
+					/></ElFormItem>
+					<ElFormItem class="audit-date-filter" label="По"
+						><ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable
+					/></ElFormItem>
+					<ElFormItem class="audit-filter-actions"><ElButton native-type="submit" type="primary">Найти</ElButton> <ElButton @click="reset">Сбросить</ElButton></ElFormItem>
+				</ElForm>
+			</ElConfigProvider>
+		</template>
 		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<ElTable
 			ref="table"
@@ -216,7 +218,7 @@
 		<div v-if="cursor || error" class="load-more">
 			<ElButton :loading="busy" @click="load(!!cursor)">{{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton>
 		</div>
-	</section>
+	</PageLayout>
 </template>
 
 <style scoped lang="scss">
@@ -230,24 +232,23 @@
 		gap: 12px;
 		margin-bottom: 24px;
 	}
-	.audit-filters label {
+	.audit-filters > .el-form-item {
 		margin: 0;
-		min-width: 160px;
+		min-width: min(160px, 100%);
 		flex: 1;
 	}
-	.audit-filters .audit-search {
+	.audit-filters > .audit-search {
 		flex: 2;
-		min-width: 260px;
+		min-width: min(260px, 100%);
 	}
-	.audit-filters .audit-date-filter {
-		min-width: 220px;
+	.audit-filters > .audit-date-filter {
+		min-width: min(220px, 100%);
 	}
 	.audit-filters .el-select,
 	.audit-filters :deep(.el-date-editor) {
 		width: 100%;
-		margin-top: 8px;
 	}
-	.audit-filters > .el-button {
-		margin: 0;
+	.audit-filters > .audit-filter-actions {
+		flex: 0 0 auto;
 	}
 </style>

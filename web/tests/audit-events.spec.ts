@@ -64,9 +64,8 @@ test('administrator reviews real actions and failures without exposing secrets; 
 	const search = workspace(page).getByPlaceholder('Пользователь, IP или ID запроса');
 	await search.fill('action-audit-viewer');
 	await workspace(page)
-		.locator('label')
-		.filter({ hasText: /^Действие/ })
 		.locator('.el-select')
+		.filter({ has: page.getByRole('combobox', { name: 'Действие', exact: true }) })
 		.click();
 	await workspace(page).getByRole('option', { name: 'Создание сервера', exact: true }).click();
 	await workspace(page).getByRole('button', { name: 'Найти', exact: true }).click();

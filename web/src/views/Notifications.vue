@@ -1,11 +1,17 @@
 <script setup lang="ts">
-	import AppIcon from '@/components/AppIcon.vue';
-	import { useUnsavedChanges } from '@/composables/unsavedChanges';
+	// --- External ---
 	import { onBeforeUnmount, onMounted, ref } from 'vue';
 	import { useRoute } from 'vue-router';
 	import { ElMessage } from 'element-plus';
+
+	// --- Common ---
 	import { errorText, http } from '@/api';
+
+	// --- Types ---
 	import type { NotificationDelivery, NotificationRule } from '@/types';
+
+	// --- Stores and composables ---
+	import { useUnsavedChanges } from '@/composables/unsavedChanges';
 
 	const projectID = Number(useRoute().params.id);
 	const project = ref({ id: projectID, name: '', has_environments: false });
@@ -148,7 +154,6 @@
 
 <template>
 	<section class="page notifications-page">
-		<RouterLink to="/projects"><AppIcon name="left" /> Проекты</RouterLink>
 		<div class="page-title">
 			<div>
 				<h1>Уведомления</h1>

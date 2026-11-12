@@ -118,7 +118,7 @@
 				<ElFormItem label="По" class="audit-date-filter">
 					<ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable />
 				</ElFormItem>
-				<ElFormItem>
+				<ElFormItem class="audit-filter-actions">
 					<ElButton native-type="submit" type="primary">Найти</ElButton>
 					<ElButton @click="reset">Сбросить</ElButton>
 				</ElFormItem>
@@ -182,27 +182,26 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: end;
-		gap: 8px;
+		gap: 12px;
 		margin-bottom: 24px;
 	}
-	.audit-filters label {
+	.audit-filters > .el-form-item {
 		margin: 0;
-		min-width: 160px;
+		min-width: min(160px, 100%);
 		flex: 1;
 	}
-	.audit-filters .audit-search {
+	.audit-filters > .audit-search {
 		flex: 2;
-		min-width: 260px;
+		min-width: min(260px, 100%);
 	}
-	.audit-filters .audit-date-filter {
-		min-width: 220px;
+	.audit-filters > .audit-date-filter {
+		min-width: min(220px, 100%);
 	}
 	.audit-filters .el-select,
 	.audit-filters :deep(.el-date-editor) {
 		width: 100%;
-		// margin-top: 8px;
 	}
-	// .audit-filters > .el-button {
-	// 	margin: 0;
-	// }
+	.audit-filters > .audit-filter-actions {
+		flex: 0 0 auto;
+	}
 </style>

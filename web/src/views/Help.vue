@@ -1,8 +1,10 @@
 <script setup lang="ts">
+	import PageLayout from '@/components/PageLayout.vue';
 	import { computed, nextTick, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
-	import { helpArticles, renderHelp, searchHelp } from '../help/content';
+	import { helpArticles, renderHelp, searchHelp } from '@/help/content';
 
+	const layout = ref<InstanceType<typeof PageLayout>>();
 	const route = useRoute();
 	const router = useRouter();
 	const query = ref('');
@@ -18,12 +20,13 @@
 		await nextTick();
 		if (route.hash) {
 			try {
-				document.getElementById(decodeURIComponent(route.hash.slice(1)))?.scrollIntoView();
+				const target = document.getElementById(decodeURIComponent(route.hash.slice(1)));
+				if (target) await layout.value?.scrollTo(target);
 			} catch {
 				// Некорректный percent-escape в URL не должен мешать чтению статьи.
 			}
 		} else {
-			articleElement.value?.scrollIntoView();
+			if (articleElement.value) await layout.value?.scrollTo(articleElement.value);
 		}
 	}
 
@@ -41,23 +44,26 @@
 </script>
 
 <template>
-	<section class="page help-page">
-		<div class="eyebrow">WORKSPACE / ДОКУМЕНТАЦИЯ</div>
-		<div class="page-title">
-			<div>
-				<h1>Справка</h1>
-				<p class="muted">Установка, настройка и работа с Gitea Builder. Доступна без интернета.</p>
+	<PageLayout ref="layout" class="help-page">
+		<template #header>
+			<div class="eyebrow">WORKSPACE / ДОКУМЕНТАЦИЯ</div>
+			<div class="page-title">
+				<div>
+					<h1>Справка</h1>
+					<p class="muted">Установка, настройка и работа с Gitea Builder. Доступна без интернета.</p>
+				</div>
 			</div>
-		</div>
-		<div class="help-layout">
+		</template>
+		<template #aside>
 			<aside class="help-sidebar" aria-label="Разделы справки">
-				<label for="help-search">Поиск по справке</label>
-				<input id="help-search" v-model="query" type="search" placeholder="Например, SSH или SMTP" />
+				<ElForm label-position="top" @submit.prevent
+					><ElFormItem label="Поиск по справке" for="help-search"><ElInput id="help-search" v-model="query" type="search" placeholder="Например, SSH или SMTP" /></ElFormItem
+				></ElForm>
 				<p v-if="query.trim()" class="muted" role="status">Найдено статей: {{ matches.length }}</p>
 				<p v-if="!matches.length" class="muted">Ничего не найдено. Попробуйте другие слова.</p>
-				<button class="help-menu-toggle" :aria-expanded="!!(navigationOpen || query.trim())" aria-controls="help-sections" @click="navigationOpen = !navigationOpen">
+				<ElButton class="help-menu-toggle" :aria-expanded="!!(navigationOpen || query.trim())" aria-controls="help-sections" @click="navigationOpen = !navigationOpen">
 					Статьи и разделы {{ navigationOpen ? '▴' : '▾' }}
-				</button>
+				</ElButton>
 				<div id="help-sections" class="help-sections" :class="{ expanded: navigationOpen || query.trim() }">
 					<nav v-for="group in groups" :key="group" :aria-label="group">
 						<h2>{{ group }}</h2>
@@ -73,39 +79,33 @@
 					</nav>
 				</div>
 			</aside>
-			<div ref="articleElement" class="help-reading">
-				<template v-if="article && rendered">
-					<div class="help-meta muted">{{ article.group }}</div>
-					<article class="help-article" @click="navigate">
-						<div v-html="rendered.title_html" />
-						<details v-if="rendered.headings.some((heading) => heading.level === 2)" class="help-toc" open>
-							<summary>В этой статье</summary>
-							<ul>
-								<li v-for="heading in rendered.headings.filter((heading) => heading.level === 2)" :key="heading.id">
-									<RouterLink :to="{ path: route.path, hash: `#${heading.id}` }">{{ heading.title }}</RouterLink>
-								</li>
-							</ul>
-						</details>
-						<div v-html="rendered.body_html" />
-					</article>
-				</template>
-				<div v-else class="empty">
-					<h2>Статья не найдена</h2>
-					<p>Проверьте адрес или выберите статью в оглавлении.</p>
-					<RouterLink class="help-link" to="/help/index">Открыть оглавление</RouterLink>
-				</div>
+		</template>
+		<div ref="articleElement" class="help-reading">
+			<template v-if="article && rendered">
+				<div class="help-meta muted">{{ article.group }}</div>
+				<article class="help-article" @click="navigate">
+					<div v-html="rendered.title_html" />
+					<details v-if="rendered.headings.some((heading) => heading.level === 2)" class="help-toc" open>
+						<summary>В этой статье</summary>
+						<ul>
+							<li v-for="heading in rendered.headings.filter((heading) => heading.level === 2)" :key="heading.id">
+								<RouterLink :to="{ path: route.path, hash: `#${heading.id}` }">{{ heading.title }}</RouterLink>
+							</li>
+						</ul>
+					</details>
+					<div v-html="rendered.body_html" />
+				</article>
+			</template>
+			<div v-else class="empty">
+				<h2>Статья не найдена</h2>
+				<p>Проверьте адрес или выберите статью в оглавлении.</p>
+				<RouterLink class="help-link" to="/help/index">Открыть оглавление</RouterLink>
 			</div>
 		</div>
-	</section>
+	</PageLayout>
 </template>
 
 <style scoped lang="scss">
-	.help-layout {
-		display: grid;
-		grid-template-columns: 260px minmax(0, 1fr);
-		gap: 28px;
-		align-items: start;
-	}
 	.help-sidebar {
 		padding: 20px;
 		background: var(--surface);
@@ -122,19 +122,6 @@
 		margin-top: 12px;
 		width: 100%;
 		text-align: left;
-	}
-	.help-sidebar label {
-		font-size: 13px;
-	}
-	.help-sidebar input {
-		display: block;
-		width: 100%;
-		margin-top: 10px;
-		padding: 10px;
-		border: 1px solid var(--border);
-		border-radius: 7px;
-		color: var(--text);
-		background: var(--bg);
 	}
 	.help-sidebar p {
 		font-size: 12px;
@@ -157,7 +144,7 @@
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: 10px;
-		scroll-margin-top: 20px;
+		scroll-margin-top: calc(var(--page-scroll-offset, 0px) + 24px);
 	}
 	.help-meta {
 		font-size: 12px;
@@ -189,6 +176,9 @@
 		font-size: 14px;
 		overflow-wrap: anywhere;
 	}
+	.help-article :deep([id]) {
+		scroll-margin-top: calc(var(--page-scroll-offset, 0px) + 24px);
+	}
 	.help-article :deep(h1) {
 		font-size: 28px;
 		margin-top: 0;
@@ -196,7 +186,6 @@
 	.help-article :deep(h2),
 	.help-article :deep(h3) {
 		margin-top: 32px;
-		scroll-margin-top: 24px;
 	}
 	.help-article :deep(pre) {
 		background: var(--bg);
@@ -236,10 +225,6 @@
 		margin: 6px 0;
 	}
 	@media (max-width: 1100px) {
-		.help-layout {
-			grid-template-columns: 220px minmax(0, 1fr);
-			gap: 18px;
-		}
 		.help-reading {
 			padding: 20px;
 		}
@@ -253,9 +238,6 @@
 		}
 		.help-sections.expanded {
 			display: block;
-		}
-		.help-layout {
-			grid-template-columns: 1fr;
 		}
 		.help-sidebar nav {
 			display: flex;

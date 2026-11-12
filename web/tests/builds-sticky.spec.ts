@@ -26,7 +26,7 @@ test('build header sticks when it fits, releases on short screens and keeps filt
 	await page.locator('input[autocomplete="username"]').fill('admin');
 	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
 	await page.getByRole('button', { name: 'Войти', exact: true }).click();
-	const header = workspace(page).locator('.builds-header');
+	const header = workspace(page).locator('.page-header');
 	await expect(workspace(page).locator('.build-card')).toHaveCount(30);
 	for (const theme of ['light', 'dark']) {
 		await page.evaluate((theme) => {
@@ -56,7 +56,7 @@ test('build header sticks when it fits, releases on short screens and keeps filt
 	await expect(workspace(page).locator('.build-card').first()).toBeInViewport();
 	await page.setViewportSize({ width: 1440, height: 1000 });
 	await page.goto('/x/builds');
-	const standaloneHeader = page.locator('.builds-header');
+	const standaloneHeader = page.locator('.page-header');
 	await expect(standaloneHeader).toHaveCSS('position', 'sticky');
 	await standaloneHeader.evaluate(() => window.scrollTo(0, 700));
 	await expect.poll(() => standaloneHeader.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);

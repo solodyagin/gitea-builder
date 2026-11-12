@@ -1,12 +1,22 @@
+// --- External ---
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import WorkspaceTabs from '@/components/WorkspaceTabs.vue';
-import { useAuthStore } from '@/stores/auth';
-import { useTabsStore } from '@/stores/tabs';
+
+// --- Common ---
 import { initializeWorkspaceBridge } from '@/workspace/bridge';
 import { refreshToken } from '@/api';
+
+// --- Types ---
+import type { VueWrapper } from '@vue/test-utils';
+
+// --- Stores and composables ---
+import { useAuthStore } from '@/stores/auth';
+import { useTabsStore } from '@/stores/tabs';
+
+// --- Components ---
+import WorkspaceTabs from '@/components/WorkspaceTabs.vue';
 
 vi.mock('@/api', () => ({ refreshToken: vi.fn<() => Promise<string>>(), isAuthenticationFailure: () => false, http: {} }));
 let wrapper: VueWrapper | undefined;
@@ -25,7 +35,11 @@ async function render() {
 	auth.user = { id: 1, username: 'viewer', role: 'viewer' };
 	const router = createRouter({
 		history: createMemoryHistory(),
-		routes: ['/builds', '/projects', '/settings', '/users'].map((path) => ({ path, component: { template: '<div />' }, meta: { title: path, admin: path === '/users' } })),
+		routes: ['/builds', '/projects', '/settings', '/users', '/builds/7'].map((path) => ({
+			path,
+			component: { template: '<div />' },
+			meta: { title: path, admin: path === '/users' },
+		})),
 	});
 	await router.push('/builds');
 	stop = initializeWorkspaceBridge(() => {});
@@ -165,5 +179,159 @@ describe('workspace host', () => {
 		await view.get('button[title="Закрыть"]').trigger('click');
 		await flushPromises();
 		expect(store.tabs.map((tab) => tab.id)).toEqual(['/builds']);
+	});
+});
+
+describe('window and build status lifecycle', () => {
+	it('updates an inactive build tab and rejects another page or build', async () => {
+		const { router, view } = await render();
+		await router.push('/builds/7');
+		await flushPromises();
+		const source = (view.get('iframe[title="/builds/7"]').element as HTMLIFrameElement).contentWindow!;
+		await router.push('/projects');
+		await flushPromises();
+		const tab = () => view.findAll('[role="tab"]').find((tab) => tab.text().startsWith('/builds/7'))!;
+		for (const status of ['pending', 'running', 'cancel_requested', 'success', 'failed', 'cancelled']) {
+			await message(source, { type: 'build-status', buildId: 7, status });
+			expect(tab().find('app-icon-stub').classes()).toContain(status);
+		}
+		await message(source, { type: 'build-status', buildId: 8, status: 'running' });
+		await message(window, { type: 'build-status', buildId: 7, status: 'running' });
+		const project = (view.get('iframe[title="/projects"]').element as HTMLIFrameElement).contentWindow!;
+		await message(project, { type: 'build-status', buildId: 7, status: 'running' });
+		expect(tab().find('app-icon-stub').classes()).toContain('cancelled');
+		await tab().trigger('keydown', { key: 'Delete' });
+		await router.push('/builds/7');
+		await flushPromises();
+		expect(tab().attributes('title')).toBe('/builds/7');
+	});
+
+	it.each([false, true])('closes a popup without restoration or explicitly returns it: %s', async (returning) => {
+		const { router, view, store } = await render();
+		// Use a genuine iframe Window as the registered popup source in jsdom.
+		const helper = document.createElement('iframe');
+		document.body.append(helper);
+		const source = helper.contentWindow!;
+		Object.defineProperty(source, 'closed', { configurable: true, value: false, writable: true });
+		vi.spyOn(window, 'open').mockReturnValue(source);
+		await router.push('/projects');
+		await flushPromises();
+		await command(view, '/projects', 'В отдельном окне');
+		await message(source, { type: 'ready', path: '/projects' });
+		expect(view.find('iframe[title="/projects"]').exists()).toBe(false);
+		if (returning) await message(source, { type: 'return' });
+		else Object.defineProperty(source, 'closed', { value: true });
+		await vi.waitFor(() => expect(store.tabs.some((tab) => tab.id === '/projects')).toBe(returning));
+		expect(view.find('iframe[title="/projects"]').exists()).toBe(returning);
+		expect(store.activeId).toBe(returning ? '/projects' : '/builds');
+		expect(localStorage.getItem('builder_tabs_1')!.includes('/projects')).toBe(returning);
+		helper.remove();
+	});
+});
+
+describe('unfinished window transfer', () => {
+	it('keeps the original iframe if the popup closes before ready', async () => {
+		const { router, view, store } = await render();
+		await router.push('/projects');
+		await flushPromises();
+		const original = view.get('iframe[title="/projects"]').element;
+		const helper = document.createElement('iframe');
+		document.body.append(helper);
+		const source = helper.contentWindow!;
+		Object.defineProperty(source, 'closed', { configurable: true, value: false });
+		vi.spyOn(window, 'open').mockReturnValue(source);
+		await command(view, '/projects', 'В отдельном окне');
+		Object.defineProperty(source, 'closed', { value: true });
+		const items = await menu(view, '/projects');
+		const detachItem = items.find((item) => item.textContent?.trim() === 'В отдельном окне')!;
+		await vi.waitFor(() => expect(detachItem.getAttribute('aria-disabled')).not.toBe('true'));
+		expect(view.get('iframe[title="/projects"]').element).toBe(original);
+		expect(store.activeId).toBe('/projects');
+		helper.remove();
+	});
+});
+
+describe('middle mouse closure', () => {
+	it('closes an inactive tab without activating it and protects root and pinned tabs', async () => {
+		const { router, store, view } = await render();
+		await router.push('/projects');
+		await flushPromises();
+		await router.push('/settings');
+		await flushPromises();
+		const tab = (title: string) => view.findAll('[role="tab"]').find((item) => item.text() === title)!;
+		await tab('/projects').trigger('auxclick', { button: 1 });
+		await flushPromises();
+		expect(store.tabs.some((item) => item.id === '/projects')).toBe(false);
+		expect(store.activeId).toBe('/settings');
+		store.pin('/settings');
+		await tab('/settings').trigger('auxclick', { button: 1 });
+		await tab('/builds').trigger('auxclick', { button: 1 });
+		expect(store.tabs.map((item) => item.id)).toEqual(['/builds', '/settings']);
+	});
+	it('keeps a dirty tab on cancellation and closes it after confirmation', async () => {
+		const { router, store, view } = await render();
+		await router.push('/projects');
+		await flushPromises();
+		await message((view.get('iframe[title="/projects"]').element as HTMLIFrameElement).contentWindow!, { type: 'dirty', dirty: true });
+		const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+		const tab = view.findAll('[role="tab"]').find((item) => item.text() === '/projects')!;
+		await tab.trigger('auxclick', { button: 1 });
+		await flushPromises();
+		expect(store.activeId).toBe('/projects');
+		confirm.mockReturnValue(true);
+		await tab.trigger('auxclick', { button: 1 });
+		await flushPromises();
+		expect(store.tabs.map((item) => item.id)).toEqual(['/builds']);
+		expect(confirm).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('frame visibility and opener identity', () => {
+	it('uses the source frame as parent even when another tab is active', async () => {
+		const { router, store, view } = await render();
+		await router.push('/projects');
+		await flushPromises();
+		const source = (view.get('iframe[title="/projects"]').element as HTMLIFrameElement).contentWindow!;
+		await router.push('/settings');
+		await flushPromises();
+		await message(source, { type: 'navigate', path: '/builds/7' });
+		expect(store.tabs.find((tab) => tab.id === '/builds/7')?.parentId).toBe('/projects');
+		await view.get('[aria-label="Закрыть: /builds/7"]').trigger('click');
+		await flushPromises();
+		expect(store.activeId).toBe('/projects');
+	});
+	it('keeps inactive panels mounted while removing them from focus and accessibility', async () => {
+		const { router, view } = await render();
+		const root = view.get('iframe[title="/builds"]').element;
+		await router.push('/projects');
+		await flushPromises();
+		const panel = view.findAll('[role="tabpanel"]').find((item) => item.attributes('id') === 'panel-/builds')!;
+		expect(panel.attributes('inert')).toBeDefined();
+		expect(panel.attributes('aria-hidden')).toBe('true');
+		expect((panel.element as HTMLElement).style.display).not.toBe('none');
+		expect(view.get('iframe[title="/builds"]').element).toBe(root);
+	});
+});
+
+describe('detached opener', () => {
+	it('uses a registered popup as parent without changing it to the active tab', async () => {
+		const { router, store, view } = await render();
+		const helper = document.createElement('iframe');
+		document.body.append(helper);
+		const popup = helper.contentWindow!;
+		Object.defineProperty(popup, 'closed', { configurable: true, value: false });
+		vi.spyOn(window, 'open').mockReturnValue(popup);
+		await router.push('/projects');
+		await flushPromises();
+		await command(view, '/projects', 'В отдельном окне');
+		await message(popup, { type: 'ready', path: '/projects' });
+		await router.push('/settings');
+		await flushPromises();
+		await message(popup, { type: 'navigate', path: '/builds/7' });
+		expect(store.tabs.find((tab) => tab.id === '/builds/7')?.parentId).toBe('/projects');
+		await view.get('[aria-label="Закрыть: /builds/7"]').trigger('click');
+		await flushPromises();
+		expect(store.activeId).toBe('/builds');
+		helper.remove();
 	});
 });

@@ -1,21 +1,31 @@
 <script setup lang="ts">
+	// --- External ---
+	import { computed, onBeforeUnmount, ref, watch } from 'vue';
+	import { useRoute, useRouter } from 'vue-router';
+	import { ElMessage } from 'element-plus';
+
+	// --- Common ---
+	import { http, errorText } from '@/api';
+	import { requestHost, workspaceHost } from '@/workspace/bridge';
+
+	// --- Types ---
+	import type { FormInstance, FormRules } from 'element-plus';
+	import type { Environments, HealthCheck, Project, DeployServer, DeployTarget } from '@/types';
+
+	// --- Stores and composables ---
+	import { useAuthStore } from '@/stores/auth';
+	import { useUnsavedChanges } from '@/composables/unsavedChanges';
+	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
+
+	// --- Components ---
+	import PageLayout from '@/components/PageLayout.vue';
 	import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import ProjectIconEditor from '@/components/ProjectIconEditor.vue';
 	import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
-	import { computed, onBeforeUnmount, ref, watch } from 'vue';
-	import { useRoute, useRouter } from 'vue-router';
-	import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-	import { http, errorText } from '@/api';
 	import HealthCheckEditor from '@/components/HealthCheckEditor.vue';
 	import DeployTargetsEditor from '@/components/DeployTargetsEditor.vue';
 	import EnvironmentsEditor from '@/components/EnvironmentsEditor.vue';
-	import type { Environments, HealthCheck } from '@/types';
-	import type { Project, DeployServer, DeployTarget } from '@/types';
-	import { useAuthStore } from '@/stores/auth';
-	import { useUnsavedChanges } from '@/composables/unsavedChanges';
-	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
-	import { requestHost, workspaceHost } from '@/workspace/bridge';
 
 	const auth = useAuthStore();
 	const servers = ref<DeployServer[]>([]);
@@ -206,15 +216,16 @@
 </script>
 
 <template>
-	<section class="page">
-		<div class="page-title">
-			<div>
-				<div class="eyebrow">WORKSPACE / РЕПОЗИТОРИИ</div>
-				<h1>{{ route.params.id ? 'Настройки проекта' : 'Новый проект' }}</h1>
-				<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
+	<PageLayout>
+		<template #header>
+			<div class="page-title">
+				<div>
+					<div class="eyebrow">WORKSPACE / РЕПОЗИТОРИИ</div>
+					<h1>{{ route.params.id ? 'Настройки проекта' : 'Новый проект' }}</h1>
+					<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
+				</div>
 			</div>
-			<ElButton native-type="button" @click="router.push('/projects')">К списку проектов</ElButton>
-		</div>
+		</template>
 		<ElAlert v-if="error" :title="error" type="error" />
 		<p v-if="loading" class="muted" role="status">Загрузка проекта…</p>
 		<ElForm
@@ -390,10 +401,13 @@
 			</template>
 			<ElButton native-type="submit" type="primary" :loading="busy" :disabled="iconLoading">Сохранить проект</ElButton>
 		</ElForm>
-	</section>
+	</PageLayout>
 </template>
 
 <style scoped lang="scss">
+	.project-form :deep(.el-form-item) {
+		scroll-margin-top: calc(var(--page-header-height, 0px) + 16px);
+	}
 	.project-form {
 		max-width: 900px;
 	}

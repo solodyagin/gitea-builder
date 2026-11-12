@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import ProjectIconEditor from './ProjectIconEditor.vue';
+import ProjectIconEditor from '@/components/ProjectIconEditor.vue';
 
 vi.mock('element-plus/es/components/button/style/css', () => ({}));
 
@@ -34,7 +34,10 @@ describe('project icon editor', () => {
 		await vi.waitFor(() => expect(view.props('modelValue')).toMatch(/^data:image\/png;base64,/));
 		expect(view.find('img').exists()).toBe(true);
 		expect(view.emitted('busy')?.at(-1)).toEqual([false]);
-		await view.get('button').trigger('click');
+		await view
+			.findAll('button')
+			.find((button) => button.text() === 'Удалить иконку')!
+			.trigger('click');
 		expect(view.props('modelValue')).toBe('');
 		view.unmount();
 	});

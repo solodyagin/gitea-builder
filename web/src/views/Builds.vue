@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import PageLayout from '@/components/PageLayout.vue';
 	import ProjectIcon from '@/components/ProjectIcon.vue';
 	import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 	import { useRouter } from 'vue-router';
@@ -23,8 +24,6 @@
 
 	// Refs
 	const projects = ref<Project[]>([]);
-	const header = ref<HTMLElement>();
-	const stickyHeader = ref(false);
 	const error = ref('');
 	const trigger = ref(false);
 	const triggerProject = ref<number>();
@@ -38,23 +37,6 @@
 	// Computed
 	const runnableProjects = computed(() => projects.value.filter(auth.canRun));
 	const running = computed(() => store.items.filter((b) => b.status === 'running').length);
-
-	/** Закрепляет панель, только если под ней остаётся место для истории сборок. */
-	function updateStickyHeader() {
-		stickyHeader.value = !!header.value && header.value.getBoundingClientRect().height + 160 <= window.innerHeight;
-	}
-
-	let headerObserver: ResizeObserver | undefined;
-	onMounted(() => {
-		headerObserver = new ResizeObserver(updateStickyHeader);
-		if (header.value) headerObserver.observe(header.value);
-		window.addEventListener('resize', updateStickyHeader);
-		updateStickyHeader();
-	});
-	onBeforeUnmount(() => {
-		headerObserver?.disconnect();
-		window.removeEventListener('resize', updateStickyHeader);
-	});
 
 	let loadController: AbortController | undefined;
 	onBeforeUnmount(() => loadController?.abort());
@@ -143,8 +125,8 @@
 </script>
 
 <template>
-	<section class="page">
-		<div ref="header" class="builds-header" :class="{ sticky: stickyHeader }">
+	<PageLayout>
+		<template #header>
 			<div class="page-title">
 				<div>
 					<div class="eyebrow">PIPELINES / ОБЗОР</div>
@@ -202,7 +184,7 @@
 					/>
 				</div>
 			</ElConfigProvider>
-		</div>
+		</template>
 		<ElAlert v-if="error" :title="error" type="error" />
 		<div class="section-heading">
 			<span>ИСТОРИЯ СБОРОК</span><span>Новые сверху <AppIcon name="down" /></span>
@@ -244,7 +226,7 @@
 		</article>
 		<InfiniteScroll v-if="store.more" @load="next"><ElButton :loading="store.busy" @click="next">Загрузить ещё</ElButton></InfiniteScroll>
 		<p v-else-if="store.items.length" class="end-list">Вся история загружена</p>
-	</section>
+	</PageLayout>
 	<ElDialog :before-close="beforeClose" v-model="trigger" title="Запуск сборки" width="440px"
 		><p>Будет собран последний коммит целевой ветки проекта.</p>
 		<ElSelect v-model="triggerProject" placeholder="Выберите проект" style="width: 100%"
@@ -254,17 +236,6 @@
 </template>
 
 <style scoped lang="scss">
-	.builds-header {
-		background: var(--bg);
-		display: flow-root;
-		z-index: 10;
-	}
-
-	.builds-header.sticky {
-		position: sticky;
-		top: 0;
-	}
-
 	.builds-filters {
 		flex-wrap: wrap;
 	}

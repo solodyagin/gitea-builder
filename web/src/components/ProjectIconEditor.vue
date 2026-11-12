@@ -1,22 +1,23 @@
 <script setup lang="ts">
 	import { onBeforeUnmount, ref } from 'vue';
+	import type { UploadFile, UploadInstance } from 'element-plus';
 	import ProjectIcon from '@/components/ProjectIcon.vue';
 
 	const model = defineModel<string>({ required: true });
 	const emit = defineEmits<{ busy: [value: boolean] }>();
 	const error = ref('');
-	const input = ref<HTMLInputElement>();
+	const input = ref<UploadInstance>();
 	let reader: FileReader | undefined;
 	let generation = 0;
 
 	/** Проверяет файл и размеры изображения до локального предпросмотра; сохранением управляет форма проекта. */
-	function select(event: Event) {
-		const file = (event.target as HTMLInputElement).files?.[0];
+	function select(upload: UploadFile) {
+		const file = upload.raw;
 		if (!file) return;
 		const current = ++generation;
 		reader?.abort();
 		error.value = '';
-		if (input.value) input.value.value = '';
+		input.value?.clearFiles();
 		if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 1024 * 1024) {
 			error.value = 'Выберите PNG или JPEG размером до 1 МиБ.';
 			emit('busy', false);
@@ -70,7 +71,7 @@
 	<div class="project-icon-editor">
 		<div class="icon-controls">
 			<ProjectIcon :icon="model" />
-			<input ref="input" type="file" accept="image/png,image/jpeg" aria-label="Иконка проекта" @change="select" />
+			<ElUpload ref="input" accept="image/png,image/jpeg" :auto-upload="false" :show-file-list="false" :on-change="select"><ElButton>Выбрать иконку</ElButton></ElUpload>
 			<ElButton v-if="model" native-type="button" @click="remove">Удалить иконку</ElButton>
 		</div>
 		<p class="muted">PNG или JPEG, до 1 МиБ и 2048 × 2048 пикселей. Изменения применяются при сохранении проекта.</p>
@@ -87,10 +88,6 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 12px;
-	}
-	input {
-		min-width: 0;
-		max-width: 100%;
 	}
 	p {
 		margin: 8px 0 0;

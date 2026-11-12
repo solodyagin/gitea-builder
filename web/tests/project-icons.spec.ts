@@ -1,4 +1,15 @@
+// --- Common ---
 import { test, expect, workspace } from './fixtures';
+
+// --- Types ---
+import type { Page } from '@playwright/test';
+
+/** Выбирает изображение через штатную кнопку Element Plus без обращения к скрытому input. */
+async function selectIcon(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
+	const chooser = page.waitForEvent('filechooser');
+	await workspace(page).getByRole('button', { name: 'Выбрать иконку', exact: true }).last().click();
+	await (await chooser).setFiles(file);
+}
 
 test('project icons preview, persist and update old builds', async ({ page, request }, testInfo) => {
 	await page.goto('/login');
@@ -35,14 +46,14 @@ test('project icons preview, persist and update old builds', async ({ page, requ
 	const form = workspace(page).locator('form.project-form');
 	const preview = form.locator('.project-icon img');
 	await expect(form.locator('.project-icon svg')).toBeVisible();
-	await form.getByLabel('Иконка проекта', { exact: true }).setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from(images.png.split(',')[1]!, 'base64') });
+	await selectIcon(page, { name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from(images.png.split(',')[1]!, 'base64') });
 	await expect(preview).toHaveAttribute('src', images.png);
 	let saved = await request.get('/api/projects', { headers });
 	expect((await saved.json()).items.find((item: { id: number }) => item.id === project.id).icon).toBe('');
-	await workspace(page).getByRole('button', { name: 'К списку проектов' }).click();
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
 	await page.goto(`/projects/${project.id}/edit`);
 	await expect(preview).toHaveCount(0);
-	await form.getByLabel('Иконка проекта', { exact: true }).setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from(images.png.split(',')[1]!, 'base64') });
+	await selectIcon(page, { name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from(images.png.split(',')[1]!, 'base64') });
 	await expect(preview).toBeVisible();
 	for (const width of [1280, 390]) {
 		await page.setViewportSize({ width, height: 900 });
@@ -59,9 +70,7 @@ test('project icons preview, persist and update old builds', async ({ page, requ
 	await page.screenshot({ path: testInfo.outputPath('project-icon-list-mobile.png'), fullPage: true });
 
 	await page.goto(`/projects/${project.id}/edit`);
-	await form
-		.getByLabel('Иконка проекта', { exact: true })
-		.setInputFiles({ name: 'replacement.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(images.jpeg.split(',')[1]!, 'base64') });
+	await selectIcon(page, { name: 'replacement.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(images.jpeg.split(',')[1]!, 'base64') });
 	await expect(preview).toHaveAttribute('src', images.jpeg);
 	await form.getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(page).toHaveURL(/\/projects$/);
@@ -80,7 +89,7 @@ test('project icons preview, persist and update old builds', async ({ page, requ
 	}
 
 	await page.goto(`/projects/${project.id}/edit`);
-	await form.getByLabel('Иконка проекта', { exact: true }).setInputFiles({ name: 'invalid.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') });
+	await selectIcon(page, { name: 'invalid.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') });
 	await expect(form.getByRole('alert')).toContainText('Выберите PNG или JPEG');
 	await expect(preview).toHaveAttribute('src', normalized);
 	await form.getByRole('button', { name: 'Удалить иконку' }).click();

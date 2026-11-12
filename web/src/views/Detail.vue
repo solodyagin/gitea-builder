@@ -1,12 +1,21 @@
 <script setup lang="ts">
+	// --- External ---
 	import { computed, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
 	import { ElMessage } from 'element-plus';
+
+	// --- Common ---
 	import { http, errorText } from '@/api';
+	import { buildTabStatuses, requestHost, workspaceHost } from '@/workspace/bridge';
+	import { duration } from '@/types';
+
+	// --- Stores and composables ---
 	import { useBuildDetailStore } from '@/stores/builds';
 	import { useAuthStore } from '@/stores/auth';
 	import { useLive } from '@/composables/live';
-	import { duration } from '@/types';
+
+	// --- Components ---
+	import PageLayout from '@/components/PageLayout.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import BuildStatusBadge from '@/components/BuildStatusBadge.vue';
 	import StepTimeline from '@/components/StepTimeline.vue';
@@ -34,6 +43,14 @@
 	}
 
 	useLive(load);
+	watch(
+		() => store.build,
+		(build) => {
+			if (!build || build.id !== Number(route.params.id) || !workspaceHost()) return;
+			const status = buildTabStatuses.find((value) => value === build.status);
+			if (status) void requestHost({ type: 'build-status', buildId: build.id, status }).catch(() => {});
+		}
+	);
 
 	watch(
 		() => route.params.id,
@@ -58,10 +75,9 @@
 </script>
 
 <template>
-	<section class="page">
-		<ElAlert v-if="error" :title="error" type="error" />
-		<template v-if="store.build">
-			<div class="page-title">
+	<PageLayout>
+		<template #header>
+			<div v-if="store.build" class="page-title">
 				<div>
 					<div class="eyebrow">PIPELINE / #{{ store.build.id }}</div>
 					<h1>{{ store.build.project.name }} <BuildStatusBadge :status="store.build.status" /></h1>
@@ -77,7 +93,6 @@
 					</div>
 				</div>
 				<div class="actions">
-					<ElButton native-type="button" @click="router.push('/builds')">Все сборки</ElButton>
 					<ElButton v-if="auth.canCancel(store.build)" @click="action('cancel')">
 						{{ store.build.status === 'running' ? 'Остановить' : 'Отменить задачу' }}
 					</ElButton>
@@ -101,6 +116,9 @@
 					</a>
 				</div>
 			</div>
+		</template>
+		<ElAlert v-if="error" :title="error" type="error" />
+		<template v-if="store.build">
 			<p v-if="store.build.source_release_id" class="muted">
 				{{ store.build.promotion ? 'Продвижение релиза' : 'Откат к релизу' }} #{{ store.build.source_release_id }} без пересборки
 			</p>
@@ -115,5 +133,5 @@
 			<BuildArtifacts :build-id="store.build.id" :status="store.build.status" :expired-at="store.build.artifacts_expired_at" />
 			<ReleaseHistory :project="store.build.project" />
 		</template>
-	</section>
+	</PageLayout>
 </template>

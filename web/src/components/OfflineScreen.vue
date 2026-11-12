@@ -43,7 +43,7 @@
 		<img src="/favicon.svg" width="64" height="64" alt="" />
 		<h1 id="offline-title">Нет подключения</h1>
 		<p id="offline-description">Проверьте подключение к сети. Работа продолжится после его восстановления.</p>
-		<button autofocus type="button" @click="retry">Повторить</button>
+		<ElButton autofocus native-type="button" @click="retry">Повторить</ElButton>
 		<p class="hint">Повторная загрузка может удалить несохранённые изменения.</p>
 	</dialog>
 </template>

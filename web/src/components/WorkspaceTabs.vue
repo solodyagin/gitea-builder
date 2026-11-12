@@ -1,13 +1,26 @@
 <script setup lang="ts">
+	// --- External ---
 	import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
-	import { ElMessage, type DropdownInstance } from 'element-plus';
+	import { ElMessage } from 'element-plus';
+
+	// --- Common ---
 	import { isAuthenticationFailure, refreshToken } from '@/api';
+	import { handleWorkspaceRequests, initialWorkspacePath, sendCommand, WorkspaceRequestError } from '@/workspace/bridge';
+
+	// --- Types ---
+	import type { ComponentPublicInstance } from 'vue';
+	import type { DropdownInstance } from 'element-plus';
+	import type { WorkspaceTab } from '@/stores/tabs';
+	import type { WorkspaceRequest, BuildTabStatus } from '@/workspace/bridge';
+
+	// --- Stores and composables ---
 	import { useAuthStore } from '@/stores/auth';
-	import { useTabsStore, type WorkspaceTab } from '@/stores/tabs';
-	import { handleWorkspaceRequests, initialWorkspacePath, sendCommand, WorkspaceRequestError, type WorkspaceRequest } from '@/workspace/bridge';
+	import { useTabsStore } from '@/stores/tabs';
 	import { unsavedWarning } from '@/composables/unsavedChanges';
 	import { useTheme } from '@/composables/theme';
+
+	// --- Components ---
 	import AppIcon from '@/components/AppIcon.vue';
 
 	const router = useRouter();
@@ -17,7 +30,9 @@
 	const dark = useTheme();
 	const frames = new Map<string, HTMLIFrameElement>();
 	const popups = new Map<string, Window>();
-	const dirty = new Set<string>();
+	const dirty = reactive(new Set<string>());
+	const buildStatuses = reactive(new Map<string, BuildTabStatus>());
+	defineExpose({ hasUnsavedChanges: () => dirty.size > 0 });
 	const dirtyVersions = new Map<string, number>();
 	const launches = reactive(new Map<string, { version: number; started: number }>());
 	const rendered = reactive(new Set<string>());
@@ -29,6 +44,35 @@
 	const visibleTabs = computed(() => store.orderedTabs.filter((tab) => !detached.has(tab.id)));
 	// Порядок iframe не зависит от порядка заголовков: перестановка DOM перезагружает iframe.
 	const contentTabs = computed(() => [...store.tabs].sort((a, b) => a.id.localeCompare(b.id)));
+	const statusNames: Record<BuildTabStatus, string> = {
+		pending: 'В очереди',
+		running: 'Выполняется',
+		cancel_requested: 'Ожидает отмены',
+		success: 'Успешно',
+		failed: 'Ошибка',
+		cancelled: 'Отменена',
+	};
+	const statusIcons = { pending: 'clock', running: 'spinner', cancel_requested: 'stopping', success: 'check', failed: 'error', cancelled: 'cancelled' } as const;
+	/** Выбирает иконку страницы или последнее подтверждённое состояние сборки. */
+	function tabIcon(tab: WorkspaceTab): InstanceType<typeof AppIcon>['$props']['name'] {
+		const path = router.resolve(tab.path).path;
+		if (/^\/builds\/[^/]+$/.test(path)) return statusIcons[buildStatuses.get(tab.id)!] ?? 'build';
+		if (path === '/builds') return 'legend';
+		if (path.endsWith('/notifications')) return 'bell';
+		if (path.endsWith('/edit')) return 'edit';
+		if (path === '/projects/new') return 'plus';
+		if (path.startsWith('/projects')) return 'dataset';
+		if (path === '/users') return 'users';
+		if (path === '/auth-events') return 'auth';
+		if (path === '/audit-events') return 'audit';
+		if (path === '/settings') return 'settings';
+		return 'help';
+	}
+	/** Дополняет подсказку вкладки текущим состоянием сборки. */
+	function tabDescription(tab: WorkspaceTab) {
+		const status = buildStatuses.get(tab.id);
+		return status ? `${tab.title} — ${statusNames[status]}` : tab.title;
+	}
 	type CloseCommand = 'close' | 'left' | 'right' | 'others' | 'all';
 	type MenuCommand = 'pin' | 'detach' | CloseCommand;
 	const contextMenu = ref<DropdownInstance>();
@@ -144,24 +188,34 @@
 		if (!tab || detached.has(tab.id)) return;
 		if (route.fullPath !== tab.path) await (replace ? router.replace(tab.path) : router.push(tab.path));
 		await nextTick();
-		tabButtons.get(tab.id)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+		const button = tabButtons.get(tab.id);
+		const strip = button?.closest<HTMLElement>('.workspace-tabs');
+		if (!button || !strip) return;
+		const tabRect = button.getBoundingClientRect();
+		const stripRect = strip.getBoundingClientRect();
+		if (tabRect.left < stripRect.left) strip.scrollLeft += tabRect.left - stripRect.left;
+		else if (tabRect.right > stripRect.right) strip.scrollLeft += tabRect.right - stripRect.right;
 	}
 
 	/** Активирует существующую вкладку или фокусирует её отдельное окно. */
-	async function open(path: string, replace = false) {
+	async function open(path: string, replace = false, parentId: string | null = store.activeId || '/builds') {
 		const page = resolvePage(path);
 		if (!page) return;
-		const existing = store.tabs.find((tab) => tab.id === page.path.split('#')[0] || (page.path.startsWith('/help') && tab.id.startsWith('/help')));
+		let existing = store.tabs.find((tab) => tab.id === page.path.split('#')[0] || (page.path.startsWith('/help') && tab.id.startsWith('/help')));
 		const popup = existing && popups.get(existing.id);
 		if (popup && !popup.closed) {
 			popup.focus();
 			await syncURL(true);
 			return;
 		}
+		if (existing && popup?.closed && detached.has(existing.id)) {
+			forgetWindow(existing.id);
+			existing = undefined;
+		}
 		const oldPath = existing?.path;
 		const previousActiveID = store.activeId;
 		const alreadyRendered = existing && rendered.has(existing.id);
-		const tab = store.open(page.path);
+		const tab = store.open(page.path, parentId);
 		if (!tab) return;
 		if (!framePaths.has(tab.id)) framePaths.set(tab.id, tab.path);
 		if (oldPath && oldPath !== tab.path && frames.get(tab.id)?.contentWindow) sendCommand(frames.get(tab.id)!.contentWindow!, { type: 'navigate', path: tab.path });
@@ -191,6 +245,15 @@
 		dirty.delete(id);
 		dirtyVersions.delete(id);
 		launches.delete(id);
+		buildStatuses.delete(id);
+	}
+
+	/** Удаляет закрытое отдельное окно из текущей и сохранённой конфигурации. */
+	function forgetWindow(id: string) {
+		popups.delete(id);
+		detached.delete(id);
+		forget(id);
+		store.close(id, detached);
 	}
 
 	/** Подтверждает закрытие всей группы до удаления страниц и синхронизирует оболочку один раз. */
@@ -213,7 +276,7 @@
 			const target = frames.get(store.activeId)?.contentWindow;
 			if (target) sendCommand(target, { type: 'activate' });
 		}
-		tabButtons.get(store.activeId)?.focus();
+		tabButtons.get(store.activeId)?.focus({ preventScroll: true });
 	}
 
 	/** Закрывает обычную вкладку с общей защитой несохранённых изменений. */
@@ -242,7 +305,7 @@
 		// Если загрузка не завершилась, исходный iframe остаётся доступен.
 	}
 
-	/** Восстанавливает вкладку после закрытия окна или подтверждённого возврата. */
+	/** Восстанавливает вкладку по явному возврату из окна. */
 	async function restore(id: string) {
 		popups.delete(id);
 		detached.delete(id);
@@ -257,6 +320,11 @@
 		if (!tab) throw new WorkspaceRequestError('unknown-window');
 		if (!auth.user) throw new WorkspaceRequestError('unauthorized');
 		switch (request.type) {
+			case 'build-status':
+				if (router.resolve(tab.path).path !== `/builds/${request.buildId}`) throw new Error('Неверная сборка');
+				if (detached.has(tab.id) ? popups.get(tab.id) !== source : frames.get(tab.id)?.contentWindow !== source) return;
+				buildStatuses.set(tab.id, request.status);
+				return;
 			case 'ping':
 				return true;
 			case 'refresh':
@@ -298,7 +366,7 @@
 				return;
 			}
 			case 'navigate':
-				await open(request.path);
+				await open(request.path, false, tab.id);
 				return;
 			case 'saved': {
 				if (!resolvePage(request.path)) throw new Error('Неизвестная страница');
@@ -344,7 +412,7 @@
 		if (!target) return;
 		if (event.altKey) store.move(tab.id, target.id);
 		else {
-			tabButtons.get(target.id)?.focus();
+			tabButtons.get(target.id)?.focus({ preventScroll: true });
 			void open(target.path);
 		}
 	}
@@ -361,7 +429,6 @@
 		for (const popup of popups.values()) {
 			if (!popup.closed) {
 				sendCommand(popup, { type: 'logout' });
-				popup.close();
 			}
 		}
 		popups.clear();
@@ -370,6 +437,7 @@
 		store.reset();
 		rendered.clear();
 		dirty.clear();
+		buildStatuses.clear();
 		detached.clear();
 		framePaths.clear();
 		revisions.clear();
@@ -405,8 +473,9 @@
 		poll = setInterval(() => {
 			for (const [id, popup] of popups) {
 				if (popup.closed && !disposed) {
-					if (detached.has(id)) void restore(id);
-					else {
+					if (detached.has(id)) {
+						forgetWindow(id);
+					} else {
 						popups.delete(id);
 						launches.delete(id);
 					}
@@ -442,6 +511,8 @@
 				:class="{ active: store.activeId === tab.id, pinned: tab.pinned }"
 				:draggable="!tab.root"
 				@contextmenu="showMenu($event, tab)"
+				@mousedown.middle.prevent
+				@auxclick.middle.prevent.stop="close(tab)"
 				@dragstart="dragging = tab.id"
 				@dragover.prevent
 				@drop.prevent="
@@ -450,11 +521,11 @@
 				"
 				@dragend="dragging = ''"
 			>
-				<button
+				<ElButton
 					:id="`tab-${tab.id}`"
 					:ref="
 						(el) => {
-							if (el) tabButtons.set(tab.id, el as HTMLButtonElement);
+							if (el) tabButtons.set(tab.id, (el as ComponentPublicInstance).$el as HTMLButtonElement);
 							else tabButtons.delete(tab.id);
 						}
 					"
@@ -464,13 +535,18 @@
 					aria-haspopup="menu"
 					:aria-controls="`panel-${tab.id}`"
 					:tabindex="store.activeId === tab.id ? 0 : -1"
-					:title="tab.title"
+					:title="tabDescription(tab)"
 					@click="open(tab.path)"
 					@keydown="keydown($event, tab)"
 				>
-					{{ tab.title }}
-				</button>
-				<button v-if="!tab.root && !tab.pinned" class="workspace-action" :aria-label="`Закрыть: ${tab.title}`" title="Закрыть" @click="close(tab)"><AppIcon name="close" /></button>
+					<AppIcon :name="tabIcon(tab)" :class="['workspace-tab-icon', buildStatuses.get(tab.id)]" />
+					<AppIcon v-if="tab.pinned" name="pin" />
+					<span>{{ tab.title }}</span
+					><span v-if="buildStatuses.has(tab.id)" class="sr-only"> — {{ statusNames[buildStatuses.get(tab.id)!] }}</span>
+				</ElButton>
+				<ElButton v-if="!tab.root && !tab.pinned" link class="workspace-action" :aria-label="`Закрыть: ${tab.title}`" title="Закрыть" @click="close(tab)"
+					><AppIcon name="close"
+				/></ElButton>
 			</div>
 		</div>
 		<span ref="menuAnchor" class="workspace-menu-anchor" :style="menuPosition" aria-hidden="true" />
@@ -498,7 +574,9 @@
 			<template v-for="tab in contentTabs" :key="tab.id">
 				<div
 					v-if="rendered.has(tab.id) && !detached.has(tab.id)"
-					v-show="store.activeId === tab.id"
+					:class="{ active: store.activeId === tab.id }"
+					:inert="store.activeId !== tab.id"
+					:aria-hidden="store.activeId !== tab.id"
 					:id="`panel-${tab.id}`"
 					role="tabpanel"
 					:aria-labelledby="`tab-${tab.id}`"
@@ -587,7 +665,7 @@
 	}
 	.workspace-action:hover {
 		color: var(--text);
-		background: var(--el-fill-color-light);
+		background: transparent;
 	}
 	button:focus-visible {
 		outline: 2px solid var(--el-color-primary);
@@ -601,6 +679,12 @@
 	.workspace-panel {
 		position: absolute;
 		inset: 0;
+		visibility: hidden;
+		pointer-events: none;
+		&.active {
+			visibility: visible;
+			pointer-events: auto;
+		}
 	}
 	.workspace-frame {
 		width: 100%;

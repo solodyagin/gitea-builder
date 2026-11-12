@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import PageLayout from '@/components/PageLayout.vue';
 	import ProjectIcon from '@/components/ProjectIcon.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import { onBeforeUnmount, onMounted, ref } from 'vue';
@@ -51,15 +52,17 @@
 </script>
 
 <template>
-	<section class="page">
-		<div class="page-title">
-			<div>
-				<div class="eyebrow">WORKSPACE / РЕПОЗИТОРИИ</div>
-				<h1>Проекты</h1>
-				<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
+	<PageLayout>
+		<template #header>
+			<div class="page-title">
+				<div>
+					<div class="eyebrow">WORKSPACE / РЕПОЗИТОРИИ</div>
+					<h1>Проекты</h1>
+					<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
+				</div>
+				<ElButton v-if="auth.canCreateProjects" type="primary" size="large" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton>
 			</div>
-			<ElButton v-if="auth.canCreateProjects" type="primary" size="large" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton>
-		</div>
+		</template>
 		<ElAlert v-if="error" :title="error" type="error" />
 		<div v-if="!projects.length" class="empty">
 			<span class="empty-icon"><AppIcon name="dataset" /></span>
@@ -104,7 +107,7 @@
 				</footer>
 			</article>
 		</div>
-	</section>
+	</PageLayout>
 </template>
 
 <style scoped lang="scss">

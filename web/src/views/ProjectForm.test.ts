@@ -1,8 +1,13 @@
+// --- External ---
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { ElForm, ElOption, ElSelect } from 'element-plus';
+
+// --- Common ---
 import { http } from '@/api';
+
+// --- Components ---
 import ProjectForm from '@/views/ProjectForm.vue';
 import Projects from '@/views/Projects.vue';
 import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
@@ -239,10 +244,7 @@ describe('project routes and form', () => {
 	it('discards an unsaved cleared selection when reopening the project', async () => {
 		await openProject();
 		await chooseServer(null);
-		await wrapper
-			.findAll('button')
-			.find((button) => button.text() === 'К списку проектов')!
-			.trigger('click');
+		await router.push('/projects');
 		await flushPromises();
 		await openProject();
 		expect(http.patch).not.toHaveBeenCalled();
@@ -261,10 +263,7 @@ describe('project routes and form', () => {
 			expect(router.currentRoute.value.path).toBe('/projects/new');
 			expect(wrapper.get('h1').text()).toBe('Новый проект');
 			if (index === 0) {
-				await wrapper
-					.findAll('button')
-					.find((button) => button.text() === 'К списку проектов')!
-					.trigger('click');
+				await router.push('/projects');
 				await flushPromises();
 			}
 		}

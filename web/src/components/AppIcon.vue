@@ -2,6 +2,11 @@
 	import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 	import {
 		faThumbtack,
+		faSpinner,
+		faCircleStop,
+		faCircleXmark,
+		faBan,
+		faHammer,
 		faLayerGroup,
 		faXmark,
 		faArrowLeft,
@@ -32,6 +37,11 @@
 
 	const icons = {
 		pin: faThumbtack,
+		spinner: faSpinner,
+		stopping: faCircleStop,
+		error: faCircleXmark,
+		cancelled: faBan,
+		build: faHammer,
 		dataset: faLayerGroup,
 		close: faXmark,
 		left: faArrowLeft,

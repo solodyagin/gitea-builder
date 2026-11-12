@@ -1,5 +1,8 @@
+// --- External ---
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
+
+// --- Stores and composables ---
 import { useTabsStore } from '@/stores/tabs';
 
 /** Разрешает ограниченный набор маршрутов для проверки восстановления и отказов. */
@@ -103,5 +106,88 @@ describe('workspace tabs', () => {
 		expect(store.tabs).toHaveLength(3);
 		store.reset();
 		expect(store.tabs).toEqual([]);
+	});
+});
+
+describe('parent tabs', () => {
+	it('keeps the first opener across reactivation, pinning and reordering', () => {
+		const store = useTabsStore();
+		store.restore(1, resolve, '/projects');
+		store.open('/projects/new', '/projects');
+		store.open('/settings');
+		store.open('/projects/new', '/settings');
+		store.pin('/projects');
+		store.move('/projects/new', '/settings');
+		expect(store.tabs.find((tab) => tab.id === '/projects/new')?.parentId).toBe('/projects');
+		store.close('/projects/new');
+		expect(store.activeId).toBe('/projects');
+	});
+	it('reparents descendants when a parent closes and skips detached ancestors', () => {
+		const store = useTabsStore();
+		store.restore(1, resolve, '/projects');
+		store.open('/settings', '/projects');
+		store.open('/users', '/settings');
+		store.close('/settings');
+		expect(store.activeId).toBe('/users');
+		expect(store.tabs.find((tab) => tab.id === '/users')?.parentId).toBe('/projects');
+		store.close('/users', new Set(['/projects']));
+		expect(store.activeId).toBe('/builds');
+	});
+	it('follows the original chain when closing a group instead of choosing a reordered neighbor', () => {
+		const store = useTabsStore();
+		store.restore(1, resolve, '/projects');
+		store.open('/users', '/builds');
+		store.open('/settings', '/projects');
+		store.open('/help', '/settings');
+		store.move('/projects', '/users');
+		store.closeMany(new Set(['/settings', '/help']));
+		expect(store.activeId).toBe('/projects');
+	});
+	it('restores parents independently of saved order and reuses the current help identity', () => {
+		const store = useTabsStore();
+		store.restore(1, resolve, '/help/index');
+		const helpID = store.activeId;
+		store.open('/projects', helpID);
+		store.open('/help/releases#one');
+		store.open('/projects');
+		store.move('/projects', helpID);
+		store.restore(1, resolve, '/');
+		expect(store.tabs.find((tab) => tab.id === '/projects')?.parentId).toBe('/help/releases');
+		store.close('/projects');
+		expect(store.activeId).toBe('/help/releases');
+	});
+	it.each(
+		[
+			[
+				{ path: '/projects', pinned: false, parent_path: '/settings' },
+				{ path: '/settings', pinned: false, parent_path: '/projects' },
+			],
+			[{ path: '/projects', pinned: false, parent_path: '/projects' }],
+			[{ path: '/projects', pinned: false, parent_path: '/unknown' }],
+			[{ path: '/projects', pinned: false, parent_path: 'https://example.org' }],
+		].map((tabs) => ({ tabs }))
+	)('drops invalid parent links: %j', ({ tabs }) => {
+		localStorage.setItem('builder_tabs_1', JSON.stringify({ tabs, active: '/projects' }));
+		const store = useTabsStore();
+		store.restore(1, resolve, '/');
+		expect(store.tabs.every((tab) => tab.parentId === null)).toBe(true);
+	});
+	it('preserves neighbor fallback for old snapshots and assigns root to direct entry', () => {
+		localStorage.setItem(
+			'builder_tabs_1',
+			JSON.stringify({
+				tabs: [
+					{ path: '/projects', pinned: false },
+					{ path: '/settings', pinned: false },
+				],
+				active: '/settings',
+			})
+		);
+		const store = useTabsStore();
+		store.restore(1, resolve, '/');
+		store.close('/settings');
+		expect(store.activeId).toBe('/projects');
+		store.restore(2, resolve, '/users');
+		expect(store.tabs.find((tab) => tab.id === '/users')?.parentId).toBe('/builds');
 	});
 });

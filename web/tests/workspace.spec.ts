@@ -142,6 +142,7 @@ test('managed frames share refresh and logout; detached windows survive parent r
 	await expect(popup.getByRole('button', { name: 'Вернуть во вкладки' })).toHaveCount(0);
 	await expect(popup.getByRole('link', { name: 'Открыть Gitea Builder' })).toBeVisible();
 	await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+	await page.getByRole('dialog', { name: 'Выход из аккаунта' }).getByRole('button', { name: 'Выйти', exact: true }).click();
 	await expect(page).toHaveURL(/\/login$/);
 	await expect(popup.locator('input[autocomplete="username"]')).toBeVisible();
 	await expect(page.locator('iframe')).toHaveCount(0);
@@ -214,5 +215,299 @@ test('tab menu supports keyboard, stays inside the viewport and closes a group w
 			.toBe(true);
 		await page.screenshot({ path: testInfo.outputPath(`tabs-menu-${theme}.png`), animations: 'disabled' });
 		await menu.press('Escape');
+	}
+});
+
+test('closing a detached window removes its page from the saved workspace', async ({ page }) => {
+	await login(page);
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+	await expect(content(page).getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
+	const opened = page.waitForEvent('popup');
+	await tabCommand(page, 'Проекты', 'В отдельном окне');
+	const popup = await opened;
+	await expect(popup.getByRole('button', { name: 'Вернуть во вкладки' })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'Проекты', exact: true })).toHaveCount(0);
+	await popup.close();
+	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('builder_tabs_1')!).tabs.some((tab: { path: string }) => tab.path === '/projects'))).toBe(false);
+	await expect(page.getByRole('tab', { name: 'Сборки', exact: true })).toHaveAttribute('aria-selected', 'true');
+	await page.reload();
+	await expect(page.getByRole('tab', { name: 'Сборки', exact: true })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'Проекты', exact: true })).toHaveCount(0);
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+	await expect(content(page).getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
+});
+
+test('logout warns about a draft in an inactive tab and cancellation keeps it', async ({ page }) => {
+	await login(page);
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+	await content(page).getByRole('button', { name: 'Добавить проект', exact: true }).first().click();
+	await content(page).getByLabel('Название', { exact: true }).fill('Logout draft');
+	await page.getByRole('tab', { name: 'Сборки', exact: true }).click();
+	await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Выход из аккаунта' });
+	await expect(dialog).toContainText('Несохранённые изменения');
+	await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
+	await page.getByRole('tab', { name: 'Новый проект', exact: true }).click();
+	await expect(content(page).getByLabel('Название', { exact: true })).toHaveValue('Logout draft');
+	await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Выйти', exact: true }).click();
+	await expect(page).toHaveURL(/\/login$/);
+	await expect(page.locator('iframe')).toHaveCount(0);
+});
+
+test('build tab icons follow live updates while the build page is inactive', async ({ page }) => {
+	await page.addInitScript(() => {
+		class TestSocket {
+			onopen: (() => void) | null = null;
+			onmessage: (() => void) | null = null;
+			onclose: (() => void) | null = null;
+			update = () => this.onmessage?.();
+			constructor() {
+				window.addEventListener('test-build-update', this.update);
+				queueMicrotask(() => this.onopen?.());
+			}
+			close() {
+				window.removeEventListener('test-build-update', this.update);
+			}
+		}
+		window.WebSocket = TestSocket as unknown as typeof WebSocket;
+	});
+	let status = 'pending';
+	await page.route('**/api/builds/777', (route) =>
+		route.fulfill({
+			json: {
+				id: 777,
+				project_id: 777,
+				project: { id: 777, name: 'Live icons', repo_url: 'https://example.org/live.git', owner_id: null, icon: '' },
+				commit_message: '',
+				commit_sha: '',
+				commit_author: '',
+				ref: 'main',
+				status,
+				steps: [],
+				queued_at: new Date().toISOString(),
+				started_at: null,
+				finished_at: null,
+			},
+		})
+	);
+	await page.route('**/api/projects/777/releases?*', (route) => route.fulfill({ json: { items: [], next_cursor: '' } }));
+	await page.route('**/api/builds/777/artifacts', (route) => route.fulfill({ json: { items: [] } }));
+	await login(page);
+	await page.goto('/builds/777');
+	const tab = page.getByRole('tab', { name: /^Сборка #777/ });
+	await expect(tab).toHaveAttribute('title', 'Сборка #777 — В очереди');
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+	for (const [nextStatus, label] of [
+		['running', 'Выполняется'],
+		['cancel_requested', 'Ожидает отмены'],
+		['success', 'Успешно'],
+		['failed', 'Ошибка'],
+		['cancelled', 'Отменена'],
+	]) {
+		status = nextStatus!;
+		await page.locator('iframe[title="Сборка #777"]').evaluate((el) => (el as HTMLIFrameElement).contentWindow!.dispatchEvent(new Event('test-build-update')));
+		await expect(tab).toHaveAttribute('title', `Сборка #777 — ${label}`);
+		await expect(tab.locator('.workspace-tab-icon')).toHaveClass(new RegExp(nextStatus!));
+		await expect(tab).toHaveAttribute('aria-selected', 'false');
+	}
+});
+
+test('confirmed logout closes a managed dirty window without another prompt', async ({ page }) => {
+	await login(page);
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+	await content(page).getByRole('button', { name: 'Добавить проект', exact: true }).first().click();
+	await expect(content(page).getByLabel('Название', { exact: true })).toBeVisible();
+	const opened = page.waitForEvent('popup');
+	await tabCommand(page, 'Новый проект', 'В отдельном окне');
+	const popup = await opened;
+	await expect(popup.getByRole('button', { name: 'Вернуть во вкладки' })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'Новый проект', exact: true })).toHaveCount(0);
+	await popup.getByLabel('Название', { exact: true }).fill('Window draft');
+	let prompts = 0;
+	popup.on('dialog', async (dialog) => {
+		prompts++;
+		await dialog.dismiss();
+	});
+	await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Выход из аккаунта' });
+	await expect(dialog).toContainText('Несохранённые изменения');
+	await dialog.getByRole('button', { name: 'Выйти', exact: true }).click();
+	await expect(page).toHaveURL(/\/login$/);
+	await expect.poll(() => popup.isClosed()).toBe(true);
+	expect(prompts).toBe(0);
+});
+
+test('middle click closes ordinary tabs and preserves pinned, root and dirty tabs', async ({ page }) => {
+	await login(page);
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+	await expect(content(page).getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
+	await page.getByRole('link', { name: 'Настройки', exact: true }).click();
+	await page.getByRole('tab', { name: 'Проекты', exact: true }).click({ button: 'middle' });
+	await expect(page.getByRole('tab', { name: 'Проекты', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('tab', { name: 'Настройки', exact: true })).toHaveAttribute('aria-selected', 'true');
+	await tabCommand(page, 'Настройки', 'Закрепить');
+	await page.getByRole('tab', { name: 'Настройки', exact: true }).click({ button: 'middle' });
+	await page.getByRole('tab', { name: 'Сборки', exact: true }).click({ button: 'middle' });
+	await expect(page.getByRole('tab', { name: 'Настройки', exact: true })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'Сборки', exact: true })).toBeVisible();
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+	await content(page).getByRole('button', { name: 'Добавить проект', exact: true }).first().click();
+	await content(page).getByLabel('Название', { exact: true }).fill('Middle-click draft');
+	page.once('dialog', (dialog) => dialog.dismiss());
+	await page.getByRole('tab', { name: 'Новый проект', exact: true }).click({ button: 'middle' });
+	await expect(content(page).getByLabel('Название', { exact: true })).toHaveValue('Middle-click draft');
+	page.once('dialog', (dialog) => dialog.accept());
+	await page.getByRole('tab', { name: 'Новый проект', exact: true }).click({ button: 'middle' });
+	await expect(page.getByRole('tab', { name: 'Новый проект', exact: true })).toHaveCount(0);
+});
+
+test('switching preserves document and nested table scroll without resizing frames', async ({ page }) => {
+	await page.route('**/api/builds?*', (route) =>
+		route.fulfill({
+			json: {
+				items: Array.from({ length: 35 }, (_, index) => ({
+					id: index + 1,
+					project_id: 1,
+					project: { id: 1, name: 'Scroll preservation', icon: '', owner_id: null },
+					commit_sha: '',
+					commit_message: `Build ${index + 1}`,
+					commit_author: '',
+					ref: 'main',
+					status: 'success',
+					queued_at: '2026-11-12T08:00:00Z',
+					started_at: null,
+					finished_at: null,
+					steps: [],
+				})),
+				next_cursor: '',
+			},
+		})
+	);
+	await page.route('**/api/audit-events**', (route) =>
+		route.fulfill({
+			json: {
+				items: Array.from({ length: 60 }, (_, index) => ({
+					id: index + 1,
+					username: `scroll-user-${index}`,
+					actor_type: 'user',
+					action: 'project.update',
+					resource_type: 'project',
+					resource_id: 1,
+					outcome: 'success',
+					status_code: 200,
+					ip: '127.0.0.1',
+					request_id: `scroll-${index}`,
+					created_at: '2026-11-12T08:00:00Z',
+				})),
+				next_cursor: '',
+			},
+		})
+	);
+	await page.setViewportSize({ width: 1440, height: 1000 });
+	await login(page);
+	await expect(content(page).locator('.build-card')).toHaveCount(35);
+	const builds = page.frames().find((frame) => frame.parentFrame() && /\/builds$/.test(frame.url()))!;
+	await builds.evaluate(() => window.scrollTo(0, 800));
+	await expect.poll(() => builds.evaluate(() => window.scrollY)).toBe(800);
+	const height = await builds.evaluate(() => innerHeight);
+	await page.getByRole('link', { name: 'Справка', exact: true }).click();
+	await expect(content(page).locator('.help-article h1')).toBeVisible();
+	expect(await builds.evaluate(() => innerHeight)).toBe(height);
+	expect(await builds.evaluate(() => scrollY)).toBe(800);
+	await page.getByRole('tab', { name: 'Сборки', exact: true }).click();
+	await expect.poll(() => builds.evaluate(() => scrollY)).toBe(800);
+	await page.getByRole('link', { name: 'Журнал действий', exact: true }).click();
+	const table = content(page).locator('.el-table__body-wrapper .el-scrollbar__wrap');
+	await expect(content(page).locator('.el-table__row')).toHaveCount(60);
+	await table.evaluate((el) => {
+		el.scrollTop = 450;
+	});
+	await expect.poll(() => table.evaluate((el) => el.scrollTop)).toBe(450);
+	await page.getByRole('tab', { name: 'Сборки', exact: true }).click();
+	await page.getByRole('tab', { name: 'Сборки', exact: true }).press('End');
+	await expect(page.getByRole('tab', { name: 'Журнал действий', exact: true })).toHaveAttribute('aria-selected', 'true');
+	await expect.poll(() => table.evaluate((el) => el.scrollTop)).toBe(450);
+	await expect(page.getByRole('tabpanel')).toHaveCount(1);
+	await expect(page.locator('.workspace-panel[inert]')).toHaveCount(2);
+	expect(page.frames()).toContain(builds);
+});
+
+test('closing returns a build to its audit opener across reordering and reload', async ({ page }) => {
+	await page.route('**/api/audit-events**', (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{
+						id: 1,
+						actor_type: 'user',
+						username: 'admin',
+						action: 'build.trigger',
+						resource_type: 'build',
+						resource_id: 902,
+						build_id: 902,
+						outcome: 'success',
+						status_code: 202,
+						ip: '127.0.0.1',
+						request_id: 'opener',
+						created_at: '2026-11-12T08:00:00Z',
+					},
+				],
+				next_cursor: '',
+			},
+		})
+	);
+	await page.route('**/api/builds/902', (route) =>
+		route.fulfill({
+			json: {
+				id: 902,
+				project_id: 902,
+				project: { id: 902, name: 'Opener test', repo_url: 'https://example.org/opener.git', owner_id: null },
+				commit_message: '',
+				commit_sha: '',
+				commit_author: '',
+				ref: 'main',
+				status: 'pending',
+				steps: [],
+				queued_at: '2026-11-12T08:00:00Z',
+				started_at: null,
+				finished_at: null,
+			},
+		})
+	);
+	await page.route('**/api/projects/902/releases*', (route) => route.fulfill({ json: { items: [], next_cursor: '' } }));
+	await login(page);
+	await page.getByRole('link', { name: 'Журнал действий', exact: true }).click();
+	await content(page).getByRole('link', { name: 'Задание #902', exact: true }).click();
+	await expect(content(page).getByRole('heading', { name: /Opener test/ })).toBeVisible();
+	await page.getByRole('link', { name: 'Настройки', exact: true }).click();
+	await page.getByRole('tab', { name: /^Сборка #902/ }).click();
+	await page.getByRole('tab', { name: /^Сборка #902/ }).press('Alt+ArrowRight');
+	await page.reload();
+	await expect(content(page).getByRole('heading', { name: /Opener test/ })).toBeVisible();
+	await page.getByRole('button', { name: 'Закрыть: Сборка #902', exact: true }).click();
+	await expect(page.getByRole('tab', { name: 'Журнал действий', exact: true })).toHaveAttribute('aria-selected', 'true');
+	await expect(content(page).getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
+});
+
+test('close control stays an icon without a button surface in either theme', async ({ page }, testInfo) => {
+	await login(page);
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+	const close = page.getByRole('button', { name: 'Закрыть: Проекты', exact: true });
+	for (const theme of ['light', 'dark']) {
+		await page.evaluate((value) => {
+			localStorage.setItem('builder_theme', value);
+			window.dispatchEvent(new StorageEvent('storage', { key: 'builder_theme' }));
+		}, theme);
+		await page.setViewportSize({ width: theme === 'dark' ? 390 : 1440, height: 1000 });
+		await expect(close).toHaveCSS('border-top-width', '0px');
+		await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+		await close.hover();
+		await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+		await page.getByRole('tab', { name: 'Проекты', exact: true }).focus();
+		await page.keyboard.press('Tab');
+		await expect(close).toBeFocused();
+		await expect(close).toHaveCSS('outline-style', 'solid');
+		await page.screenshot({ path: testInfo.outputPath(`tab-close-${theme}.png`) });
 	}
 });

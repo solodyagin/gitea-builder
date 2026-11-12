@@ -24,7 +24,7 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await page.reload();
 	await expect(form.getByLabel('Название', { exact: true })).toHaveValue('');
 	await form.getByLabel('Название', { exact: true }).fill('Cancelled project');
-	await workspace(page).getByRole('button', { name: 'К списку проектов' }).click();
+	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
 	await expect(page).toHaveURL(/\/projects$/);
 	await page.goBack();
 	await expect(page).toHaveURL(/\/projects\/new$/);

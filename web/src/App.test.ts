@@ -1,23 +1,44 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { reactive } from 'vue';
+import { defineComponent, reactive } from 'vue';
 import App from '@/App.vue';
+import { ElMessageBox } from 'element-plus';
 import { http } from '@/api';
 
-const state = vi.hoisted(() => ({ auth: {} as { user: { id: number; username: string; role: string } | null; isAdmin: boolean }, route: {} as { path: string } }));
+const state = vi.hoisted(() => ({
+	auth: {} as { user: { id: number; username: string; role: string } | null; isAdmin: boolean; logout: () => Promise<void> },
+	dirty: false,
+	route: {} as { path: string },
+}));
 vi.mock('@/api', () => ({ http: { get: vi.fn<typeof http.get>() } }));
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => state.auth }));
 vi.mock('vue-router', () => ({ useRoute: () => state.route, useRouter: () => ({ push: vi.fn<() => void>() }) }));
 
 function renderApp() {
-	return mount(App, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, RouterView: true, WorkspaceTabs: true, AppIcon: true, OfflineScreen: true } } });
+	return mount(App, {
+		global: {
+			stubs: {
+				RouterLink: { template: '<a><slot /></a>' },
+				RouterView: true,
+				WorkspaceTabs: defineComponent({
+					setup(_, { expose }) {
+						expose({ hasUnsavedChanges: () => state.dirty });
+						return () => null;
+					},
+				}),
+				AppIcon: true,
+				OfflineScreen: true,
+			},
+		},
+	});
 }
 
 describe('server build version', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
-		state.auth = reactive({ user: null, isAdmin: false });
+		state.auth = reactive({ user: null, isAdmin: false, logout: vi.fn<() => Promise<void>>().mockResolvedValue(undefined) });
 		state.route = reactive({ path: '/login' });
+		state.dirty = false;
 	});
 
 	it('loads the server version after login without reloading the page', async () => {
@@ -61,5 +82,43 @@ describe('server build version', () => {
 		await flushPromises();
 		expect(wrapper.get('.sidebar-bottom .version').text()).toContain('Версия недоступна');
 		wrapper.unmount();
+	});
+});
+
+describe('logout confirmation', () => {
+	it.each([false, true])('confirms logout and includes the dirty warning: %s', async (dirty) => {
+		state.auth = reactive({ user: { id: 1, username: 'user', role: 'viewer' }, isAdmin: false, logout: vi.fn<() => Promise<void>>().mockResolvedValue(undefined) });
+		state.route = reactive({ path: '/builds' });
+		state.dirty = dirty;
+		let accept!: () => void;
+		const confirm = vi.spyOn(ElMessageBox, 'confirm').mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					accept = () => resolve('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
+				})
+		);
+		const view = renderApp();
+		await view.get('[aria-label="Выйти"]').trigger('click');
+		await view.get('[aria-label="Выйти"]').trigger('click');
+		expect(confirm).toHaveBeenCalledTimes(1);
+		expect(String(confirm.mock.calls[0]?.[0]).includes('Несохранённые')).toBe(dirty);
+		expect(state.auth.logout).not.toHaveBeenCalled();
+		accept();
+		await flushPromises();
+		expect(state.auth.logout).toHaveBeenCalledTimes(1);
+		view.unmount();
+		confirm.mockRestore();
+	});
+	it('keeps the session when confirmation is cancelled', async () => {
+		state.auth = reactive({ user: { id: 1, username: 'user', role: 'viewer' }, isAdmin: false, logout: vi.fn<() => Promise<void>>() });
+		state.route = reactive({ path: '/builds' });
+		const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel');
+		const view = renderApp();
+		await view.get('[aria-label="Выйти"]').trigger('click');
+		await flushPromises();
+		expect(state.auth.logout).not.toHaveBeenCalled();
+		expect(view.get('[aria-label="Выйти"]').attributes('disabled')).toBeUndefined();
+		view.unmount();
+		confirm.mockRestore();
 	});
 });

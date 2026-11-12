@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	import PageLayout from '@/components/PageLayout.vue';
 	import { onBeforeUnmount, onMounted, ref } from 'vue';
 	import { ElMessage } from 'element-plus';
 	import { http, errorText } from '@/api';
@@ -130,15 +131,17 @@
 </script>
 
 <template>
-	<section class="page">
-		<div class="page-title">
-			<div>
-				<div class="eyebrow">WORKSPACE / ДОСТУП</div>
-				<h1>Пользователи</h1>
-				<p class="muted">Назначайте права отдельно для каждого пользователя.</p>
+	<PageLayout>
+		<template #header>
+			<div class="page-title">
+				<div>
+					<div class="eyebrow">WORKSPACE / ДОСТУП</div>
+					<h1>Пользователи</h1>
+					<p class="muted">Назначайте права отдельно для каждого пользователя.</p>
+				</div>
+				<ElButton type="primary" @click="edit()"><AppIcon name="plus" /> Добавить пользователя</ElButton>
 			</div>
-			<ElButton type="primary" @click="edit()"><AppIcon name="plus" /> Добавить пользователя</ElButton>
-		</div>
+		</template>
 
 		<ElAlert v-if="error && !dialog" :title="error" type="error" />
 
@@ -169,7 +172,7 @@
 				</template>
 			</ElTableColumn>
 		</ElTable>
-	</section>
+	</PageLayout>
 
 	<ElDialog
 		:model-value="!!deletingUser"

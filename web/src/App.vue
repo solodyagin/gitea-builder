@@ -2,13 +2,13 @@
 	import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
 	import { useAuthStore } from '@/stores/auth';
-	import { http, endSession } from '@/api';
-	import { ElMessage } from 'element-plus';
+	import { http, endSession, errorText } from '@/api';
+	import { ElMessage, ElMessageBox } from 'element-plus';
 	import OfflineScreen from '@/components/OfflineScreen.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import WorkspaceTabs from '@/components/WorkspaceTabs.vue';
 	import { releaseHost, requestHost, workspaceHost } from '@/workspace/bridge';
-	import { confirmDiscard, discardChanges } from '@/composables/unsavedChanges';
+	import { confirmDiscard, discardChanges, hasUnsavedChanges } from '@/composables/unsavedChanges';
 
 	// Composables
 	const route = useRoute();
@@ -17,6 +17,8 @@
 
 	// Refs
 	const version = ref('');
+	const workspace = ref<InstanceType<typeof WorkspaceTabs>>();
+	const loggingOut = ref(false);
 	const childMode = computed(() => window.self !== window.top || route.meta?.detached === true);
 	const managed = ref(!!workspaceHost());
 	const returning = ref(false);
@@ -110,8 +112,26 @@
 
 	/** Завершает сессию и переводит пользователя на страницу входа. */
 	async function logout() {
-		await auth.logout();
-		await router.push('/login');
+		if (loggingOut.value) return;
+		loggingOut.value = true;
+		try {
+			try {
+				await ElMessageBox.confirm(
+					hasUnsavedChanges() || workspace.value?.hasUnsavedChanges?.() ? 'Выйти из аккаунта? Несохранённые изменения во вкладках и окнах будут потеряны.' : 'Выйти из аккаунта?',
+					'Выход из аккаунта',
+					{ confirmButtonText: 'Выйти', cancelButtonText: 'Отмена', type: 'warning' }
+				);
+			} catch {
+				return;
+			}
+			discardChanges();
+			await auth.logout();
+			await router.push('/login');
+		} catch (error) {
+			ElMessage.error(errorText(error));
+		} finally {
+			loggingOut.value = false;
+		}
 	}
 </script>
 
@@ -147,14 +167,14 @@
 					<strong>{{ auth.user?.username }}</strong
 					><small>{{ auth.user?.role }}</small>
 				</div>
-				<button class="icon-button" title="Выйти" aria-label="Выйти" @click="logout">
+				<ElButton :disabled="loggingOut" class="icon-button" title="Выйти" aria-label="Выйти" @click="logout">
 					<AppIcon name="logout" />
-				</button>
+				</ElButton>
 				<span class="version">SELF-HOSTED · {{ version || 'Версия недоступна' }}</span>
 			</div>
 		</aside>
 		<main class="main workspace-main">
-			<WorkspaceTabs />
+			<WorkspaceTabs ref="workspace" />
 		</main>
 	</div>
 </template>
