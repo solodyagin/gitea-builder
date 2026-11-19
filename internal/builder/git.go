@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"gitea-builder/internal/deployer"
 	"gitea-builder/internal/storage"
 )
 
@@ -32,6 +33,27 @@ printf 'username=%s\npassword=%s\n' "$(cat /tmp/gb-git/username)" "$(cat /tmp/gb
 `
 
 const gitTLSCommand = "cat /etc/ssl/certs/ca-certificates.crt /tmp/gb-git-ca.pem > /tmp/gb-git-ca-bundle.pem; export GIT_SSL_CAINFO=/tmp/gb-git-ca-bundle.pem; "
+
+// gitCheckoutCommand получает один коммит и теги, указывающие на него в момент опроса origin.
+func gitCheckoutCommand(repositoryURL, ref string) string {
+	return "git init .\ngit remote add origin " + deployer.Quote(repositoryURL) +
+		"\ngit fetch --no-tags --depth=1 origin " + deployer.Quote(ref) +
+		"\ngit checkout --detach FETCH_HEAD" + `
+head=$(git rev-parse HEAD)
+tags=$(git ls-remote --tags origin)
+# Для аннотированного тега строка ^{} содержит коммит, а основная строка — объект тега.
+refspecs=$(printf '%s\n' "$tags" | awk -v head="$head" '
+	/\^\{\}$/ { sub(/\^\{\}$/, "", $2); peeled[$2] = $1; next }
+	NF == 2 { object[$2] = $1 }
+	END {
+		for (ref in object)
+			if (object[ref] == head || peeled[ref] == head)
+				print object[ref] ":" ref
+	}')
+if [ -n "$refspecs" ]; then
+	printf '%s\n' "$refspecs" | git fetch --no-tags --no-write-fetch-head --depth=1 --stdin origin
+fi`
+}
 
 // gitCAArchive читает только PEM-сертификаты и готовит их для tmpfs, не передавая ключи в контейнер.
 func gitCAArchive(filename string) ([]byte, error) {

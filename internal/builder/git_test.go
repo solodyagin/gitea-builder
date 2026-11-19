@@ -285,3 +285,55 @@ func TestGitCheckoutWithCustomCA(t *testing.T) {
 		t.Fatal("certificate hostname mismatch accepted")
 	}
 }
+
+// TestGitCheckoutCommitTags проверяет выбор тегов по фактическому HEAD при сборке ветки и SHA.
+func TestGitCheckoutCommitTags(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	repository := t.TempDir()
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		output, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	git(repository, "init", "-b", "main")
+	git(repository, "config", "user.name", "Builder")
+	git(repository, "config", "user.email", "builder@example.org")
+	git(repository, "commit", "--allow-empty", "-m", "first")
+	git(repository, "tag", "old")
+	git(repository, "commit", "--allow-empty", "-m", "release")
+	release := git(repository, "rev-parse", "HEAD")
+	git(repository, "tag", "release/current")
+	git(repository, "tag", "-a", "v1", "-m", "version one")
+	git(repository, "branch", "release", release)
+	git(repository, "commit", "--allow-empty", "-m", "untagged")
+
+	for _, tc := range []struct{ ref, want string }{
+		{release, "release/current\nv1"},
+		{"release", "release/current\nv1"},
+		{"main", ""},
+	} {
+		t.Run(tc.ref, func(t *testing.T) {
+			dir := t.TempDir()
+			cmd := exec.Command("/bin/sh", "-ec", gitCheckoutCommand("file://"+repository, tc.ref))
+			cmd.Dir = dir
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("checkout: %v\n%s", err, output)
+			}
+			if tags := git(dir, "tag", "--list"); tags != tc.want {
+				t.Fatalf("tags = %q, want %q", tags, tc.want)
+			}
+			if count := git(dir, "rev-list", "--count", "HEAD"); count != "1" {
+				t.Fatalf("history depth = %s", count)
+			}
+			if tc.want != "" && git(dir, "rev-parse", "refs/tags/v1") != git(repository, "rev-parse", "refs/tags/v1") {
+				t.Fatal("annotated tag object changed")
+			}
+		})
+	}
+}

@@ -407,7 +407,7 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 				if ref == "" {
 					ref = build.Ref
 				}
-				cmd := "git init . && git remote add origin " + deployer.Quote(project.RepoURL) + " && git fetch --depth=1 origin " + deployer.Quote(ref) + " && git checkout --detach FETCH_HEAD && chmod -R a+rwX /src /artifacts"
+				cmd := gitCheckoutCommand(project.RepoURL, ref) + "\nchmod -R a+rwX /src /artifacts"
 				if operationErr := docker.checkout(ctx, cloneContainerID, cmd, project, stepLog); operationErr != nil {
 					return operationErr
 				}
