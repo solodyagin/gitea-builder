@@ -20,6 +20,43 @@ async function login(page: import('@playwright/test').Page) {
 	await expect(content(page).getByRole('heading', { name: /^Сборки/ })).toBeVisible();
 }
 
+test.describe('loading workspace frames', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	for (const theme of ['system-dark', 'saved-dark', 'light']) {
+		test(`shows the workspace background until the frame loads in ${theme}`, async ({ page }) => {
+			await page.emulateMedia({ colorScheme: theme === 'system-dark' ? 'dark' : 'light' });
+			if (theme === 'saved-dark') await page.addInitScript(() => localStorage.setItem('builder_theme', 'dark'));
+			await login(page);
+			const root = page.locator('html');
+			await expect(root).toHaveClass(theme === 'light' ? '' : 'dark');
+			const background = await root.evaluate((el) => getComputedStyle(el).backgroundColor);
+			const gate = Promise.withResolvers<void>();
+			await page.route(
+				(url) => url.pathname === '/projects',
+				async (route) => {
+					await gate.promise;
+					await route.continue();
+				}
+			);
+			await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+			const panel = page.getByRole('tabpanel', { name: 'Проекты', exact: true });
+			try {
+				await expect(panel).toHaveCSS('background-color', background);
+				await expect(panel.locator('iframe')).toHaveCSS('visibility', 'hidden');
+			} finally {
+				gate.resolve();
+			}
+			const heading = content(page).getByRole('heading', { name: 'Проекты', exact: true });
+			await expect(heading).toBeVisible();
+			await page.getByRole('tab', { name: 'Сборки', exact: true }).click();
+			await expect(content(page).getByRole('heading', { name: /^Сборки/ })).toBeVisible();
+			await page.getByRole('tab', { name: 'Проекты', exact: true }).click();
+			await expect(heading).toBeVisible();
+		});
+	}
+});
+
 test('workspace preserves forms, orders tabs, restores configuration and protects destruction', async ({ page }) => {
 	await login(page);
 	await page.getByRole('link', { name: 'Проекты', exact: true }).click();

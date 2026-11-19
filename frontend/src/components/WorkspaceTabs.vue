@@ -593,6 +593,7 @@
 						:src="framePaths.get(tab.id)"
 						:title="tab.title"
 						class="workspace-frame"
+						@load="($event.currentTarget as HTMLIFrameElement).classList.add('loaded')"
 					/>
 				</div>
 			</template>
@@ -679,6 +680,7 @@
 	.workspace-panel {
 		position: absolute;
 		inset: 0;
+		background: var(--bg);
 		visibility: hidden;
 		pointer-events: none;
 		&.active {
@@ -692,5 +694,8 @@
 		border: 0;
 		background: var(--bg);
 		display: block;
+		&:not(.loaded) {
+			visibility: hidden;
+		}
 	}
 </style>
