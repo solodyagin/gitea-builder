@@ -50,14 +50,15 @@ func run(arguments []string) error {
 		if runtime.GOOS != "linux" {
 			return fmt.Errorf("сборка поддерживается только на Linux, текущая ОС: %s", runtime.GOOS)
 		}
+		version := currentVersion()
 		if err := run([]string{"build-web"}); err != nil {
 			return err
 		}
-		return build(static)
+		return build(static, version)
 	case "build-web":
 		return runCommands(
-			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "install", "--frozen-lockfile"}},
-			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "run", "build"}},
+			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "frontend", "install", "--frozen-lockfile"}},
+			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "frontend", "run", "build"}},
 		)
 	case "clean":
 		if err := os.RemoveAll("bin"); err != nil {
@@ -79,18 +80,18 @@ func run(arguments []string) error {
 		defer profile.Close()
 		return checkCoverage(profile, os.Stdout)
 	case "test-web":
-		return runCommands(toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "test"}})
+		return runCommands(toolCommand{name: pnpmCommand, arguments: []string{"--dir", "frontend", "test"}})
 	case "test-e2e":
 		return runCommands(
 			toolCommand{name: goCommand, arguments: []string{"test", "-tags=e2e", "-timeout=15m", "-v", "./test/e2e"}},
-			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "exec", "playwright", "test"}},
+			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "frontend", "exec", "playwright", "test"}},
 		)
 	case "check-docs":
-		return runCommands(toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "run", "check:docs"}})
+		return runCommands(toolCommand{name: pnpmCommand, arguments: []string{"--dir", "frontend", "run", "check:docs"}})
 	case "lint":
 		return runCommands(
 			toolCommand{name: "golangci-lint", arguments: []string{"run"}},
-			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "web", "run", "lint"}},
+			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "frontend", "run", "lint"}},
 		)
 	case "migrate":
 		return runCommands(toolCommand{name: goCommand, arguments: []string{"run", "./cmd/acli", "--config=config.yaml", "migrate", "up"}})
@@ -167,12 +168,11 @@ func parseArguments(arguments []string) (string, bool, error) {
 }
 
 // build последовательно собирает сервер и CLI с CGO; версию встраивает только в сервер.
-func build(static bool) error {
+func build(static bool, version string) error {
 	goCommand := os.Getenv("GO")
 	if goCommand == "" {
 		goCommand = "go"
 	}
-	version := currentVersion()
 	if err := os.MkdirAll("bin", 0o755); err != nil {
 		return fmt.Errorf("создание bin: %w", err)
 	}

@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 FROM node:24.22.1-bookworm-slim AS web
-WORKDIR /src/web
+WORKDIR /src/frontend
 RUN npm install -g pnpm@12.16.1
-COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
-COPY web/ ./
+COPY frontend/ ./
 COPY README.md AGENTS.md /src/
 COPY docs/ /src/docs/
 COPY configs/config.example.yaml /src/configs/config.example.yaml
@@ -18,7 +18,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-COPY --from=web /src/web/dist ./web/dist
+COPY --from=web /src/web/app ./web/app
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w -X gitea-builder/internal/buildinfo.version=${VERSION}" -o /out/server ./cmd/server && \
     CGO_ENABLED=1 go build -trimpath -ldflags='-s -w' -o /out/acli ./cmd/acli
 

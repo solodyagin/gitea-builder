@@ -98,7 +98,7 @@ func TestBuildOverrides(t *testing.T) {
 			}
 			t.Setenv("GO", goCommand)
 			t.Setenv("VERSION", "custom-version")
-			if err := build(static); err != nil {
+			if err := build(static, currentVersion()); err != nil {
 				t.Fatal(err)
 			}
 			output, err := os.ReadFile("commands")
@@ -141,8 +141,8 @@ func TestCommands(t *testing.T) {
 		t.Skip("подставные инструменты используют /bin/sh и Linux-сборку")
 	}
 	buildSteps := []string{
-		"custom-pnpm|original|0|--dir|web|install|--frozen-lockfile|",
-		"custom-pnpm|original|0|--dir|web|run|build|",
+		"custom-pnpm|original|0|--dir|frontend|install|--frozen-lockfile|",
+		"custom-pnpm|original|0|--dir|frontend|run|build|",
 		"custom-go|original|1|build|-trimpath|-ldflags|-X 'gitea-builder/internal/buildinfo.version=fixture-version'|-o|bin/server|./cmd/server|",
 		"custom-go|original|1|build|-trimpath|-o|bin/acli|./cmd/acli|",
 	}
@@ -158,13 +158,13 @@ func TestCommands(t *testing.T) {
 			"custom-go|original|0|test|-race|-coverprofile=coverage.out|./...|",
 			"custom-go|original|0|tool|cover|-func=coverage.out|",
 		}},
-		{command: "test-web", steps: []string{"custom-pnpm|original|0|--dir|web|test|"}},
+		{command: "test-web", steps: []string{"custom-pnpm|original|0|--dir|frontend|test|"}},
 		{command: "test-e2e", steps: []string{
 			"custom-go|original|0|test|-tags=e2e|-timeout=15m|-v|./test/e2e|",
-			"custom-pnpm|original|0|--dir|web|exec|playwright|test|",
+			"custom-pnpm|original|0|--dir|frontend|exec|playwright|test|",
 		}},
-		{command: "check-docs", steps: []string{"custom-pnpm|original|0|--dir|web|run|check:docs|"}},
-		{command: "lint", steps: []string{"golangci-lint|original|0|run|", "custom-pnpm|original|0|--dir|web|run|lint|"}},
+		{command: "check-docs", steps: []string{"custom-pnpm|original|0|--dir|frontend|run|check:docs|"}},
+		{command: "lint", steps: []string{"golangci-lint|original|0|run|", "custom-pnpm|original|0|--dir|frontend|run|lint|"}},
 		{command: "migrate", steps: []string{"custom-go|original|0|run|./cmd/acli|--config=config.yaml|migrate|up|"}},
 		{command: "run", steps: []string{"custom-go|original|0|run|./cmd/server|"}},
 		{command: "builder-image", steps: []string{"docker|original|0|build|-f|build/builder/Dockerfile|-t|fixture-builder|.|"}},

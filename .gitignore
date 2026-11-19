@@ -10,9 +10,9 @@
 /data/
 /secrets/
 /reports/*.log
-/web/dist/*
-/web/test-results/
-/web/playwright-report/
+/web/app/
+/frontend/test-results/
+/frontend/playwright-report/
 /.env
 /config.yaml
 /coverage*

@@ -5,12 +5,12 @@ import (
 	"io/fs"
 )
 
-//go:embed all:dist
+//go:embed all:app*
 var files embed.FS
 
 // Files возвращает встроенную файловую систему собранного фронтенда.
 func Files() fs.FS {
-	frontend, err := fs.Sub(files, "dist")
+	frontend, err := fs.Sub(files, "app")
 	if err != nil {
 		panic(err)
 	}

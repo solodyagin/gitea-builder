@@ -1,10 +1,10 @@
 import { createRequire } from 'node:module';
 import { readFile, mkdir } from 'node:fs/promises';
 
-const require = createRequire(new URL('../web/package.json', import.meta.url));
+const require = createRequire(new URL('../frontend/package.json', import.meta.url));
 const { chromium } = require('@playwright/test');
-const svg = await readFile(new URL('../web/public/favicon.svg', import.meta.url), 'utf8');
-const output = new URL('../web/public/icons/', import.meta.url);
+const svg = await readFile(new URL('../frontend/public/favicon.svg', import.meta.url), 'utf8');
+const output = new URL('../frontend/public/icons/', import.meta.url);
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch();
 try {

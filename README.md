@@ -48,7 +48,7 @@ set +a
 make build
 make run
 # Во втором терминале:
-pnpm --dir web dev
+pnpm --dir frontend dev
 ```
 
 Проверки: `make test`, `make test-web`, `make check-docs`, `make lint`, `make test-e2e`.

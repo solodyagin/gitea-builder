@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, process.cwd(), '');
 
 	return {
+		build: { outDir: '../web/app', emptyOutDir: true },
 		plugins: [
 			vue(),
 			vueDevTools(),

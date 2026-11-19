@@ -4,7 +4,7 @@ import { dirname, resolve, relative, extname } from 'node:path';
 import { createRequire } from 'node:module';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(resolve(root, 'web/package.json'));
+const require = createRequire(resolve(root, 'frontend/package.json'));
 const MarkdownIt = require('markdown-it');
 const markdown = new MarkdownIt({ html: false });
 const manifest = JSON.parse(readFileSync(resolve(root, 'docs/help.json'), 'utf8'));

@@ -24,18 +24,18 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
   авторизованном `GET /api/version`, откуда её получает нижний блок боковой панели UI.
   Общий источник версии — `internal/buildinfo`; без метаданных используется `dev`.
 - `make clean` — удалить весь `bin` через `go run -tags tools make.go clean` на любой ОС.
-- `make run` — запустить бэкенд через `go run ./cmd/server` без автоперезапуска; `pnpm --dir web dev` — Vite для интерфейса.
+- `make run` — запустить бэкенд через `go run ./cmd/server` без автоперезапуска; `pnpm --dir frontend dev` — Vite для интерфейса.
 - `make test` — тесты make.go с `-tags tools -race`, затем Go-тесты приложения с race detector,
   отчёт `coverage.out` и проверка средствами Go порога 70% для queue, builder, deployer.
 - `make test-web` — Vitest.
-- `pnpm --dir web type-check` — проверка приложения, конфигураций, Vitest и Playwright
+- `pnpm --dir frontend type-check` — проверка приложения, конфигураций, Vitest и Playwright
   через отдельные TypeScript projects; включает `noUncheckedIndexedAccess` для приложения.
-- `pnpm --dir web lint` — документация, Oxlint, ESLint и Prettier без записи;
+- `pnpm --dir frontend lint` — документация, Oxlint, ESLint и Prettier без записи;
   `lint:fix` явно исправляет код, `format` форматирует frontend.
 - `make check-docs` — оглавление справки, локальные ссылки и якоря; входит в frontend build/lint.
 - `make test-e2e` — Go-интеграционные тесты и Playwright. Заранее установи браузер:
-  `pnpm --dir web exec playwright install chromium`.
-  Браузерные сценарии импортируют `test`/`expect` из `web/tests/fixtures.ts` для
+  `pnpm --dir frontend exec playwright install chromium`.
+  Браузерные сценарии импортируют `test`/`expect` из `frontend/tests/fixtures.ts` для
   раздельного учёта IP в лимитах входа. Playwright включает локальный получатель
   уведомлений; только изолированный тестовый сервер доверяет loopback-прокси.
 - `go test -tags=e2e -run '^TestBuildToolchainDocker$' -v -timeout=10m ./internal/builder` —
@@ -68,11 +68,11 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
 
 ## Frontend и внешние контракты
 
-- Используй pnpm и существующий `web/pnpm-lock.yaml`; меняй зависимости и lockfile согласованно только по задаче.
-  Версии и допустимый диапазон Node бери из `web/package.json`, инструменты контейнерных сборок — из Dockerfile билдера.
+- Используй pnpm и существующий `frontend/pnpm-lock.yaml`; меняй зависимости и lockfile согласованно только по задаче.
+  Версии и допустимый диапазон Node бери из `frontend/package.json`, инструменты контейнерных сборок — из Dockerfile билдера.
 - Переменные `VITE_` доступны браузеру. Не помещай в них секреты; не копируй значения локального окружения в инструкции, фикстуры и логи.
   Адрес dev backend и базовый API задаются конфигурацией Vite, а не новыми адресами внутри компонентов.
-- Сохраняй общий клиент `web/src/api.ts`: Bearer-токен, cookie credentials, объединение параллельных refresh,
+- Сохраняй общий клиент `frontend/src/api.ts`: Bearer-токен, cookie credentials, объединение параллельных refresh,
   однократный повтор после 401 и переход на вход при отказе обновления. Изменения согласуй с auth-store и роутером.
 - Для ошибок API используй существующий формат и `errorText`. Не вводи формат ответа или клиент из другого проекта.
 - Сохраняй контракт WebSocket событий сборок, авторизацию, переподключение и освобождение ресурсов.
@@ -80,8 +80,8 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
 - В маршрутах сохраняй параметры, ленивую загрузку и серверные ограничения ролей. Интерфейс не заменяет проверку доступа в API.
 - Недоверенный HTML не выводи без соответствующей очистки. Для Markdown справки сохраняй отключение HTML/изображений и ограничение ссылок;
   для логов изучай существующую обработку, не считай преобразование ANSI или Markdown защитой само по себе.
-- `web/auto-imports.d.ts` и `web/components.d.ts` генерируются плагинами Vite; не редактируй их вручную.
-  После генерации проверяй связь diff с задачей. Не редактируй вручную `web/dist`, coverage и кэши.
+- `frontend/auto-imports.d.ts` и `frontend/components.d.ts` генерируются плагинами Vite; не редактируй их вручную.
+  После генерации проверяй связь diff с задачей. Не редактируй вручную `web/app`, coverage и кэши.
 
 Подробные ограничения релизов, пользователей, интеграций и блокировок перечислены в [карте проекта](01-structure.md).
 Выбор обязательных проверок — в [тестировании](06-testing.md).

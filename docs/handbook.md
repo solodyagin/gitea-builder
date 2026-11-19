@@ -45,7 +45,7 @@ make build                     # Vue SPA, bin/server и bin/acli
 
 ```sh
 make run                       # Go-сервер без автоперезапуска
-pnpm --dir web dev             # http://localhost:5173, API/WS proxy → :8080
+pnpm --dir frontend dev             # http://localhost:5173, API/WS proxy → :8080
 ```
 
 В production SPA встроен в Go-бинарник; отдельный Node-сервер не нужен. При изменении фронтенда сначала выполните `make build-web`, затем пересоберите Go-бинарники.
@@ -260,8 +260,8 @@ Prometheus-метрики `/metrics`: `builds_total{status}`, histogram `build_d
 ```sh
 make test                       # race + coverage, порог 70% для queue/builder/deployer
 make test-web                   # Vitest
-pnpm --dir web exec playwright install chromium
-pnpm --dir web exec playwright test
+pnpm --dir frontend exec playwright install chromium
+pnpm --dir frontend exec playwright test
 make lint                       # golangci-lint v2 + ESLint + Prettier
 make builder-image              # Заранее подготовить инструменты сборки
 make test-e2e                   # Docker/testcontainers + браузер
@@ -283,14 +283,14 @@ Playwright поднимает отдельный сервер/SQLite в temp-к�
 - `internal/queue`, `builder`, `deployer` — очередь, Docker SDK, SSH/SCP/SFTP.
 - `internal/api`, `auth`, `storage`, `config`, `log` — API и инфраструктура.
 - `internal/migrations/{sqlite,postgres}` — встроенные миграции golang-migrate.
-- `web/src` — Vue/TypeScript/Pinia/Router/Axios/Element Plus.
+- `frontend/src` — Vue/TypeScript/Pinia/Router/Axios/Element Plus.
 - `build/package/Dockerfile` — упаковка образа (`make docker`); контекст сборки — корень репозитория.
 - `deployments/docker-compose.yml` — сервисы Compose; корневой `docker-compose.yml` подключает их через `include` (Docker Compose 2.20+). Команды запуска, пути и имена томов сохраняются.
 - `docs/` — руководства, справочник и отдельные отчёты проверок.
 - `examples` — C-программа, Makefile и systemd unit.
-- `test/e2e` — Docker-интеграция, `web/tests` — браузерные сценарии.
+- `test/e2e` — Docker-интеграция, `frontend/tests` — браузерные сценарии.
 
-`web/embed.go` находится рядом с `web/dist`, чтобы встраивать SPA без копирования ресурсов. `make fmt` форматирует Go-код, включая E2E-пакет с build tag. Карта каталогов и правила внесения изменений поддерживаются в `AGENTS.md`.
+`web/embed.go` находится рядом с `web/app`, чтобы встраивать SPA без копирования ресурсов. `make fmt` форматирует Go-код, включая E2E-пакет с build tag. Карта каталогов и правила внесения изменений поддерживаются в `AGENTS.md`.
 
 Текущие границы: Git-клонирование поддерживает HTTP(S), включая приватные репозитории с отдельными зашифрованными credentials. SSH Git keys, самостоятельная проверка Git-подключения, миграции существующей сторонней схемы, распределённый scheduler, очистка истории БД не реализованы. Пароль или токен в URL репозитория запрещён; настройте write-only поля credentials проекта.
 

@@ -31,7 +31,7 @@ make run
 Во втором терминале:
 
 ```sh
-pnpm --dir web dev
+pnpm --dir frontend dev
 ```
 
 Откройте `http://localhost:5173`: Vite проксирует `/api` и WebSocket на backend.
@@ -39,37 +39,37 @@ pnpm --dir web dev
 пересобирайте SPA перед Go-бинарниками: `make build` выполняет это по порядку.
 
 Маршруты интерфейса, экземпляр Vue Router и проверка авторизации и роли
-администратора определены в `web/src/router/index.ts`. Страницы загружаются лениво.
-В `web/src/main.ts` Pinia подключается до роутера, чтобы проверка авторизации
+администратора определены в `frontend/src/router/index.ts`. Страницы загружаются лениво.
+В `frontend/src/main.ts` Pinia подключается до роутера, чтобы проверка авторизации
 получала хранилище приложения при навигации.
 
 ## Проверки
 
 ```sh
-pnpm --dir web type-check
+pnpm --dir frontend type-check
 make test-web
 make check-docs
 make lint
 make test
 make builder-image
-pnpm --dir web exec playwright install chromium
+pnpm --dir frontend exec playwright install chromium
 make test-e2e
 ```
 
 Frontend использует отдельные TypeScript projects для приложения, конфигураций,
-Vitest и Playwright. `pnpm --dir web lint` последовательно проверяет документацию,
+Vitest и Playwright. `pnpm --dir frontend lint` последовательно проверяет документацию,
 Oxlint, ESLint и форматирование без изменения файлов. Для явного исправления
-используйте `pnpm --dir web lint:fix`, для форматирования — `pnpm --dir web format`.
+используйте `pnpm --dir frontend lint:fix`, для форматирования — `pnpm --dir frontend format`.
 `build-only` собирает SPA без проверок; обычный `build` обязательно проверяет
 документацию и типы. TypeScript закреплён на версии 6 для совместимости
 с `typescript-eslint`; Node.js используется из ветки 24. Рекомендуемые расширения
-редактора перечислены в `web/.vscode`.
+редактора перечислены в `frontend/.vscode`.
 
 Go-тесты запускаются с race detector; порог покрытия queue/builder/deployer — 70%.
 Контейнерные E2E требуют Docker и загрузки образов. Playwright поднимает отдельный
 сервер с временной SQLite и тестовыми секретами; рабочие данные не используются.
 Конфигурация Playwright автоматически включает локальный подписанный получатель
-уведомлений. Импортируйте `test` и `expect` из `web/tests/fixtures.ts`: общая фикстура
+уведомлений. Импортируйте `test` и `expect` из `frontend/tests/fixtures.ts`: общая фикстура
 задаёт отдельный IP для каждого сценария, чтобы лимит входа не зависел от предыдущих
 тестов. Только временный сервер доверяет заголовку IP от loopback-прокси.
 Результаты сборки, тестовые логи и секреты не включайте в коммиты.
