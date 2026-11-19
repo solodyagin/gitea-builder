@@ -38,6 +38,16 @@ backend apps
     server myapp-3002 10.0.0.10:3002 check inter 1s rise 2 fall 2
 ```
 
+На сервере HAProxy через `visudo` добавьте правило для SSH-пользователя прокси.
+Для пользователя `deploy` и сокета из примера подходит такая строка:
+
+```sudoers
+deploy ALL=(root) NOPASSWD: /usr/bin/socat -T 10 stdio UNIX-CONNECT\:/run/haproxy/admin.sock
+```
+
+Если пользователь или пути к `socat` и сокету отличаются, подставьте свои значения.
+Сохраните аргументы `-T 10 stdio` и обратную косую черту перед двоеточием в `UNIX-CONNECT\:`.
+
 Настройте SSH host key в каталоге или known_hosts как для обычного deploy.
 Каталог назначения должен быть доступен SSH-пользователю на запись; systemd использует
 существующий механизм `sudo -n systemctl` либо `systemctl --user`.

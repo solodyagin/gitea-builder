@@ -166,11 +166,18 @@ func (p *proxyCommands) Command(_ context.Context, _ storage.Project, command st
 func TestHAProxyProtocol(t *testing.T) {
 	h := storage.HAProxyTarget{Socket: "/run/haproxy/admin.sock", Backend: "apps", Server: "one"}
 	c := &proxyCommands{stats: "# pxname,svname,status,\napps,one,UP,\n"}
-	if err := setHAProxyState(context.Background(), c, storage.Project{}, h, "ready", io.Discard); err != nil {
+	proxy := storage.Project{DeployUser: "lb", DeployHost: "2001:db8::1", DeployPort: 2222}
+	var log strings.Builder
+	if err := setHAProxyState(context.Background(), c, proxy, h, "ready", &log); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.commands) != 2 || !strings.Contains(c.commands[0], "set server apps/one state ready") || !strings.Contains(c.commands[1], "show stat apps 4 -1") {
 		t.Fatal(c.commands)
+	}
+	for _, command := range c.commands {
+		if !strings.Contains(log.String(), "[SSH lb@[2001:db8::1]:2222] "+command+"\n") {
+			t.Fatal(log.String())
+		}
 	}
 	c.reply = "No such server."
 	if setHAProxyState(context.Background(), c, storage.Project{}, h, "maint", io.Discard) == nil {

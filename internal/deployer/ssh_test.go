@@ -156,7 +156,8 @@ func TestSSHCommandsUploadAndHostKey(t *testing.T) {
 	if e := c.Service(context.Background(), p, "stop", &out, &out); e != nil {
 		t.Fatal(e)
 	}
-	if !strings.Contains(out.String(), "sudo -n systemctl stop") {
+	expected := fmt.Sprintf("[SSH deploy@%s:%d] sudo -n systemctl stop -- 'myapp.service'\n", p.DeployHost, p.DeployPort)
+	if !strings.HasPrefix(out.String(), expected) {
 		t.Fatal(out.String())
 	}
 	p.Rootless = true

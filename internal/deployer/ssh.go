@@ -166,9 +166,17 @@ func ServiceCommand(project storage.Project, action string) string {
 	return prefix + " " + action + " -- " + Quote(project.ServiceName)
 }
 
+// logSSHCommand пишет адрес подключения и подготовленную команду перед её выполнением.
+func logSSHCommand(output io.Writer, project storage.Project, command string) {
+	address := net.JoinHostPort(project.DeployHost, fmt.Sprint(project.DeployPort))
+	fmt.Fprintf(output, "[SSH %s@%s] %s\n", project.DeployUser, address, command)
+}
+
 // Service выполняет действие systemd для сервиса проекта.
 func (deployer *Client) Service(ctx context.Context, project storage.Project, action string, stdout, stderr io.Writer) error {
-	return deployer.Command(ctx, project, ServiceCommand(project, action), stdout, stderr)
+	command := ServiceCommand(project, action)
+	logSSHCommand(stdout, project, command)
+	return deployer.Command(ctx, project, command, stdout, stderr)
 }
 
 // Upload загружает каталог артефактов в каталог деплоя проекта.

@@ -36,6 +36,7 @@ func setHAProxyState(ctx context.Context, deployer commandClient, proxy storage.
 		return errors.New("invalid HAProxy state")
 	}
 	command := "printf '%s\\n' " + Quote("set server "+proxyTarget.Backend+"/"+proxyTarget.Server+" state "+state) + " | sudo -n socat -T 10 stdio " + Quote("UNIX-CONNECT:"+proxyTarget.Socket)
+	logSSHCommand(stdout, proxy, command)
 	var response bytes.Buffer
 	if err := deployer.Command(ctx, proxy, command, &response, stdout); err != nil {
 		return err
@@ -47,9 +48,10 @@ func setHAProxyState(ctx context.Context, deployer commandClient, proxy storage.
 	if state == "ready" {
 		checkCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 		defer cancel()
+		command = "printf '%s\\n' " + Quote("show stat "+proxyTarget.Backend+" 4 -1") + " | sudo -n socat -T 10 stdio " + Quote("UNIX-CONNECT:"+proxyTarget.Socket)
+		logSSHCommand(stdout, proxy, command)
 		for {
 			response.Reset()
-			command := "printf '%s\\n' " + Quote("show stat "+proxyTarget.Backend+" 4 -1") + " | sudo -n socat -T 10 stdio " + Quote("UNIX-CONNECT:"+proxyTarget.Socket)
 			if err := deployer.Command(checkCtx, proxy, command, &response, stdout); err != nil {
 				return err
 			}
