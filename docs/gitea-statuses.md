@@ -49,14 +49,14 @@ SSH clone URL, внешние серверы, другие репозитори�
 Разные проекты одного репозитория также независимы. При настройке обязательных
 проверок Gitea выбирайте нужный контекст.
 
-| Gitea Builder       | Gitea   | Описание                       |
-| ------------------- | ------- | ------------------------------ |
-| pending             | pending | Queued                         |
-| running             | pending | Build and deployment running   |
-| cancel_requested    | pending | Cancellation requested         |
-| success             | success | Build and deployment succeeded |
-| failed              | failure | Build or deployment failed     |
-| cancelled / skipped | error   | Build cancelled or skipped     |
+| Gitea Builder | Gitea | Описание |
+| --- | --- | --- |
+| pending | pending | Queued |
+| running | pending | Build and deployment running |
+| cancel_requested | pending | Cancellation requested |
+| success | success | Build and deployment succeeded |
+| failed | failure | Build or deployment failed |
+| cancelled / skipped | error | Build cancelled or skipped |
 
 В Gitea не отправляются тексты команд, ошибок, сообщений коммитов или секретов.
 Описание фиксированное; подробности доступны по ссылке на задание с обычной

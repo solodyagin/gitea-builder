@@ -104,13 +104,13 @@ TLS и AUTH. Повторы выполняются по той же схеме, 
 `staging` и `production`. На одну пару канал/окружение допускается одно правило,
 всего не больше 20 на проект.
 
-| Событие               | Условие                                                                                       |
-| --------------------- | --------------------------------------------------------------------------------------------- |
-| `build.failed`        | Задание завершилось ошибкой, включая тайм-аут, прерванный запуск и неуспешную проверку деплоя |
-| `build.recovered`     | Успех после предыдущего ошибочного завершения того же проекта и окружения                     |
-| `build.succeeded`     | Любое успешное завершение задания                                                             |
-| `release.promoted`    | Успешное продвижение в production                                                             |
-| `release.rolled_back` | Успешный ручной откат production                                                              |
+| Событие | Условие |
+| --- | --- |
+| `build.failed` | Задание завершилось ошибкой, включая тайм-аут, прерванный запуск и неуспешную проверку деплоя |
+| `build.recovered` | Успех после предыдущего ошибочного завершения того же проекта и окружения |
+| `build.succeeded` | Любое успешное завершение задания |
+| `release.promoted` | Успешное продвижение в production |
+| `release.rolled_back` | Успешный ручной откат production |
 
 Порядок восстановления определяется событиями завершения очереди, а не ID или
 временем постановки задания. Отмены не оповещают и не меняют последний известный
@@ -136,17 +136,17 @@ POST с `Content-Type: application/json`. Пример безопасного pa
 
 ```json
 {
-	"version": 1,
-	"delivery_id": "2d0e56e644b93e93c1b708f9e301c8c0",
-	"event": "build.recovered",
-	"events": ["build.succeeded", "build.recovered"],
-	"project_id": 42,
-	"build_id": 123,
-	"environment": "staging",
-	"commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-	"status": "success",
-	"occurred_at": "2026-10-23T18:00:00Z",
-	"build_url": "https://builder.example.com/builds/123"
+  "version": 1,
+  "delivery_id": "2d0e56e644b93e93c1b708f9e301c8c0",
+  "event": "build.recovered",
+  "events": ["build.succeeded", "build.recovered"],
+  "project_id": 42,
+  "build_id": 123,
+  "environment": "staging",
+  "commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "status": "success",
+  "occurred_at": "2026-10-23T18:00:00Z",
+  "build_url": "https://builder.example.com/builds/123"
 }
 ```
 
@@ -220,7 +220,7 @@ Down удаляет подписки/outbox/историю/курсор, сох�
   правило: `environment`, `channel`, `enabled`, `events`. Пустой массив удаляет
   подписки; отсутствующий/`null` `rules` отклоняется.
 - `POST /api/projects/:id/notifications/test` — `{ "channel": "operations",
-"environment": "staging" }`, ответ 202 с `delivery_id`.
+  "environment": "staging" }`, ответ 202 с `delivery_id`.
 - `GET /api/projects/:id/notifications/deliveries` — `items` с безопасными
   попытками и `next_cursor`. Курсор привязан к проекту; сортировка по времени
   и ID сохраняет строки с одинаковой отметкой времени. Страница — 50 доставок.

@@ -7,15 +7,15 @@ Endpoint работает без JWT, чтобы Prometheus мог опраши�
 
 ## Метрики приложения
 
-| Имя                             | Тип       | Метки                       | Значение                                                                                 |
-| ------------------------------- | --------- | --------------------------- | ---------------------------------------------------------------------------------------- |
-| `builds_total`                  | counter   | `status`                    | Число сохранённых переходов сборок в состояние; `pending` соответствует событию `queued` |
-| `build_duration_seconds`        | histogram | —                           | Время между `started_at` и `finished_at` у сборок с обоими значениями                    |
-| `queue_length`                  | gauge     | —                           | Число сборок в состоянии `pending`                                                       |
-| `active_workers`                | gauge     | —                           | Число сборок в состояниях `running` и `cancel_requested`                                 |
-| `webhook_requests_total`        | counter   | `result`                    | Результаты обработки webhook: `accepted`, `duplicate`, `ignored`, `rejected`             |
-| `http_requests_total`           | counter   | `method`, `route`, `status` | Число завершённых HTTP-запросов                                                          |
-| `http_request_duration_seconds` | histogram | `method`, `route`           | Длительность HTTP-запросов в секундах                                                    |
+| Имя | Тип | Метки | Значение |
+| --- | --- | --- | --- |
+| `builds_total` | counter | `status` | Число сохранённых переходов сборок в состояние; `pending` соответствует событию `queued` |
+| `build_duration_seconds` | histogram | — | Время между `started_at` и `finished_at` у сборок с обоими значениями |
+| `queue_length` | gauge | — | Число сборок в состоянии `pending` |
+| `active_workers` | gauge | — | Число сборок в состояниях `running` и `cancel_requested` |
+| `webhook_requests_total` | counter | `result` | Результаты обработки webhook: `accepted`, `duplicate`, `ignored`, `rejected` |
+| `http_requests_total` | counter | `method`, `route`, `status` | Число завершённых HTTP-запросов |
+| `http_request_duration_seconds` | histogram | `method`, `route` | Длительность HTTP-запросов в секундах |
 
 `builds_total` содержит состояния `pending`, `running`, `success`, `failed`, `cancelled`,
 `cancel_requested`. Это история переходов, а не текущее число сборок. Эти счётчики
@@ -53,7 +53,7 @@ scrape_configs:
     scrape_interval: 15s
     scrape_timeout: 10s
     static_configs:
-      - targets: ["localhost:8080"]
+      - targets: ['localhost:8080']
 ```
 
 Проверка endpoint:

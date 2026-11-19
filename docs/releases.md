@@ -84,10 +84,10 @@
 
 ```json
 {
-	"auto_rollback": true,
-	"pre_start_command": "./app prepare",
-	"rollback_command": "./app undo-prepare",
-	"command_timeout_seconds": 300
+  "auto_rollback": true,
+  "pre_start_command": "./app prepare",
+  "rollback_command": "./app undo-prepare",
+  "command_timeout_seconds": 300
 }
 ```
 
@@ -142,13 +142,13 @@ Down удаляет эти три поля. Настройки целей хра
 
 ```json
 {
-	"auto_rollback": true,
-	"health_check": {
-		"url": "http://app.internal:3001/health",
-		"expected_status": 200,
-		"timeout_seconds": 30,
-		"successes": 2
-	}
+  "auto_rollback": true,
+  "health_check": {
+    "url": "http://app.internal:3001/health",
+    "expected_status": 200,
+    "timeout_seconds": 30,
+    "successes": 2
+  }
 }
 ```
 
