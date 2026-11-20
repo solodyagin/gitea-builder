@@ -308,155 +308,165 @@
 			@submit.prevent="save"
 			class="project-form"
 		>
-			<ElFormItem v-if="auth.isAdmin && !form.id">
-				<ElCheckbox :model-value="form.owner_id == null" @update:model-value="form.owner_id = $event ? null : auth.user!.id">Общий проект (виден всем пользователям)</ElCheckbox>
-			</ElFormItem>
-			<p v-if="!auth.isAdmin" class="muted">Личный проект доступен вам и администраторам. Для деплоя выберите разрешённый сервер или укажите собственный SSH-ключ.</p>
-			<ElFormItem label="Название" prop="name">
-				<ElInput v-model="form.name" name="name" />
-			</ElFormItem>
-			<ElFormItem label="Иконка">
-				<ProjectIconEditor v-model="form.icon" @busy="iconLoading = $event" />
-			</ElFormItem>
-			<ElFormItem label="URL репозитория (HTTP/HTTPS)" prop="repo_url">
-				<ElInput v-model="form.repo_url" name="repo_url" placeholder="https://gitea.example.org/team/app.git" />
-			</ElFormItem>
-			<p class="muted">
-				Git credentials: {{ gitStatus }}. Для передачи credentials используйте HTTPS.
-				<RouterLink class="help-context" to="/help/private-repositories" target="_blank" rel="noopener noreferrer"
-					>Справка по приватным репозиториям <AppIcon name="external"
-				/></RouterLink>
-			</p>
-			<ElFormItem v-if="gitConfigured">
-				<ElButton native-type="button" @click="openGitDialog">Изменить Git credentials</ElButton>
-			</ElFormItem>
-			<template v-else>
-				<ElRow :gutter="16">
-					<ElCol :xs="24" :sm="12">
-						<ElFormItem label="Git username">
-							<ElInput v-model="form.git_username" autocomplete="off" :disabled="form.clear_git_credentials" />
-						</ElFormItem>
-					</ElCol>
-					<ElCol :xs="24" :sm="12">
-						<ElFormItem label="Git token / пароль">
-							<ElInput v-model="form.git_token" type="password" show-password autocomplete="new-password" :disabled="form.clear_git_credentials" />
-						</ElFormItem>
-					</ElCol>
-				</ElRow>
-			</template>
-			<ElRow :gutter="16">
-				<ElCol :xs="24" :sm="12">
-					<ElFormItem label="Целевая ветка">
-						<ElInput v-model="form.target_branch" />
+			<div class="project-form-columns">
+				<div class="project-main-settings">
+					<ElFormItem v-if="auth.isAdmin && !form.id">
+						<ElCheckbox :model-value="form.owner_id == null" @update:model-value="form.owner_id = $event ? null : auth.user!.id"
+							>Общий проект (виден всем пользователям)</ElCheckbox
+						>
 					</ElFormItem>
-				</ElCol>
-				<ElCol :xs="24" :sm="12">
-					<ElFormItem label="Артефакты (glob)">
-						<ElInput v-model="form.artifact_glob" />
+					<p v-if="!auth.isAdmin" class="muted">Личный проект доступен вам и администраторам. Для деплоя выберите разрешённый сервер или укажите собственный SSH-ключ.</p>
+					<ElFormItem label="Название" prop="name">
+						<ElInput v-model="form.name" name="name" />
 					</ElFormItem>
-				</ElCol>
-			</ElRow>
-			<ElFormItem :label="`Секрет вебхука ${form.id ? '(пусто — сохранить прежний)' : ''}`">
-				<div class="webhook-secret-field">
-					<ElInput v-model="form.webhook_secret" show-password type="password" />
-					<ElButton native-type="button" @click="secret">Создать</ElButton>
-				</div>
-			</ElFormItem>
-			<ElFormItem label="Команда сборки">
-				<BuildCommandEditor v-model="form.build_command" />
-			</ElFormItem>
-			<template v-if="project">
-				<h3>Кэш сборки</h3>
-				<p class="muted">Кэш зависимостей хранится отдельно для каждого проекта. Включением управляет администратор сервера.</p>
-				<ElButton native-type="button" :loading="clearingCache" :disabled="clearingCache" data-testid="clear-build-cache" @click="clearCache">Очистить кэш</ElButton>
-				<ElAlert v-if="cacheError" :title="cacheError" type="error" />
-				<p v-if="cacheMessage" role="status">{{ cacheMessage }}</p>
-			</template>
-			<h3>Go-модули</h3>
-			<ElFormItem>
-				<ElButton native-type="button" @click="openGoDialog">Настроить Go-модули</ElButton>
-			</ElFormItem>
-			<p class="muted">{{ goStatus }}</p>
-			<h3>Развёртывание</h3>
-			<p>
-				<RouterLink class="help-context" to="/help/deploy-host" target="_blank" rel="noopener noreferrer"
-					>Подготовка SSH-сервера и настройка деплоя <AppIcon name="external"
-				/></RouterLink>
-			</p>
-			<EnvironmentsEditor v-model="form.environments" :servers="availableSSHServers" :initial-targets="form.deploy_targets" />
-			<template v-if="!form.environments">
-				<template v-if="!isS3 || form.deploy_targets.length">
-					<ElFormItem>
-						<ElCheckbox v-model="form.auto_rollback">Автоматически восстановить текущую цель SSH при ошибке</ElCheckbox>
+					<ElFormItem label="Иконка">
+						<ProjectIconEditor v-model="form.icon" @busy="iconLoading = $event" />
 					</ElFormItem>
-					<HealthCheckEditor v-model="form.health_check" />
-					<p class="muted">Общая HTTP-проверка применяется к каждой цели без собственной проверки. При откате проверяется и восстановленная версия.</p>
-				</template>
-				<p class="muted">
-					Цели SSH обновляются по порядку: MAINT → остановка → замена файла → команды перед запуском → запуск → проверка systemd → READY. При ошибке следующие цели не обновляются,
-					проблемная цель остаётся в MAINT, если восстановление не завершилось успешно.
-				</p>
-				<DeployTargetsEditor v-model="form.deploy_targets" :servers="availableSSHServers" />
-				<template v-if="!form.deploy_targets.length">
-					<ElFormItem label="Сервер для деплоя">
-						<ElSelect v-model="deployServerSelection" clearable :value-on-clear="null" placeholder="Без сервера из каталога">
-							<ElOption label="Без сервера" value="" />
-							<ElOption
-								v-for="s in servers.filter((s) => (form.owner_id == null && auth.isAdmin) || s.allow_personal_projects)"
-								:key="s.id"
-								:label="s.kind === 's3' ? `${s.name} (S3: ${s.s3_bucket})` : `${s.name} (${s.user}@${s.host}:${s.port})`"
-								:value="s.id"
-							/>
-						</ElSelect>
+					<ElFormItem label="URL репозитория (HTTP/HTTPS)" prop="repo_url">
+						<ElInput v-model="form.repo_url" name="repo_url" placeholder="https://gitea.example.org/team/app.git" />
 					</ElFormItem>
-					<p v-if="isS3" class="muted">
-						Скопируйте результаты сборки в /artifacts. Все обычные файлы, подходящие под glob, будут загружены в bucket с указанным префиксом. Совпадающие ключи перезаписываются,
-						остальные объекты сохраняются. Шаги systemd не выполняются.
+					<p class="muted">
+						Git credentials: {{ gitStatus }}. Для передачи credentials используйте HTTPS.
+						<RouterLink class="help-context" to="/help/private-repositories" target="_blank" rel="noopener noreferrer"
+							>Справка по приватным репозиториям <AppIcon name="external"
+						/></RouterLink>
 					</p>
-					<p v-else-if="form.deploy_server_id" class="muted">Host, port, пользователь и ключ берутся из выбранного сервера. Ниже укажите путь и службу проекта.</p>
-					<p v-else class="muted">Можно указать SSH-подключение вручную. Пустой хост отключает деплой.</p>
+					<ElFormItem v-if="gitConfigured">
+						<ElButton native-type="button" @click="openGitDialog">Изменить Git credentials</ElButton>
+					</ElFormItem>
+					<template v-else>
+						<ElRow :gutter="16">
+							<ElCol :xs="24" :sm="12">
+								<ElFormItem label="Git username">
+									<ElInput v-model="form.git_username" autocomplete="off" :disabled="form.clear_git_credentials" />
+								</ElFormItem>
+							</ElCol>
+							<ElCol :xs="24" :sm="12">
+								<ElFormItem label="Git token / пароль">
+									<ElInput v-model="form.git_token" type="password" show-password autocomplete="new-password" :disabled="form.clear_git_credentials" />
+								</ElFormItem>
+							</ElCol>
+						</ElRow>
+					</template>
 					<ElRow :gutter="16">
-						<ElCol :xs="24" :sm="12" v-if="!form.deploy_server_id">
-							<ElFormItem label="Хост">
-								<ElInput v-model="form.deploy_host" />
-							</ElFormItem>
-						</ElCol>
-						<ElCol :xs="24" :sm="12" v-if="!form.deploy_server_id">
-							<ElFormItem label="Порт">
-								<ElInputNumber v-model="form.deploy_port" :min="1" :max="65535" />
-							</ElFormItem>
-						</ElCol>
-					</ElRow>
-					<ElRow :gutter="16">
-						<ElCol :xs="24" :sm="12" v-if="!form.deploy_server_id">
-							<ElFormItem label="Пользователь">
-								<ElInput v-model="form.deploy_user" />
+						<ElCol :xs="24" :sm="12">
+							<ElFormItem label="Целевая ветка">
+								<ElInput v-model="form.target_branch" />
 							</ElFormItem>
 						</ElCol>
 						<ElCol :xs="24" :sm="12">
-							<ElFormItem :label="isS3 ? 'Префикс объектов (можно пустой)' : 'Путь'">
-								<ElInput v-model="form.deploy_path" :placeholder="isS3 ? 'releases/myapp/' : '/opt/myapp/bin'" />
+							<ElFormItem label="Артефакты (glob)">
+								<ElInput v-model="form.artifact_glob" />
 							</ElFormItem>
 						</ElCol>
 					</ElRow>
-					<ElFormItem v-if="!isS3" label="Systemd-служба">
-						<ElInput v-model="form.service_name" placeholder="myapp.service" />
+					<ElFormItem :label="`Секрет вебхука ${form.id ? '(пусто — сохранить прежний)' : ''}`">
+						<div class="webhook-secret-field">
+							<ElInput v-model="form.webhook_secret" show-password type="password" />
+							<ElButton native-type="button" @click="secret">Создать</ElButton>
+						</div>
 					</ElFormItem>
-					<DeployCommandsEditor
-						v-if="!isS3"
-						v-model:pre-start-command="form.pre_start_command"
-						v-model:rollback-command="form.rollback_command"
-						v-model:command-timeout-seconds="form.command_timeout_seconds"
-					/>
-					<ElFormItem v-if="!isS3">
-						<ElCheckbox v-model="form.rootless">Использовать systemctl --user</ElCheckbox>
+					<ElFormItem label="Команда сборки">
+						<BuildCommandEditor v-model="form.build_command" />
 					</ElFormItem>
-					<ElFormItem v-if="!form.deploy_server_id" label="Приватный SSH-ключ (пусто — глобальный/текущий)">
-						<ElInput v-model="form.ssh_key" type="textarea" :rows="3" />
+					<template v-if="project">
+						<h3>Кэш сборки</h3>
+						<p class="muted">Кэш зависимостей хранится отдельно для каждого проекта. Включением управляет администратор сервера.</p>
+						<ElButton native-type="button" :loading="clearingCache" :disabled="clearingCache" data-testid="clear-build-cache" @click="clearCache">Очистить кэш</ElButton>
+						<ElAlert v-if="cacheError" :title="cacheError" type="error" />
+						<p v-if="cacheMessage" role="status">{{ cacheMessage }}</p>
+					</template>
+					<h3>Go-модули</h3>
+					<ElFormItem>
+						<ElButton native-type="button" @click="openGoDialog">Настроить Go-модули</ElButton>
 					</ElFormItem>
-				</template>
-			</template>
-			<ElButton native-type="submit" type="primary" :loading="busy" :disabled="iconLoading">Сохранить проект</ElButton>
+					<p class="muted">{{ goStatus }}</p>
+				</div>
+				<ElCard class="project-deployment" shadow="never">
+					<template #header><h3>Развёртывание</h3></template>
+					<p>
+						<RouterLink class="help-context" to="/help/deploy-host" target="_blank" rel="noopener noreferrer"
+							>Подготовка SSH-сервера и настройка деплоя <AppIcon name="external"
+						/></RouterLink>
+					</p>
+					<EnvironmentsEditor v-model="form.environments" :servers="availableSSHServers" :initial-targets="form.deploy_targets" />
+					<template v-if="!form.environments">
+						<template v-if="!isS3 || form.deploy_targets.length">
+							<ElFormItem>
+								<ElCheckbox v-model="form.auto_rollback">Автоматически восстановить текущую цель SSH при ошибке</ElCheckbox>
+							</ElFormItem>
+							<HealthCheckEditor v-model="form.health_check" />
+							<p class="muted">Общая HTTP-проверка применяется к каждой цели без собственной проверки. При откате проверяется и восстановленная версия.</p>
+						</template>
+						<p class="muted">
+							Цели SSH обновляются по порядку: MAINT → остановка → замена файла → команды перед запуском → запуск → проверка systemd → READY. При ошибке следующие цели не
+							обновляются, проблемная цель остаётся в MAINT, если восстановление не завершилось успешно.
+						</p>
+						<DeployTargetsEditor v-model="form.deploy_targets" :servers="availableSSHServers" />
+						<template v-if="!form.deploy_targets.length">
+							<ElFormItem label="Сервер для деплоя">
+								<ElSelect v-model="deployServerSelection" clearable :value-on-clear="null" placeholder="Без сервера из каталога">
+									<ElOption label="Без сервера" value="" />
+									<ElOption
+										v-for="s in servers.filter((s) => (form.owner_id == null && auth.isAdmin) || s.allow_personal_projects)"
+										:key="s.id"
+										:label="s.kind === 's3' ? `${s.name} (S3: ${s.s3_bucket})` : `${s.name} (${s.user}@${s.host}:${s.port})`"
+										:value="s.id"
+									/>
+								</ElSelect>
+							</ElFormItem>
+							<p v-if="isS3" class="muted">
+								Скопируйте результаты сборки в /artifacts. Все обычные файлы, подходящие под glob, будут загружены в bucket с указанным префиксом. Совпадающие ключи
+								перезаписываются, остальные объекты сохраняются. Шаги systemd не выполняются.
+							</p>
+							<p v-else-if="form.deploy_server_id" class="muted">Host, port, пользователь и ключ берутся из выбранного сервера. Ниже укажите путь и службу проекта.</p>
+							<p v-else class="muted">Можно указать SSH-подключение вручную. Пустой хост отключает деплой.</p>
+							<ElRow :gutter="16">
+								<ElCol :xs="24" :sm="12" v-if="!form.deploy_server_id">
+									<ElFormItem label="Хост">
+										<ElInput v-model="form.deploy_host" />
+									</ElFormItem>
+								</ElCol>
+								<ElCol :xs="24" :sm="12" v-if="!form.deploy_server_id">
+									<ElFormItem label="Порт">
+										<ElInputNumber v-model="form.deploy_port" :min="1" :max="65535" />
+									</ElFormItem>
+								</ElCol>
+							</ElRow>
+							<ElRow :gutter="16">
+								<ElCol :xs="24" :sm="12" v-if="!form.deploy_server_id">
+									<ElFormItem label="Пользователь">
+										<ElInput v-model="form.deploy_user" />
+									</ElFormItem>
+								</ElCol>
+								<ElCol :xs="24" :sm="12">
+									<ElFormItem :label="isS3 ? 'Префикс объектов (можно пустой)' : 'Путь'">
+										<ElInput v-model="form.deploy_path" :placeholder="isS3 ? 'releases/myapp/' : '/opt/myapp/bin'" />
+									</ElFormItem>
+								</ElCol>
+							</ElRow>
+							<ElFormItem v-if="!isS3" label="Systemd-служба">
+								<ElInput v-model="form.service_name" placeholder="myapp.service" />
+							</ElFormItem>
+							<DeployCommandsEditor
+								v-if="!isS3"
+								v-model:pre-start-command="form.pre_start_command"
+								v-model:rollback-command="form.rollback_command"
+								v-model:command-timeout-seconds="form.command_timeout_seconds"
+							/>
+							<ElFormItem v-if="!isS3">
+								<ElCheckbox v-model="form.rootless">Использовать systemctl --user</ElCheckbox>
+							</ElFormItem>
+							<ElFormItem v-if="!form.deploy_server_id" label="Приватный SSH-ключ (пусто — глобальный/текущий)">
+								<ElInput v-model="form.ssh_key" type="textarea" :rows="3" />
+							</ElFormItem>
+						</template>
+					</template>
+				</ElCard>
+			</div>
+			<div class="project-form-actions">
+				<ElButton native-type="submit" type="primary" :loading="busy" :disabled="iconLoading">Сохранить проект</ElButton>
+			</div>
 		</ElForm>
 		<ElDialog v-model="gitDialog" title="Git credentials" width="min(560px, calc(100vw - 32px))" destroy-on-close>
 			<ElForm label-position="top" @submit.prevent="applyGit">
@@ -507,8 +517,30 @@
 	.project-form :deep(.el-form-item) {
 		scroll-margin-top: calc(var(--page-header-height, 0px) + 16px);
 	}
-	.project-form {
-		max-width: 900px;
+	.project-form-columns {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 24px;
+		align-items: start;
+	}
+	.project-main-settings,
+	.project-deployment {
+		min-width: 0;
+	}
+	.project-deployment {
+		--el-card-bg-color: var(--surface);
+		--el-card-border-color: var(--border);
+	}
+	.project-deployment :deep(.el-card__header) h3 {
+		margin: 0;
+	}
+	.project-form-actions {
+		margin-top: 24px;
+	}
+	@media (max-width: 1100px) {
+		.project-form-columns {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 	.project-form :deep(label) {
 		margin: 0;
