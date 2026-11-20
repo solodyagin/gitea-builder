@@ -145,3 +145,28 @@ func TestHeldDestinationCannotBeAcquiredBeforeTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestEveryHAProxyDestinationIsLocked(t *testing.T) {
+	target := multipleProxyTarget(false)
+	for index := range target.Proxies {
+		target.Proxies[index].Target.Socket = "/run/haproxy/admin.sock"
+	}
+	var locks DestinationLocks
+	unlock, err := locks.Acquire(context.Background(), SSHResources([]storage.ResolvedTarget{target}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	for _, proxy := range target.Proxies {
+		other := storage.ResolvedTarget{Project: storage.Project{DeployHost: "other-app", DeployPath: "/opt/other", ServiceName: "other"}, Proxies: []storage.ResolvedHAProxy{proxy}}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		release, err := locks.Acquire(ctx, SSHResources([]storage.ResolvedTarget{other}))
+		cancel()
+		if release != nil {
+			release()
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("proxy destination not protected", proxy, err)
+		}
+	}
+}

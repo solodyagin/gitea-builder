@@ -86,4 +86,34 @@ describe('deployment commands', () => {
 		expect(state.targets[1]!.pre_start_command).toBeUndefined();
 		wrapper.unmount();
 	});
+	it('converts legacy HAProxy and edits a list without losing remaining entries', async () => {
+		const legacy = { server_id: 2, socket: '/run/haproxy/admin.sock', backend: 'apps', server: 'old', wait_seconds: 5 };
+		const state = reactive<{ targets: DeployTarget[] }>({ targets: [{ ...target(), haproxy: legacy }] });
+		const wrapper = mount(
+			defineComponent({
+				components: { DeployTargetsEditor },
+				setup: () => ({ state }),
+				template: '<DeployTargetsEditor v-model="state.targets" :servers="[]" />',
+			}),
+			{ global: { stubs: { HealthCheckEditor: true, AppIcon: true } } }
+		);
+		expect(state.targets[0]!.haproxy).toBeUndefined();
+		expect(state.targets[0]!.haproxy_targets).toEqual([legacy]);
+		await wrapper.find('.el-collapse-item__header').trigger('click');
+		await wrapper
+			.findAll('button')
+			.find((button) => button.text() === 'Добавить HAProxy')!
+			.trigger('click');
+		const sections = wrapper.findAll('.proxy-target');
+		expect(sections).toHaveLength(2);
+		await sections[1]!.findAll('input')[3]!.setValue('second');
+		expect(state.targets[0]!.haproxy_targets![1]!.server).toBe('second');
+		await sections[0]!
+			.findAll('button')
+			.find((button) => button.text() === 'Удалить HAProxy')!
+			.trigger('click');
+		expect(state.targets[0]!.haproxy_targets).toHaveLength(1);
+		expect(state.targets[0]!.haproxy_targets![0]!.server).toBe('second');
+		wrapper.unmount();
+	});
 });

@@ -253,3 +253,31 @@ func TestPromotionUsesStagingArtifactsAndProductionPlanWithoutDocker(t *testing.
 		t.Fatal("services changed before verifying artifacts")
 	}
 }
+
+func TestRollbackAcceptsLegacyHAProxySnapshot(t *testing.T) {
+	db := testutil.DB(t)
+	project := testutil.Project(t, db)
+	proxy := storage.HAProxyTarget{ServerID: 2, Socket: "/run/haproxy/admin.sock", Backend: "apps", Server: "app"}
+	target := storage.ResolvedTarget{Project: storage.Project{DeployHost: "app", DeployPort: 22, DeployPath: "/opt/app"}, Proxies: []storage.ResolvedHAProxy{{Target: proxy, Project: storage.Project{DeployHost: "proxy", DeployPort: 22, DeployUser: "deploy"}}}}
+	snapshot := releaseDestinations([]storage.ResolvedTarget{target})
+	snapshot[0].HAProxyTargets = nil
+	snapshot[0].HAProxy = &proxy
+	snapshot[0].ProxyHost, snapshot[0].ProxyPort, snapshot[0].ProxyUser = "proxy", 22, "deploy"
+	sourceBuild := storage.Build{ProjectID: project.ID, Status: "success"}
+	if err := db.Create(&sourceBuild).Error; err != nil {
+		t.Fatal(err)
+	}
+	release := storage.Release{ProjectID: project.ID, BuildID: sourceBuild.ID, ArtifactBuildID: sourceBuild.ID, Artifacts: []storage.Artifact{}, Status: "success", Targets: snapshot}
+	if err := db.Create(&release).Error; err != nil {
+		t.Fatal(err)
+	}
+	runner := &Docker{DB: db}
+	build := storage.Build{ProjectID: project.ID, SourceReleaseID: &release.ID}
+	if _, err := runner.loadSourceRelease(build, []storage.ResolvedTarget{target}); err != nil {
+		t.Fatal("legacy rollback refused", err)
+	}
+	target.Proxies = append(target.Proxies, target.Proxies[0])
+	if _, err := runner.loadSourceRelease(build, []storage.ResolvedTarget{target}); err == nil {
+		t.Fatal("changed proxy list accepted")
+	}
+}

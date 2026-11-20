@@ -67,7 +67,7 @@ test('independent environment plans and health checks are saved through the real
 	expect(saved.environments.production.deploy_targets[0].deploy_path).toBe('/opt/production/app');
 	expect(saved.environments.production.health_check.url).toBe('https://production.example.org/health');
 	expect(saved.environments.production.auto_rollback).toBe(true);
-	expect(saved.environments.production.deploy_targets[0].haproxy).toEqual(expect.objectContaining({ backend: 'app', server: 'app-production', wait_seconds: 5 }));
+	expect(saved.environments.production.deploy_targets[0].haproxy_targets[0]).toEqual(expect.objectContaining({ backend: 'app', server: 'app-production', wait_seconds: 5 }));
 	expect(saved.environments.staging.auto_rollback).toBe(false);
 	await card.getByRole('button', { name: 'Настроить' }).click();
 	await expect(form.locator('section[aria-label="Настройки production"]').getByLabel('Systemd-служба', { exact: true })).toHaveValue('app-production');

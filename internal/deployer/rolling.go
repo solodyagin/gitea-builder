@@ -136,18 +136,8 @@ func RollingDeploy(ctx context.Context, deployer RollingClient, targets []storag
 
 // deployInstance выводит экземпляр из трафика, обновляет сервис и возвращает его после проверки.
 func deployInstance(ctx context.Context, deployer RollingClient, target storage.ResolvedTarget, dir string, stdout, stderr io.Writer) error {
-	proxyTarget := target.Target.HAProxy
-	if proxyTarget != nil {
-		if err := deployer.HAProxyState(ctx, target.Proxy, *proxyTarget, "maint", stdout); err != nil {
-			return err
-		}
-		timer := time.NewTimer(time.Duration(proxyTarget.WaitSeconds) * time.Second)
-		defer timer.Stop()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-timer.C:
-		}
+	if err := targetProxyState(ctx, deployer, target, "maint", true, stdout, stderr); err != nil {
+		return err
 	}
 	stopped := true // A lost SSH reply may mean stop already executed.
 	defer func() {
@@ -172,11 +162,11 @@ func deployInstance(ctx context.Context, deployer RollingClient, target storage.
 	if err := deployer.Service(ctx, target.Project, "is-active --quiet", stdout, stderr); err != nil {
 		return err
 	}
-	if proxyTarget != nil {
-		if err := deployer.HAProxyState(ctx, target.Proxy, *proxyTarget, "ready", stdout); err != nil {
+	if len(target.HAProxies()) > 0 {
+		if err := targetProxyState(ctx, deployer, target, "ready", false, stdout, stderr); err != nil {
 			cleanup, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
-			if resetErr := deployer.HAProxyState(cleanup, target.Proxy, *proxyTarget, "maint", stdout); resetErr != nil {
+			if resetErr := targetProxyState(cleanup, deployer, target, "maint", false, stdout, stderr); resetErr != nil {
 				fmt.Fprintln(stderr, "Could not restore HAProxy MAINT; check proxy state manually:", resetErr)
 			}
 			return err

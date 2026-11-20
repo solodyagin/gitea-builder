@@ -30,7 +30,11 @@ func releaseTargets(project storage.Project, targets []storage.ResolvedTarget) [
 func releaseDestinations(targets []storage.ResolvedTarget) []storage.ReleaseTarget {
 	result := make([]storage.ReleaseTarget, 0, len(targets))
 	for _, target := range targets {
-		result = append(result, storage.ReleaseTarget{HAProxy: target.Target.HAProxy, ProxyHost: target.Proxy.DeployHost, ProxyPort: target.Proxy.DeployPort, ProxyUser: target.Proxy.DeployUser, ServerID: target.Project.DeployServerID, Host: target.Project.DeployHost, Port: target.Project.DeployPort, User: target.Project.DeployUser, DeployPath: target.Project.DeployPath, Artifact: target.Target.Artifact, ServiceName: target.Project.ServiceName, Rootless: target.Project.Rootless, Status: "pending"})
+		snapshot := storage.ReleaseTarget{ServerID: target.Project.DeployServerID, Host: target.Project.DeployHost, Port: target.Project.DeployPort, User: target.Project.DeployUser, DeployPath: target.Project.DeployPath, Artifact: target.Target.Artifact, ServiceName: target.Project.ServiceName, Rootless: target.Project.Rootless, Status: "pending"}
+		for _, proxy := range target.HAProxies() {
+			snapshot.HAProxyTargets = append(snapshot.HAProxyTargets, storage.ReleaseHAProxy{HAProxyTarget: proxy.Target, Host: proxy.Project.DeployHost, Port: proxy.Project.DeployPort, User: proxy.Project.DeployUser})
+		}
+		result = append(result, snapshot)
 	}
 	return result
 }
@@ -54,6 +58,7 @@ func (docker *Docker) loadSourceRelease(build storage.Build, targets []storage.R
 	previous := append([]storage.ReleaseTarget(nil), source.Targets...)
 	for index := range previous {
 		previous[index].Status = "pending"
+		previous[index].NormalizeHAProxies()
 	}
 	if len(destinations) == 0 || !reflect.DeepEqual(destinations, previous) {
 		return nil, errors.New("deployment destinations changed; rollback refused")

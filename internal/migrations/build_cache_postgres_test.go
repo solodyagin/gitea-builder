@@ -41,7 +41,7 @@ func TestBuildCachePostgresUpgradeDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := storage.Project{Name: "existing-cache-project", RepoURL: "https://example.org/repo", WebhookSecret: "encrypted"}
-	if err := db.Omit("PreStartCommand", "RollbackCommand", "CommandTimeoutSeconds", "Icon").Create(&project).Error; err != nil {
+	if err := db.Omit("IgnoreHAProxyErrors", "PreStartCommand", "RollbackCommand", "CommandTimeoutSeconds", "Icon").Create(&project).Error; err != nil {
 		t.Fatal(err)
 	}
 	for attempt := 0; attempt < 2; attempt++ {

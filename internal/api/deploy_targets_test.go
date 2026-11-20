@@ -81,3 +81,70 @@ func TestDeployTargetsPermissionsAndCatalogReferences(t *testing.T) {
 		t.Fatal("detached proxy not deletable", w.Code)
 	}
 }
+
+func TestMultipleHAProxiesAndIgnorePolicy(t *testing.T) {
+	api, handler, project, admin := fixture(t)
+	servers := make([]storage.DeployServer, 3)
+	for index := range servers {
+		servers[index] = storage.DeployServer{Name: fmt.Sprintf("multi-%d", index), Kind: "ssh", Host: fmt.Sprintf("host-%d", index), Port: 22, User: "deploy", SSHKey: "secret"}
+		if err := api.DB.Create(&servers[index]).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := storage.DeployTarget{ServerID: servers[0].ID, Artifact: "app", DeployPath: "/opt/app", ServiceName: "app"}
+	for _, server := range servers[1:] {
+		target.HAProxyTargets = append(target.HAProxyTargets, storage.HAProxyTarget{ServerID: server.ID, Socket: "/run/haproxy/admin.sock", Backend: "apps", Server: "app"})
+	}
+	endpoint := fmt.Sprintf("/api/projects/%d", project.ID)
+	payload, _ := json.Marshal(map[string]any{"deploy_targets": []storage.DeployTarget{target}, "ignore_haproxy_errors": true})
+	response := req(handler, "PATCH", endpoint, admin, string(payload))
+	if response.Code != 200 || strings.Contains(response.Body.String(), "secret") {
+		t.Fatal(response.Code, response.Body.String())
+	}
+	if err := api.DB.First(&project, project.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := storage.ResolveDeployTargets(api.DB, project)
+	if err != nil || len(resolved[0].Proxies) != 2 || !resolved[0].Project.IgnoreHAProxyErrors {
+		t.Fatal(err, resolved)
+	}
+	for _, server := range servers[1:] {
+		if response := req(handler, "DELETE", fmt.Sprintf("/api/deploy-servers/%d", server.ID), admin, ""); response.Code != 409 {
+			t.Fatal("proxy deleted", response.Code)
+		}
+	}
+	if response := req(handler, "PATCH", endpoint, admin, `{"name":"keep-policy"}`); response.Code != 200 {
+		t.Fatal(response.Body.String())
+	}
+	api.DB.First(&project, project.ID)
+	if !project.IgnoreHAProxyErrors {
+		t.Fatal("PATCH reset policy")
+	}
+	response = req(handler, "PATCH", endpoint, admin, `{"ignore_haproxy_errors":false}`)
+	if response.Code != 200 || !strings.Contains(response.Body.String(), `"ignore_haproxy_errors":false`) {
+		t.Fatal(response.Body.String())
+	}
+	target.HAProxyTargets[1].Backend = "invalid\ncommand"
+	payload, _ = json.Marshal(map[string]any{"deploy_targets": []storage.DeployTarget{target}})
+	if response := req(handler, "PATCH", endpoint, admin, string(payload)); response.Code != 400 {
+		t.Fatal("invalid second proxy accepted", response.Code)
+	}
+	target.HAProxyTargets[1].Backend = "apps"
+	owner, ownerToken := permissionUser(t, api, storage.User{Username: "multi-owner", Role: "developer"})
+	if err := api.DB.Model(&project).Update("owner_id", owner.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, server := range servers[:2] {
+		api.DB.Model(&server).Update("allow_personal_projects", true)
+	}
+	payload, _ = json.Marshal(map[string]any{"deploy_targets": []storage.DeployTarget{target}})
+	if response := req(handler, "PATCH", endpoint, ownerToken, string(payload)); response.Code != 403 {
+		t.Fatal("private second proxy accepted", response.Code)
+	}
+	api.DB.Model(&servers[2]).Update("allow_personal_projects", true)
+	target.HAProxy = &target.HAProxyTargets[0]
+	payload, _ = json.Marshal(map[string]any{"deploy_targets": []storage.DeployTarget{target}})
+	if response := req(handler, "PATCH", endpoint, admin, string(payload)); response.Code != 400 {
+		t.Fatal("ambiguous proxy configuration accepted", response.Code)
+	}
+}

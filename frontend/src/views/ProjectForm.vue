@@ -15,6 +15,7 @@
 	// --- Stores and composables ---
 	import { useAuthStore } from '@/stores/auth';
 	import { useUnsavedChanges } from '@/composables/unsavedChanges';
+	import { normalizeHAProxyTargets } from '@/deployTargets';
 	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
 
 	// --- Components ---
@@ -51,6 +52,7 @@
 		environments: null as Environments | null,
 		health_check: null as HealthCheck | null,
 		auto_rollback: false,
+		ignore_haproxy_errors: false,
 		deploy_server_id: null as number | null,
 		deploy_targets: [] as DeployTarget[],
 		owner_id: null as number | null,
@@ -187,6 +189,11 @@
 				const { git_credentials_configured, ...projectFields } = existingProject;
 				gitConfigured.value = !!git_credentials_configured;
 				form.value = JSON.parse(JSON.stringify({ ...defaults(), ...projectFields, deploy_targets: existingProject.deploy_targets || [] }));
+				normalizeHAProxyTargets(form.value.deploy_targets);
+				if (form.value.environments) {
+					normalizeHAProxyTargets(form.value.environments.staging.deploy_targets);
+					normalizeHAProxyTargets(form.value.environments.production.deploy_targets);
+				}
 			} else if (!auth.canCreateProjects) {
 				throw new Error('Нет прав на создание проектов');
 			}
@@ -373,6 +380,12 @@
 				<RouterLink class="help-context" to="/help/deploy-host" target="_blank" rel="noopener noreferrer"
 					>Подготовка SSH-сервера и настройка деплоя <AppIcon name="external"
 				/></RouterLink>
+			</p>
+			<ElFormItem v-if="!isS3 || form.environments || form.deploy_targets.length">
+				<ElCheckbox v-model="form.ignore_haproxy_errors">Игнорировать ошибки HAProxy</ElCheckbox>
+			</ElFormItem>
+			<p v-if="form.ignore_haproxy_errors" class="muted">
+				Ошибки HAProxy записываются как предупреждения. Деплой продолжается, даже если недоступны все прокси. Настройка общая для всех целей и окружений.
 			</p>
 			<EnvironmentsEditor v-model="form.environments" :servers="availableSSHServers" :initial-targets="form.deploy_targets" />
 			<template v-if="!form.environments">

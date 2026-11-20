@@ -57,18 +57,8 @@ func DeployRelease(ctx context.Context, client ReleaseClient, targets []storage.
 // deployReleaseTarget сохраняет предыдущие файлы после остановки и возвращает трафик лишь после проверок.
 func deployReleaseTarget(ctx context.Context, client ReleaseClient, target storage.ResolvedTarget, dir string, autoRollback bool, stdout, stderr io.Writer) (status string, resultErr error) {
 	status = "failed"
-	proxy := target.Target.HAProxy
-	if proxy != nil {
-		if err := client.HAProxyState(ctx, target.Proxy, *proxy, "maint", stdout); err != nil {
-			return status, err
-		}
-		timer := time.NewTimer(time.Duration(proxy.WaitSeconds) * time.Second)
-		defer timer.Stop()
-		select {
-		case <-ctx.Done():
-			return status, ctx.Err()
-		case <-timer.C:
-		}
+	if err := targetProxyState(ctx, client, target, "maint", true, stdout, stderr); err != nil {
+		return status, err
 	}
 	var backup *Backup
 	stopped, mutated := false, false
@@ -100,8 +90,8 @@ func deployReleaseTarget(ctx context.Context, client ReleaseClient, target stora
 		}
 		cleanup, cancel := context.WithTimeout(context.Background(), recoveryTimeout)
 		defer cancel()
-		if proxy != nil {
-			if err := client.HAProxyState(cleanup, target.Proxy, *proxy, "maint", stdout); err != nil {
+		if len(target.HAProxies()) > 0 {
+			if err := targetProxyState(cleanup, client, target, "maint", false, stdout, stderr); err != nil {
 				resultErr = errors.Join(resultErr, fmt.Errorf("recovery MAINT failed: %w", err))
 				return
 			}
@@ -135,9 +125,9 @@ func deployReleaseTarget(ctx context.Context, client ReleaseClient, target stora
 				resultErr = errors.Join(resultErr, err)
 				return
 			}
-			if proxy != nil {
-				if err := client.HAProxyState(cleanup, target.Proxy, *proxy, "ready", stdout); err != nil {
-					resetErr := client.HAProxyState(cleanup, target.Proxy, *proxy, "maint", stdout)
+			if len(target.HAProxies()) > 0 {
+				if err := targetProxyState(cleanup, client, target, "ready", false, stdout, stderr); err != nil {
+					resetErr := targetProxyState(cleanup, client, target, "maint", false, stdout, stderr)
 					resultErr = errors.Join(resultErr, fmt.Errorf("rollback READY failed: %w", err), resetErr)
 					return
 				}
@@ -187,8 +177,8 @@ func deployReleaseTarget(ctx context.Context, client ReleaseClient, target stora
 	if err := CheckHealth(ctx, target.Target.HealthCheck); err != nil {
 		return status, err
 	}
-	if proxy != nil {
-		if err := client.HAProxyState(ctx, target.Proxy, *proxy, "ready", stdout); err != nil {
+	if len(target.HAProxies()) > 0 {
+		if err := targetProxyState(ctx, client, target, "ready", false, stdout, stderr); err != nil {
 			return status, err
 		}
 	}

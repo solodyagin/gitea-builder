@@ -149,8 +149,9 @@ func SSHResources(targets []storage.ResolvedTarget) []Resource {
 			namespace = "user:" + target.Project.DeployUser
 		}
 		resources = append(resources, Resource{Scope: "ssh-service:" + scope + ":" + namespace, Name: service})
-		if proxy := target.Target.HAProxy; proxy != nil {
-			resources = append(resources, Resource{Scope: "haproxy:" + SSHScope(target.Proxy) + ":" + path.Clean(proxy.Socket), Name: proxy.Backend + "/" + proxy.Server})
+		for _, resolved := range target.HAProxies() {
+			proxy := resolved.Target
+			resources = append(resources, Resource{Scope: "haproxy:" + SSHScope(resolved.Project) + ":" + path.Clean(proxy.Socket), Name: proxy.Backend + "/" + proxy.Server})
 		}
 	}
 	return resources

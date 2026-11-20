@@ -274,9 +274,14 @@ int main(int argc, char **argv) {
 	if err = db.Create(&server).Error; err != nil {
 		t.Fatal(err)
 	}
+	// Второй независимый HAProxy использует другой listener и Runtime API socket.
+	code, _, err = container.Exec(ctx, []string{"sh", "-ec", "sed -e 's@/run/haproxy/admin.sock@/run/haproxy/second.sock@' -e 's/127.0.0.1:9090/127.0.0.1:9091/' /etc/haproxy/haproxy.cfg > /tmp/haproxy-second.cfg; haproxy -f /tmp/haproxy-second.cfg -D"})
+	if err != nil || code != 0 {
+		t.Fatal("start second HAProxy", code, err)
+	}
 	targets := []storage.DeployTarget{}
 	for i, name := range []string{"one", "two"} {
-		targets = append(targets, storage.DeployTarget{ServerID: server.ID, Artifact: "myapp", DeployPath: fmt.Sprintf("/deploy/myapp-%d", 3001+i), ServiceName: fmt.Sprintf("myapp@%d.service", 3001+i), Rootless: true, HAProxy: &storage.HAProxyTarget{ServerID: server.ID, Socket: "/run/haproxy/admin.sock", Backend: "apps", Server: name}})
+		targets = append(targets, storage.DeployTarget{ServerID: server.ID, Artifact: "myapp", DeployPath: fmt.Sprintf("/deploy/myapp-%d", 3001+i), ServiceName: fmt.Sprintf("myapp@%d.service", 3001+i), Rootless: true, HAProxyTargets: []storage.HAProxyTarget{{ServerID: server.ID, Socket: "/run/haproxy/admin.sock", Backend: "apps", Server: name}, {ServerID: server.ID, Socket: "/run/haproxy/second.sock", Backend: "apps", Server: name}}})
 	}
 	p.DeployTargets = targets
 	if err = db.Save(&p).Error; err != nil {
@@ -317,6 +322,11 @@ int main(int argc, char **argv) {
 	logData, err := os.ReadFile(deployStep.LogFilePath)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, event := range []string{"apps/one → maint", "apps/one → ready", "apps/two → maint", "apps/two → ready"} {
+		if strings.Count(string(logData), event) != 2 {
+			t.Fatalf("both proxies must switch %q: %s", event, logData)
+		}
 	}
 	ordered := []string{"Target 1/2", "apps/one → maint", "apps/one → ready", "Target 2/2", "apps/two → maint", "apps/two → ready"}
 	remaining := string(logData)

@@ -3,7 +3,7 @@ package storage
 import "testing"
 
 func TestProjectEnvironmentSelectionAndOperations(t *testing.T) {
-	project := Project{DeployHost: "legacy", HealthCheck: &HealthCheck{URL: "https://legacy/health", ExpectedStatus: 200, TimeoutSeconds: 1, Successes: 1}}
+	project := Project{IgnoreHAProxyErrors: true, DeployHost: "legacy", HealthCheck: &HealthCheck{URL: "https://legacy/health", ExpectedStatus: 200, TimeoutSeconds: 1, Successes: 1}}
 	if _, err := ProjectForEnvironment(project, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -13,7 +13,7 @@ func TestProjectEnvironmentSelectionAndOperations(t *testing.T) {
 	project.Environments = &Environments{Staging: EnvironmentConfig{DeployTargets: []DeployTarget{{Artifact: "stage-app"}}}, Production: EnvironmentConfig{DeployTargets: []DeployTarget{{Artifact: "prod-app"}}, AutoRollback: true}}
 	for _, name := range []string{"staging", "production"} {
 		selected, err := ProjectForEnvironment(project, name)
-		if err != nil || selected.DeployHost != "" || selected.DeployServerID != nil || selected.HealthCheck != nil || selected.AutoRollback != (name == "production") {
+		if err != nil || !selected.IgnoreHAProxyErrors || selected.DeployHost != "" || selected.DeployServerID != nil || selected.HealthCheck != nil || selected.AutoRollback != (name == "production") {
 			t.Fatal("legacy settings leaked into environment", err)
 		}
 	}

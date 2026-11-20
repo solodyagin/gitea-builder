@@ -35,7 +35,7 @@ func TestGiteaDeliveryUpgradeAndRollbackPreserveBuilds(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := storage.Project{Name: "preserved", RepoURL: "https://git.example/team/repo.git", WebhookSecret: "keep-secret"}
-	if err := db.Omit("PreStartCommand", "RollbackCommand", "CommandTimeoutSeconds", "Icon", "GoProxy", "GoNoProxy", "GoNoSumDB").Create(&project).Error; err != nil {
+	if err := db.Omit("IgnoreHAProxyErrors", "PreStartCommand", "RollbackCommand", "CommandTimeoutSeconds", "Icon", "GoProxy", "GoNoProxy", "GoNoSumDB").Create(&project).Error; err != nil {
 		t.Fatal(err)
 	}
 	build := storage.Build{ProjectID: project.ID, CommitSHA: "preserved-commit", Ref: "main", Status: "success", Priority: "normal"}

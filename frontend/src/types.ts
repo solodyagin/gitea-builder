@@ -34,6 +34,14 @@ export interface DeployCommands {
 	command_timeout_seconds?: number;
 }
 
+export interface HAProxyTarget {
+	server_id: number;
+	socket: string;
+	backend: string;
+	server: string;
+	wait_seconds: number;
+}
+
 export interface DeployTarget extends DeployCommands {
 	health_check?: HealthCheck | null;
 	server_id: number;
@@ -41,7 +49,8 @@ export interface DeployTarget extends DeployCommands {
 	deploy_path: string;
 	service_name: string;
 	rootless: boolean;
-	haproxy?: { server_id: number; socket: string; backend: string; server: string; wait_seconds: number };
+	haproxy?: HAProxyTarget;
+	haproxy_targets?: HAProxyTarget[];
 }
 
 export interface EnvironmentConfig {
@@ -60,6 +69,7 @@ export interface Project extends DeployCommands {
 	git_credentials_configured?: boolean;
 	health_check?: HealthCheck | null;
 	auto_rollback?: boolean;
+	ignore_haproxy_errors?: boolean;
 	deploy_targets?: DeployTarget[];
 	deploy_server_id: number | null;
 	owner_id: number | null;

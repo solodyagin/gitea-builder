@@ -17,6 +17,35 @@ type ResolvedTarget struct {
 	Target  DeployTarget
 	Project Project
 	Proxy   Project
+	Proxies []ResolvedHAProxy
+}
+
+// ResolvedHAProxy хранит параметры прокси и закрытые SSH-реквизиты на время задания.
+type ResolvedHAProxy struct {
+	Target  HAProxyTarget
+	Project Project
+}
+
+// HAProxies возвращает список прокси, включая прежнюю одиночную настройку.
+func (target DeployTarget) HAProxies() []HAProxyTarget {
+	if len(target.HAProxyTargets) > 0 {
+		return target.HAProxyTargets
+	}
+	if target.HAProxy != nil {
+		return []HAProxyTarget{*target.HAProxy}
+	}
+	return nil
+}
+
+// HAProxies возвращает разрешённые прокси, поддерживая прежние планы деплоя.
+func (target ResolvedTarget) HAProxies() []ResolvedHAProxy {
+	if len(target.Proxies) > 0 {
+		return target.Proxies
+	}
+	if target.Target.HAProxy != nil {
+		return []ResolvedHAProxy{{Target: *target.Target.HAProxy, Project: target.Proxy}}
+	}
+	return nil
 }
 
 // ResolveDeployTargets проверяет цели деплоя и фиксирует параметры SSH-серверов и HAProxy для сборки.
@@ -64,14 +93,22 @@ func ResolveDeployTargets(db *gorm.DB, project Project) ([]ResolvedTarget, error
 			return nil, err
 		}
 		destination.DeployPath, destination.ServiceName, destination.Rootless = target.DeployPath, target.ServiceName, target.Rootless
+		destination.IgnoreHAProxyErrors = project.IgnoreHAProxyErrors
 		resolvedTarget := ResolvedTarget{Target: target, Project: destination}
-		if proxyTarget := target.HAProxy; proxyTarget != nil {
+		if target.HAProxy != nil && len(target.HAProxyTargets) > 0 {
+			return nil, errors.New("use either haproxy or haproxy_targets")
+		}
+		for _, proxyTarget := range target.HAProxies() {
 			if !path.IsAbs(proxyTarget.Socket) || path.Clean(proxyTarget.Socket) != proxyTarget.Socket || proxyTarget.Socket == "/" || strings.ContainsAny(proxyTarget.Socket, "\x00\r\n,\\") || !token.MatchString(proxyTarget.Backend) || !token.MatchString(proxyTarget.Server) || proxyTarget.WaitSeconds < 0 || proxyTarget.WaitSeconds > 300 {
 				return nil, errors.New("invalid HAProxy socket, backend, server or wait (0–300 seconds)")
 			}
-			resolvedTarget.Proxy, err = resolve(proxyTarget.ServerID)
+			proxy, err := resolve(proxyTarget.ServerID)
 			if err != nil {
 				return nil, err
+			}
+			resolvedTarget.Proxies = append(resolvedTarget.Proxies, ResolvedHAProxy{Target: proxyTarget, Project: proxy})
+			if target.HAProxy != nil {
+				resolvedTarget.Proxy = proxy
 			}
 		}
 		result = append(result, resolvedTarget)
@@ -97,8 +134,13 @@ func DeployTargetReferences(db *gorm.DB, serverID uint, personalOnly bool) (bool
 			targets = append(targets, project.Environments.Production.DeployTargets...)
 		}
 		for _, target := range targets {
-			if target.ServerID == serverID || (target.HAProxy != nil && target.HAProxy.ServerID == serverID) {
+			if target.ServerID == serverID {
 				return true, nil
+			}
+			for _, proxy := range target.HAProxies() {
+				if proxy.ServerID == serverID {
+					return true, nil
+				}
 			}
 		}
 	}

@@ -1,0 +1,1 @@
+ALTER TABLE projects ADD COLUMN ignore_haproxy_errors BOOLEAN NOT NULL DEFAULT FALSE;

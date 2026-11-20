@@ -34,20 +34,29 @@ type Artifact struct {
 	Size   int64  `json:"size"`
 }
 
+// ReleaseHAProxy фиксирует назначение прокси без SSH-ключей.
+type ReleaseHAProxy struct {
+	HAProxyTarget
+	Host string `json:"host"`
+	Port int    `json:"port"`
+	User string `json:"user"`
+}
+
 type ReleaseTarget struct {
-	HAProxy     *HAProxyTarget `json:"haproxy,omitempty"`
-	ProxyHost   string         `json:"proxy_host,omitempty"`
-	ProxyPort   int            `json:"proxy_port,omitempty"`
-	ProxyUser   string         `json:"proxy_user,omitempty"`
-	ServerID    *uint          `json:"server_id"`
-	Host        string         `json:"host"`
-	Port        int            `json:"port"`
-	User        string         `json:"user"`
-	DeployPath  string         `json:"deploy_path"`
-	Artifact    string         `json:"artifact"`
-	ServiceName string         `json:"service_name"`
-	Rootless    bool           `json:"rootless"`
-	Status      string         `json:"status"`
+	HAProxyTargets []ReleaseHAProxy `json:"haproxy_targets,omitempty"`
+	HAProxy        *HAProxyTarget   `json:"haproxy,omitempty"`
+	ProxyHost      string           `json:"proxy_host,omitempty"`
+	ProxyPort      int              `json:"proxy_port,omitempty"`
+	ProxyUser      string           `json:"proxy_user,omitempty"`
+	ServerID       *uint            `json:"server_id"`
+	Host           string           `json:"host"`
+	Port           int              `json:"port"`
+	User           string           `json:"user"`
+	DeployPath     string           `json:"deploy_path"`
+	Artifact       string           `json:"artifact"`
+	ServiceName    string           `json:"service_name"`
+	Rootless       bool             `json:"rootless"`
+	Status         string           `json:"status"`
 }
 
 type Release struct {
@@ -65,4 +74,13 @@ type Release struct {
 	Targets            []ReleaseTarget `json:"targets" gorm:"serializer:json"`
 	CreatedAt          time.Time       `json:"created_at"`
 	FinishedAt         *time.Time      `json:"finished_at"`
+}
+
+// NormalizeHAProxies приводит старые снимки релизов к списку для сравнения назначений.
+func (target *ReleaseTarget) NormalizeHAProxies() {
+	if len(target.HAProxyTargets) == 0 && target.HAProxy != nil {
+		target.HAProxyTargets = []ReleaseHAProxy{{HAProxyTarget: *target.HAProxy, Host: target.ProxyHost, Port: target.ProxyPort, User: target.ProxyUser}}
+	}
+	target.HAProxy = nil
+	target.ProxyHost, target.ProxyPort, target.ProxyUser = "", 0, ""
 }

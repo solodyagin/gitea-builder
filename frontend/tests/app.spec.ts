@@ -225,13 +225,33 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 			await target.getByLabel('Backend', { exact: true }).fill('apps');
 			await target.getByLabel('Server', { exact: true }).fill(`myapp-${instance}`);
 		}
-		await form.screenshot({ path: 'test-results/rolling-deploy.png' });
+		await form.getByText('Игнорировать ошибки HAProxy', { exact: true }).click();
+		const lastTarget = form.locator('.deploy-target').last();
+		await lastTarget.getByRole('button', { name: 'Добавить HAProxy', exact: true }).click();
+		const secondProxy = lastTarget.getByRole('region', { name: 'HAProxy 2', exact: true });
+		await secondProxy.getByLabel('Backend', { exact: true }).fill('other-apps');
+		await secondProxy.getByLabel('Server', { exact: true }).fill('other-instance');
+		await secondProxy.screenshot({ path: 'test-results/rolling-deploy.png' });
+		await page.setViewportSize({ width: 390, height: 844 });
+		await secondProxy.getByLabel('Backend', { exact: true }).focus();
+		await page.keyboard.press('Tab');
+		await expect(secondProxy.getByLabel('Server', { exact: true })).toBeFocused();
+		await secondProxy.screenshot({ path: 'test-results/rolling-deploy-mobile.png' });
+		await workspace(page)
+			.locator('html')
+			.evaluate((root) => root.classList.add('dark'));
+		await secondProxy.screenshot({ path: 'test-results/rolling-deploy-dark.png' });
+		await workspace(page)
+			.locator('html')
+			.evaluate((root) => root.classList.remove('dark'));
+		await page.setViewportSize({ width: 1280, height: 720 });
 		await form.getByRole('button', { name: 'Сохранить проект' }).click();
 		await expect(form).toBeHidden();
 		const card = workspace(page).locator('.project-card').filter({ hasText: 'Rolling myapp' });
 		await expect(card).toContainText('2 целей (последовательно)');
 		await card.getByRole('button', { name: 'Настроить' }).click();
 		await expect(form.locator('.deploy-target')).toHaveCount(2);
+		await expect(form.getByLabel('Игнорировать ошибки HAProxy', { exact: true })).toBeChecked();
 		await form
 			.locator('.deploy-target')
 			.last()
@@ -244,6 +264,9 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		const projects = await request.get('/api/projects', { headers });
 		const project = (await projects.json()).items.find((p: { name: string }) => p.name === 'Rolling myapp');
 		expect(project.deploy_targets.map((t: { service_name: string }) => t.service_name)).toEqual(['myapp@3002.service', 'myapp@3001.service']);
-		expect(project.deploy_targets[0].haproxy.server_id).toBe(server.id);
+		expect(project.deploy_targets[0].haproxy_targets[0].server_id).toBe(server.id);
+		expect(project.deploy_targets[0].haproxy_targets).toHaveLength(2);
+		expect(project.deploy_targets[0].haproxy_targets[1].backend).toBe('other-apps');
+		expect(project.ignore_haproxy_errors).toBe(true);
 	});
 });
