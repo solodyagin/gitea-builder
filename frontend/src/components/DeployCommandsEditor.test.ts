@@ -6,8 +6,8 @@ import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 import DeployTargetsEditor from '@/components/DeployTargetsEditor.vue';
 import type { DeployTarget } from '@/types';
 
-vi.mock('element-plus/es/components/collapse/style/css', () => ({}));
-vi.mock('element-plus/es/components/collapse-item/style/css', () => ({}));
+vi.mock('element-plus/es/components/card/style/css', () => ({}));
+vi.mock('element-plus/es/components/collapse-transition/style/css', () => ({}));
 vi.mock('element-plus/es/components/input/style/css', () => ({}));
 vi.mock('element-plus/es/components/input-number/style/css', () => ({}));
 vi.mock('element-plus/es/components/form-item/style/css', () => ({}));
@@ -34,7 +34,7 @@ describe('deployment commands', () => {
 			}),
 			{ global: { stubs: { HealthCheckEditor: true, AppIcon: true } } }
 		);
-		const headers = () => wrapper.findAll('.el-collapse-item__header');
+		const headers = () => wrapper.findAll('button[aria-expanded]');
 		expect(headers().map((header) => header.attributes('aria-expanded'))).toEqual(['false', 'false']);
 		await headers()[1]!.trigger('click');
 		await wrapper
@@ -42,7 +42,7 @@ describe('deployment commands', () => {
 			.filter((button) => button.text().includes('Выше'))[1]!
 			.trigger('click');
 		expect(headers()[0]!.attributes('aria-expanded')).toBe('true');
-		expect(headers()[0]!.text()).toContain('/opt/second');
+		expect(wrapper.findAll('.target-title')[0]!.text()).toContain('/opt/second');
 		await headers()[1]!.trigger('click');
 		expect(headers().map((header) => header.attributes('aria-expanded'))).toEqual(['true', 'true']);
 		await headers()[0]!.trigger('click');
@@ -99,7 +99,7 @@ describe('deployment commands', () => {
 		);
 		expect(state.targets[0]!.haproxy).toBeUndefined();
 		expect(state.targets[0]!.haproxy_targets).toEqual([legacy]);
-		await wrapper.find('.el-collapse-item__header').trigger('click');
+		await wrapper.find('button[aria-expanded]').trigger('click');
 		await wrapper
 			.findAll('button')
 			.find((button) => button.text() === 'Добавить HAProxy')!

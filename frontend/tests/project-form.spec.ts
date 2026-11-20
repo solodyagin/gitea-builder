@@ -202,11 +202,13 @@ test('compact settings dialogs and SSH panels support keyboard, themes and narro
 	const content = workspace(page);
 	const goButton = content.getByRole('button', { name: 'Настроить Go-модули', exact: true });
 	const gitButton = content.getByRole('button', { name: 'Изменить Git credentials', exact: true });
-	const panel = content.getByRole('button', { name: /Цель 1 · Test SSH/ });
+	const panel = content.locator('.deploy-target').getByRole('button', { name: /^(Развернуть|Свернуть) цель 1$/ });
 	await expect(panel).toHaveAttribute('aria-expanded', 'false');
 	await panel.focus();
 	await panel.press('Enter');
 	await expect(panel).toHaveAttribute('aria-expanded', 'true');
+	await expect(panel).toHaveAccessibleName('Свернуть цель 1');
+	await expect(content.locator(`[id="${await panel.getAttribute('aria-controls')}"]`)).toBeVisible();
 	await content.getByLabel('Артефакт (относительно /artifacts)').fill('changed');
 	await panel.click();
 	await panel.click();
@@ -238,6 +240,12 @@ test('compact settings dialogs and SSH panels support keyboard, themes and narro
 			}
 		}
 	}
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await panel.click();
+	await expect(panel).toHaveAttribute('aria-expanded', 'false');
+	await panel.press('Space');
+	await expect(panel).toHaveAttribute('aria-expanded', 'true');
+	await expect(content.locator(`[id="${await panel.getAttribute('aria-controls')}"]`)).toHaveCSS('transition-duration', '0s');
 	await goButton.click();
 	const dialog = content.getByRole('dialog', { name: 'Go-модули', exact: true });
 	await dialog.getByLabel('GOPROXY', { exact: true }).fill('https://proxy.example.org');

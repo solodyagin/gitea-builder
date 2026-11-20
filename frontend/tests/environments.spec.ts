@@ -70,6 +70,14 @@ test('independent environment plans and health checks are saved through the real
 	expect(saved.environments.production.deploy_targets[0].haproxy_targets[0]).toEqual(expect.objectContaining({ backend: 'app', server: 'app-production', wait_seconds: 5 }));
 	expect(saved.environments.staging.auto_rollback).toBe(false);
 	await card.getByRole('button', { name: 'Настроить' }).click();
+	const stagingToggle = form.locator('section[aria-label="Настройки staging"]').getByRole('button', { name: 'Развернуть цель 1', exact: true });
+	const productionToggle = form.locator('section[aria-label="Настройки production"]').getByRole('button', { name: 'Развернуть цель 1', exact: true });
+	await expect(stagingToggle).toHaveAttribute('aria-expanded', 'false');
+	await expect(productionToggle).toHaveAttribute('aria-expanded', 'false');
+	await expect(stagingToggle).not.toHaveAttribute('aria-controls', (await productionToggle.getAttribute('aria-controls'))!);
+	await productionToggle.click();
+	await expect(stagingToggle).toHaveAttribute('aria-expanded', 'false');
+	await expect(form.locator('section[aria-label="Настройки production"]').getByLabel('Systemd-служба', { exact: true })).toBeVisible();
 	await expect(form.locator('section[aria-label="Настройки production"]').getByLabel('Systemd-служба', { exact: true })).toHaveValue('app-production');
 	await page.evaluate(() => window.scrollTo(0, 0));
 	await expect(workspace(page).getByText('Проект сохранён', { exact: true })).toBeHidden();
