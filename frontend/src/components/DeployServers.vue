@@ -193,7 +193,9 @@
 		<ElButton type="primary" @click="edit()"><AppIcon name="plus" /> Добавить назначение</ElButton>
 		<ElAlert v-if="error && !dialog" :title="error" type="error" />
 		<ElTable :data="servers" style="width: 100%; margin-top: 16px">
-			<ElTableColumn prop="name" label="Название" min-width="160" />
+			<ElTableColumn prop="name" label="Название" min-width="160"
+				><template #default="{ row }"><AppIcon :name="row.kind === 's3' ? 'cloud' : 'server'" /> {{ row.name }}</template></ElTableColumn
+			>
 			<ElTableColumn label="Описание" min-width="220">
 				<template #default="{ row }"
 					><span class="server-description">{{ row.description || '—' }}</span></template

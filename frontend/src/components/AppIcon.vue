@@ -3,6 +3,8 @@
 	import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 	import {
 		faThumbtack,
+		faServer,
+		faCloud,
 		faSpinner,
 		faCircleStop,
 		faCircleXmark,
@@ -47,6 +49,8 @@
 
 	const icons = {
 		pin: faThumbtack,
+		server: faServer,
+		cloud: faCloud,
 		spinner: faSpinner,
 		stopping: faCircleStop,
 		error: faCircleXmark,
