@@ -56,18 +56,47 @@ test('project and pipeline headers stay still from the first scroll pixel and re
 	await expect(workspace(page).getByRole('link', { name: 'Проекты', exact: true })).toHaveCount(0);
 });
 
-test('settings cards use two columns on wide screens and one on narrow screens', async ({ page }, testInfo) => {
+test('deployment servers span the settings grid while other cards use responsive columns', async ({ page }, testInfo) => {
 	await page.goto('/login');
 	await page.locator('input[autocomplete="username"]').fill('admin');
 	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
 	await page.getByRole('button', { name: 'Войти', exact: true }).click();
 	await page.getByRole('link', { name: 'Настройки', exact: true }).click();
 	const grid = workspace(page).locator('.settings-grid');
-	for (const width of [1440, 390]) {
-		await page.setViewportSize({ width, height: 1000 });
-		await expect(grid).toBeVisible();
-		await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width === 1440 ? 2 : 1);
-		expect(await grid.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-		await page.screenshot({ path: testInfo.outputPath(`settings-columns-${width}.png`) });
+	for (const theme of ['light', 'dark']) {
+		await page.evaluate((value) => {
+			localStorage.setItem('builder_theme', value);
+			window.dispatchEvent(new StorageEvent('storage', { key: 'builder_theme' }));
+		}, theme);
+		for (const width of [1440, 390]) {
+			await page.setViewportSize({ width, height: 1000 });
+			await expect(grid).toBeVisible();
+			await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width === 1440 ? 2 : 1);
+			const layout = await grid.evaluate((el) => {
+				const bounds = el.getBoundingClientRect();
+				return {
+					width: bounds.width,
+					gap: Number.parseFloat(getComputedStyle(el).columnGap),
+					cards: Array.from(el.querySelectorAll('.settings-card'), (card) => {
+						const rect = card.getBoundingClientRect();
+						return { width: rect.width, left: rect.left - bounds.left, top: rect.top - bounds.top };
+					}),
+				};
+			});
+			expect(layout.cards).toHaveLength(5);
+			expect(layout.cards[0]!.width).toBeCloseTo(layout.width, 0);
+			for (const card of layout.cards.slice(1)) {
+				expect(card.width).toBeCloseTo(width === 1440 ? (layout.width - layout.gap) / 2 : layout.width, 0);
+			}
+			if (width === 1440) {
+				for (const index of [1, 3]) {
+					expect(layout.cards[index]!.left).toBeCloseTo(0, 0);
+					expect(layout.cards[index + 1]!.left).toBeCloseTo((layout.width + layout.gap) / 2, 0);
+					expect(layout.cards[index]!.top).toBeCloseTo(layout.cards[index + 1]!.top, 0);
+				}
+			}
+			expect(await grid.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+			await page.screenshot({ path: testInfo.outputPath(`settings-columns-${theme}-${width}.png`), fullPage: true });
+		}
 	}
 });

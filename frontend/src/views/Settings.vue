@@ -51,7 +51,9 @@
 		</template>
 
 		<div class="settings-grid">
-			<DeployServers v-if="auth.isAdmin" />
+			<div v-if="auth.isAdmin" class="deploy-servers-panel">
+				<DeployServers />
+			</div>
 
 			<StorageSettings v-if="auth.isAdmin" />
 
@@ -100,6 +102,10 @@
 		min-width: 0;
 		max-width: none;
 		margin-top: 0;
+	}
+	.deploy-servers-panel {
+		grid-column: 1 / -1;
+		min-width: 0;
 	}
 	@media (max-width: 1100px) {
 		.settings-grid {
