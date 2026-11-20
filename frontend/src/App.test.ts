@@ -127,3 +127,56 @@ describe('logout confirmation', () => {
 		confirm.mockRestore();
 	});
 });
+
+describe('desktop navigation', () => {
+	beforeEach(() => {
+		vi.restoreAllMocks();
+		localStorage.clear();
+		state.auth = reactive({ user: { id: 1, username: 'user', role: 'viewer' }, isAdmin: false, logout: vi.fn<() => Promise<void>>() });
+		state.route = reactive({ path: '/builds' });
+		vi.mocked(http.get).mockResolvedValue({ data: { version: 'dev' } });
+	});
+
+	it('remembers collapse and restores it after remounting', async () => {
+		const view = renderApp();
+		await view.get('[aria-label="Свернуть панель"]').trigger('click');
+		expect(view.get('[aria-label="Развернуть панель"]').attributes('aria-expanded')).toBe('false');
+		expect(localStorage.getItem('builder_sidebar_collapsed')).toBe('true');
+		view.unmount();
+		const restored = renderApp();
+		expect(restored.find('[aria-label="Развернуть панель"]').exists()).toBe(true);
+		await restored.get('[aria-label="Развернуть панель"]').trigger('click');
+		expect(localStorage.getItem('builder_sidebar_collapsed')).toBe('false');
+		restored.unmount();
+	});
+
+	it('can collapse and expand when persistent storage is unavailable', async () => {
+		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+			throw new Error('storage unavailable');
+		});
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new Error('storage unavailable');
+		});
+		const view = renderApp();
+		await view.get('[aria-label="Свернуть панель"]').trigger('click');
+		expect(view.find('[aria-label="Развернуть панель"]').exists()).toBe(true);
+		await view.get('[aria-label="Развернуть панель"]').trigger('click');
+		expect(view.find('[aria-label="Свернуть панель"]').exists()).toBe(true);
+		view.unmount();
+	});
+
+	it('shows administrative sections only to administrators in either panel state', async () => {
+		const view = renderApp();
+		expect(view.find('[aria-label="Пользователи"]').exists()).toBe(false);
+		state.auth.isAdmin = true;
+		await flushPromises();
+		expect(view.find('[aria-label="Пользователи"]').exists()).toBe(true);
+		await view.get('[aria-label="Свернуть панель"]').trigger('click');
+		state.auth.isAdmin = false;
+		await flushPromises();
+		expect(view.find('[aria-label="Пользователи"]').exists()).toBe(false);
+		expect(view.find('[aria-label="Журнал входов"]').exists()).toBe(false);
+		expect(view.find('[aria-label="Журнал действий"]').exists()).toBe(false);
+		view.unmount();
+	});
+});

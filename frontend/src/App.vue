@@ -17,6 +17,7 @@
 	import OfflineScreen from '@/components/OfflineScreen.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import WorkspaceTabs from '@/components/WorkspaceTabs.vue';
+	import NavigationPanel from '@/components/NavigationPanel.vue';
 
 	// Composables
 	const route = useRoute();
@@ -27,6 +28,39 @@
 	const version = ref('');
 	const workspace = ref<InstanceType<typeof WorkspaceTabs>>();
 	const loggingOut = ref(false);
+	const mobileQuery = window.matchMedia?.('(max-width: 1100px)');
+	const mobile = ref(mobileQuery?.matches ?? false);
+	const navigationOpen = ref(false);
+	const sidebarCollapsed = ref(readSidebarPreference());
+
+	/** Читает предпочтение панели; запрет хранилища не мешает работе навигации. */
+	function readSidebarPreference() {
+		try {
+			return localStorage.getItem('builder_sidebar_collapsed') === 'true';
+		} catch {
+			return false;
+		}
+	}
+	/** Переключает панель и по возможности сохраняет выбор в текущем браузере. */
+	function toggleSidebar() {
+		sidebarCollapsed.value = !sidebarCollapsed.value;
+		try {
+			localStorage.setItem('builder_sidebar_collapsed', String(sidebarCollapsed.value));
+		} catch {
+			// Панель остаётся доступной и без постоянного хранилища.
+		}
+	}
+	/** Закрывает мобильное меню при переходе между режимами отображения. */
+	function navigationSizeChanged(event: MediaQueryListEvent) {
+		mobile.value = event.matches;
+		navigationOpen.value = false;
+	}
+	watch(
+		() => route.fullPath,
+		() => {
+			navigationOpen.value = false;
+		}
+	);
 	const childMode = computed(() => window.self !== window.top || route.meta?.detached === true);
 	const managed = ref(!!workspaceHost());
 	const returning = ref(false);
@@ -80,6 +114,7 @@
 		}
 	}
 	onMounted(() => {
+		mobileQuery?.addEventListener('change', navigationSizeChanged);
 		window.addEventListener('builder:logout', sessionEnded);
 		window.addEventListener('storage', storageChanged);
 		window.addEventListener('builder:released', released);
@@ -89,6 +124,7 @@
 			}, 1000);
 	});
 	onBeforeUnmount(() => {
+		mobileQuery?.removeEventListener('change', navigationSizeChanged);
 		clearInterval(hostTimer);
 		window.removeEventListener('builder:logout', sessionEnded);
 		window.removeEventListener('storage', storageChanged);
@@ -155,34 +191,43 @@
 		</div>
 		<RouterView />
 	</div>
-	<div v-else class="shell workspace-shell">
-		<aside class="sidebar">
-			<RouterLink class="brand" to="/builds">
-				<img class="brand-mark" src="/favicon.svg" alt="" width="32" height="32" />
-				<span>{{ appTitle }}</span>
-			</RouterLink>
-			<div class="nav-label">WORKSPACE</div>
-			<nav>
-				<RouterLink to="/builds"><AppIcon name="legend" /><span>Сборки</span></RouterLink>
-				<RouterLink to="/projects"><AppIcon name="dataset" /><span>Проекты</span></RouterLink>
-				<RouterLink v-if="auth.isAdmin" to="/users"><AppIcon name="users" /><span>Пользователи</span></RouterLink>
-				<RouterLink v-if="auth.isAdmin" to="/auth-events"><AppIcon name="auth" /> <span>Журнал входов</span></RouterLink>
-				<RouterLink v-if="auth.isAdmin" to="/audit-events"><AppIcon name="audit" /> <span>Журнал действий</span></RouterLink>
-				<RouterLink to="/settings"><AppIcon name="settings" /><span>Настройки</span></RouterLink>
-				<RouterLink to="/help"><AppIcon name="help" /><span>Справка</span></RouterLink>
-			</nav>
-			<div class="sidebar-bottom">
-				<span class="avatar" :title="auth.isAdmin ? 'Администратор' : 'Пользователь'"><AppIcon :name="auth.isAdmin ? 'admin' : 'user'" /></span>
-				<div>
-					<strong>{{ auth.user?.username }}</strong
-					><small>{{ auth.user?.role }}</small>
-				</div>
-				<ElTooltip content="Выйти" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton :disabled="loggingOut" class="icon-button" aria-label="Выйти" @click="logout"> <AppIcon name="logout" /> </ElButton
-				></ElTooltip>
-				<span class="version">SELF-HOSTED · {{ version || 'Версия недоступна' }}</span>
-			</div>
+	<div v-else class="shell workspace-shell" :class="{ 'navigation-mobile': mobile, 'sidebar-collapsed': !mobile && sidebarCollapsed }">
+		<header v-if="mobile" class="mobile-navigation-bar">
+			<ElTooltip content="Открыть меню" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+				<span
+					><ElButton aria-label="Открыть меню" aria-controls="mobile-navigation" :aria-expanded="navigationOpen" @click="navigationOpen = true"><AppIcon name="menu" /></ElButton
+				></span>
+			</ElTooltip>
+			<RouterLink class="brand" to="/builds"
+				><img class="brand-mark" src="/favicon.svg" alt="" width="32" height="32" /><span>{{ appTitle }}</span></RouterLink
+			>
+		</header>
+		<aside v-else class="sidebar">
+			<ElTooltip :content="sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+				<span class="sidebar-toggle"
+					><ElButton
+						class="sidebar-toggle-button"
+						:aria-label="sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'"
+						:aria-expanded="!sidebarCollapsed"
+						aria-controls="desktop-navigation"
+						@click="toggleSidebar"
+						><AppIcon :name="sidebarCollapsed ? 'right' : 'left'" /></ElButton
+				></span>
+			</ElTooltip>
+			<NavigationPanel id="desktop-navigation" :collapsed="sidebarCollapsed" :version="version" :logging-out="loggingOut" @logout="logout" />
 		</aside>
+		<ElDrawer v-if="mobile" v-model="navigationOpen" class="navigation-drawer" direction="ltr" size="min(320px, 100vw)" title="Навигация" append-to-body>
+			<NavigationPanel
+				id="mobile-navigation"
+				:version="version"
+				:logging-out="loggingOut"
+				@navigate="navigationOpen = false"
+				@logout="
+					navigationOpen = false;
+					logout();
+				"
+			/>
+		</ElDrawer>
 		<main class="main workspace-main">
 			<WorkspaceTabs ref="workspace" />
 		</main>

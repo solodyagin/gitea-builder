@@ -45,6 +45,7 @@
 		faPaperPlane,
 		faKey,
 		faEllipsis,
+		faBars,
 	} from '@fortawesome/free-solid-svg-icons';
 
 	const icons = {
@@ -91,6 +92,7 @@
 		send: faPaperPlane,
 		key: faKey,
 		more: faEllipsis,
+		menu: faBars,
 	};
 
 	defineProps<{ name: keyof typeof icons }>();
