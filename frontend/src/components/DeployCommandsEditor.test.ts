@@ -23,6 +23,65 @@ function target(): DeployTarget {
 }
 
 describe('deployment commands', () => {
+	it('clones the selected target after editing its label and switching from HAProxy', async () => {
+		const state = reactive({
+			targets: ['first', 'middle', 'last'].map((name) => ({
+				...target(),
+				deploy_path: `/opt/${name}`,
+				service_name: `${name}.service`,
+				haproxy_targets: [{ server_id: 2, socket: '/run/haproxy/admin.sock', backend: name, server: name, wait_seconds: 0 }],
+				health_check: { url: `https://example.org/${name}`, timeout_seconds: 5, expected_status: 200, successes: 3 },
+			})),
+		});
+		const wrapper = mount(
+			defineComponent({
+				components: { DeployTargetsEditor },
+				setup: () => ({ state }),
+				template: '<DeployTargetsEditor v-model="state.targets" :servers="[]" />',
+			}),
+			{ global: { stubs: { HealthCheckEditor: true, AppIcon: true } } }
+		);
+		const select = async (prefix: string) => {
+			const label = wrapper.findAll('.el-tree-node__label').find((label) => label.text().startsWith(prefix));
+			if (!label) throw new Error(`Missing node ${prefix}`);
+			await label.trigger('click');
+		};
+		const button = (name: string) => {
+			const button = wrapper.findAll('button').find((button) => button.text() === name);
+			if (!button) throw new Error(`Missing button ${name}`);
+			return button;
+		};
+		await select('Цель 3');
+		await select('Цель 1');
+		await button('Клонировать цель').trigger('click');
+		expect(state.targets.map((target) => target.service_name)).toEqual(['first.service', 'first.service', 'middle.service', 'last.service']);
+		const path = wrapper.findAll('section input').find((input) => input.element.getAttribute('placeholder') === '/opt/myapp-3001');
+		if (!path) throw new Error('Missing deployment path');
+		await path.setValue('/opt/first-copy');
+		expect(state.targets.map((target) => target.deploy_path)).toEqual(['/opt/first', '/opt/first-copy', '/opt/middle', '/opt/last']);
+		await button('Ниже').trigger('click');
+		expect(state.targets.map((target) => target.deploy_path)).toEqual(['/opt/first', '/opt/middle', '/opt/first-copy', '/opt/last']);
+		await button('Ниже').trigger('click');
+		expect(button('Ниже').attributes('disabled')).toBeDefined();
+		expect(state.targets[3]?.deploy_path).toBe('/opt/first-copy');
+		await button('Выше').trigger('click');
+		await button('Выше').trigger('click');
+		expect(state.targets[1]?.deploy_path).toBe('/opt/first-copy');
+		await select('Цель 3');
+		await select('HAProxy 1 · middle');
+		expect(wrapper.findAll('button').some((button) => ['Выше', 'Ниже'].includes(button.text()))).toBe(false);
+		const backend = wrapper.find('section input[placeholder="myapp"]');
+		await backend.setValue('edited-middle');
+		await select('Цель 3');
+		await button('Клонировать цель').trigger('click');
+		expect(state.targets.map((target) => target.service_name)).toEqual(['first.service', 'first.service', 'middle.service', 'middle.service', 'last.service']);
+		expect(state.targets[3]).toEqual(state.targets[2]);
+		expect(state.targets[3]?.haproxy_targets).not.toBe(state.targets[2]?.haproxy_targets);
+		expect(state.targets[3]?.health_check).not.toBe(state.targets[2]?.health_check);
+		await select('Цель 1');
+		expect(button('Выше').attributes('disabled')).toBeDefined();
+		wrapper.unmount();
+	});
 	it('selects the moved target, clones it and recovers from an empty tree', async () => {
 		const state = reactive({ targets: [target(), { ...target(), deploy_path: '/opt/second' }] });
 		const wrapper = mount(

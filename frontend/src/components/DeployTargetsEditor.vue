@@ -64,6 +64,18 @@
 	const target = computed(() => active.value?.target);
 	const proxy = computed(() => active.value?.proxy);
 	const description = computed(() => serverById.value.get(proxy.value?.server_id ?? target.value?.server_id ?? 0)?.description);
+	/** Согласует действия редактора с текущим узлом дерева, включая программный выбор. */
+	function selectNode(node: TreeItem | null) {
+		if (node) selected.value = node.id;
+	}
+	/** Делает строку под клавиатурным фокусом текущей целью действий и редактирования. */
+	function handleTreeFocus(event: FocusEvent) {
+		const item = event.target;
+		if (!(item instanceof HTMLElement) || item.getAttribute('role') !== 'treeitem') return;
+		const key = item.dataset.key;
+		const node = tree.value.flatMap((node) => [node, ...(node.children ?? [])]).find((node) => String(node.id) === key);
+		if (node) selectNode(node);
+	}
 	/** Активирует строку дерева с клавиатуры, включая раскрытие и сворачивание стрелками. */
 	function handleTreeKey(event: KeyboardEvent) {
 		const item = event.target;
@@ -113,14 +125,16 @@
 			selected.value = next && targetKey(next);
 		}
 	}
-	/** Поднимает существующую цель на одну позицию, сохраняя обе записи. */
-	function moveUp(index: number) {
-		const target = targets.value[index];
-		const previous = targets.value[index - 1];
-		if (target && previous) {
-			targets.value[index - 1] = target;
-			targets.value[index] = previous;
-		}
+	/** Перемещает выбранную SSH-цель на соседнюю позицию, сохраняя её выбор и вложенные настройки. */
+	function moveTarget(direction: -1 | 1) {
+		const node = active.value;
+		if (!node || node.proxy) return;
+		const index = targets.value.indexOf(node.target);
+		const nextIndex = index + direction;
+		if (index < 0 || nextIndex < 0 || nextIndex >= targets.value.length) return;
+		targets.value.splice(index, 1);
+		targets.value.splice(nextIndex, 0, node.target);
+		selected.value = node.id;
 	}
 </script>
 <template>
@@ -131,6 +145,7 @@
 			<nav aria-label="Цели SSH">
 				<ElTree
 					@keydown.capture="handleTreeKey"
+					@focusin="handleTreeFocus"
 					:data="tree"
 					node-key="id"
 					default-expand-all
@@ -138,12 +153,16 @@
 					:current-node-key="active.id"
 					:expand-on-click-node="false"
 					aria-label="Цели SSH"
-					@node-click="(node: TreeItem) => (selected = node.id)"
+					@current-change="selectNode"
+					@node-click="selectNode"
 				/>
 				<div class="actions">
 					<ElButton @click="addProxy(active.target)">Добавить HAProxy</ElButton>
 					<ElButton @click="cloneNode(active)"><AppIcon name="copy" /> Клонировать {{ proxy ? 'HAProxy' : 'цель' }}</ElButton>
-					<ElButton v-if="!proxy" :disabled="active.target === targets[0]" @click="moveUp(targets.indexOf(active.target))"><AppIcon name="up" /> Выше</ElButton>
+					<div v-if="!proxy" class="target-order">
+						<ElButton native-type="button" :disabled="active.target === targets[0]" @click="moveTarget(-1)"><AppIcon name="up" /> Выше</ElButton>
+						<ElButton native-type="button" :disabled="active.target === targets[targets.length - 1]" @click="moveTarget(1)"><AppIcon name="down" /> Ниже</ElButton>
+					</div>
 					<ElButton type="danger" text @click="removeNode(active)">Удалить {{ proxy ? 'HAProxy' : 'цель' }}</ElButton>
 				</div>
 			</nav>
@@ -244,10 +263,13 @@
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
-	.actions {
+	.actions,
+	.target-order {
 		display: flex;
-		flex-wrap: wrap;
 		gap: 4px;
+	}
+	.actions {
+		flex-wrap: wrap;
 		margin-top: 8px;
 	}
 	.actions .el-button {

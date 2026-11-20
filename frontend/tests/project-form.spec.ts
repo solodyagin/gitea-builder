@@ -218,13 +218,16 @@ test('compact settings dialogs and SSH panels support keyboard, themes and narro
 			localStorage.setItem('builder_theme', value);
 			window.dispatchEvent(new StorageEvent('storage', { key: 'builder_theme' }));
 		}, theme);
-		for (const width of [1800, 1280, 390]) {
+		for (const { width, axis, size } of [
+			{ width: 1800, axis: 'x', size: 'width' },
+			{ width: 1280, axis: 'x', size: 'width' },
+			{ width: 390, axis: 'y', size: 'height' },
+		] as const) {
 			await page.setViewportSize({ width, height: 900 });
 			await panel.scrollIntoViewIfNeeded();
 			const treeBox = (await content.getByRole('tree').boundingBox())!;
 			const fieldsBox = (await artifact.boundingBox())!;
-			if (width === 1800) expect(fieldsBox.x).toBeGreaterThanOrEqual(treeBox.x + treeBox.width);
-			if (width === 390) expect(fieldsBox.y).toBeGreaterThan(treeBox.y + treeBox.height);
+			expect(fieldsBox[axis]).toBeGreaterThanOrEqual(treeBox[axis] + treeBox[size]);
 			expect(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 			await page.screenshot({ path: testInfo.outputPath(`compact-panels-${theme}-${width}.png`), animations: 'disabled' });
 			for (const [button, title, field, initial] of [

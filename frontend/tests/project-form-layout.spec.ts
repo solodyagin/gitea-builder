@@ -19,6 +19,7 @@ for (const scenario of [
 		const content = workspace(page);
 		const form = content.locator('form.project-form');
 		const main = form.locator('.project-main-settings');
+		const build = form.locator('.project-build-settings');
 		const deployment = form.locator('.project-deployment');
 		await expect(deployment.getByRole('heading', { name: 'Развёртывание', exact: true })).toBeVisible();
 		for (const theme of ['light', 'dark']) {
@@ -35,14 +36,25 @@ for (const scenario of [
 				await expect
 					.poll(async () => {
 						const left = (await main.boundingBox())!;
-						const right = (await deployment.boundingBox())!;
-						return { beside: left.x + left.width <= right.x, below: left.y + left.height <= right.y, equal: Math.abs(left.width - right.width) < 1 };
+						const right = (await build.boundingBox())!;
+						const bottom = (await deployment.boundingBox())!;
+						const columns = (await form.locator('.project-form-columns').boundingBox())!;
+						return {
+							beside: left.x + left.width <= right.x,
+							below: left.y + left.height <= right.y,
+							equal: Math.abs(left.width - right.width) < 1,
+							deploymentBelow: Math.max(left.y + left.height, right.y + right.height) <= bottom.y,
+							fullWidth: Math.abs(bottom.width - columns.width) < 1 && Math.abs(bottom.x - columns.x) < 1,
+						};
 					})
-					.toEqual({ beside: viewport.beside, below: viewport.below, equal: true });
+					.toEqual({ beside: viewport.beside, below: viewport.below, equal: true, deploymentBelow: true, fullWidth: true });
 				expect(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 				await page.screenshot({ path: testInfo.outputPath(`project-columns-${theme}-${viewport.width}.png`), fullPage: true, animations: 'disabled' });
 			}
 		}
+		await expect(build.getByLabel('Артефакты (glob)')).toBeVisible();
+		await expect(build.getByRole('textbox', { name: 'Команда сборки', exact: true })).toBeVisible();
+		await expect(build.getByRole('button', { name: 'Очистить кэш', exact: true })).toHaveCount(scenario.method === 'PATCH' ? 1 : 0);
 		await form.getByLabel('Название', { exact: true }).fill('');
 		await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('');
 		await workspace(page).getByRole('button', { name: 'Сохранить проект', exact: true }).click();
@@ -50,6 +62,8 @@ for (const scenario of [
 		await expect(form.getByText('Введите URL репозитория', { exact: true })).toBeVisible();
 		await form.getByLabel('Название', { exact: true }).fill('Saved from two columns');
 		await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/layout.git');
+		await build.getByLabel('Артефакты (glob)').fill('output/*');
+		await build.getByRole('textbox', { name: 'Команда сборки', exact: true }).fill('make release');
 		await deployment.getByLabel('Хост', { exact: true }).fill('deploy.example.org');
 		await deployment.getByLabel('Пользователь', { exact: true }).fill('deploy');
 		await deployment.getByLabel('Путь', { exact: true }).fill('/opt/layout');
@@ -62,6 +76,8 @@ for (const scenario of [
 		expect((await saved).postDataJSON()).toMatchObject({
 			name: 'Saved from two columns',
 			repo_url: 'https://example.org/layout.git',
+			artifact_glob: 'output/*',
+			build_command: 'make release',
 			deploy_host: 'deploy.example.org',
 			deploy_path: '/opt/layout',
 			service_name: 'layout.service',

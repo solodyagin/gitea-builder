@@ -318,7 +318,7 @@
 			@submit.prevent="save"
 			class="project-form"
 		>
-			<div class="project-form-columns" :class="{ 'has-targets': form.deploy_targets.length || form.environments }">
+			<div class="project-form-columns">
 				<div class="project-main-settings">
 					<ElFormItem v-if="auth.isAdmin && !form.id">
 						<ElCheckbox :model-value="form.owner_id == null" @update:model-value="form.owner_id = $event ? null : auth.user!.id"
@@ -358,23 +358,19 @@
 							</ElCol>
 						</ElRow>
 					</template>
-					<ElRow :gutter="16">
-						<ElCol :xs="24" :sm="12">
-							<ElFormItem label="Целевая ветка">
-								<ElInput v-model="form.target_branch" />
-							</ElFormItem>
-						</ElCol>
-						<ElCol :xs="24" :sm="12">
-							<ElFormItem label="Артефакты (glob)">
-								<ElInput v-model="form.artifact_glob" />
-							</ElFormItem>
-						</ElCol>
-					</ElRow>
+					<ElFormItem label="Целевая ветка">
+						<ElInput v-model="form.target_branch" />
+					</ElFormItem>
 					<ElFormItem :label="`Секрет вебхука ${form.id ? '(пусто — сохранить прежний)' : ''}`">
 						<div class="webhook-secret-field">
 							<ElInput v-model="form.webhook_secret" show-password type="password" />
 							<ElButton native-type="button" @click="secret"><AppIcon name="plus" /> Создать</ElButton>
 						</div>
+					</ElFormItem>
+				</div>
+				<div class="project-build-settings">
+					<ElFormItem label="Артефакты (glob)">
+						<ElInput v-model="form.artifact_glob" />
 					</ElFormItem>
 					<ElFormItem label="Команда сборки">
 						<BuildCommandEditor v-model="form.build_command" />
@@ -535,10 +531,12 @@
 		align-items: start;
 	}
 	.project-main-settings,
+	.project-build-settings,
 	.project-deployment {
 		min-width: 0;
 	}
 	.project-deployment {
+		grid-column: 1 / -1;
 		--el-card-bg-color: var(--surface);
 		--el-card-border-color: var(--border);
 	}
@@ -548,11 +546,6 @@
 	.server-note {
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
-	}
-	@media (min-width: 1101px) {
-		.project-form-columns.has-targets {
-			grid-template-columns: minmax(0, 1fr) minmax(min(748px, 65%), 2fr);
-		}
 	}
 	@media (max-width: 1100px) {
 		.project-form-columns {
