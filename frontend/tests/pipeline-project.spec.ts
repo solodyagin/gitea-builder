@@ -61,6 +61,6 @@ for (const scenario of [
 		await expect(page).toHaveURL(scenario.detached ? /\/x\/projects\/901\/edit$/ : /\/projects\/901\/edit$/);
 		await expect(content.getByRole('heading', { name: 'Настройки проекта', exact: true })).toBeVisible();
 		await expect(content.getByLabel('Название', { exact: true })).toHaveValue(project.name);
-		if (!scenario.detached) await expect(page.getByRole('tab', { name: /Сборка #900/ })).toBeVisible();
+		if (!scenario.detached) await expect(page.getByRole('tab', { name: /Сборка Pipeline project #900/ })).toBeVisible();
 	});
 }

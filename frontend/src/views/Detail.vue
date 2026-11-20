@@ -47,6 +47,7 @@
 		() => store.build,
 		(build) => {
 			if (!build || build.id !== Number(route.params.id) || !workspaceHost()) return;
+			void requestHost({ type: 'project-title', path: route.fullPath, projectId: build.project.id, name: build.project.name }).catch(() => {});
 			const status = buildTabStatuses.find((value) => value === build.status);
 			if (status) void requestHost({ type: 'build-status', buildId: build.id, status }).catch(() => {});
 		}

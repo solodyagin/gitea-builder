@@ -150,3 +150,39 @@ test('audit table loads older events inside its viewport and resets on refresh',
 	await expect(rows).toHaveCount(100);
 	await page.screenshot({ path: '/tmp/gb-audit-scroll-mobile.png', fullPage: true });
 });
+
+test('audit project names link to settings and unavailable projects retain their IDs', async ({ page }) => {
+	await page.route('**/api/projects', (route) => route.fulfill({ json: { items: [{ id: 81, name: 'myapp', repo_url: 'https://example.org/myapp.git', owner_id: null }] } }));
+	await page.route('**/api/deploy-servers', (route) => route.fulfill({ json: { items: [] } }));
+	await page.route('**/api/audit-events**', (route) =>
+		route.fulfill({
+			json: {
+				items: [81, 82].map((id) => ({
+					id,
+					project_id: id,
+					resource_id: id,
+					resource_type: 'project',
+					action: 'project.update',
+					actor_type: 'user',
+					username: 'admin',
+					outcome: 'success',
+					status_code: 200,
+					created_at: '2026-01-01T12:00:00Z',
+				})),
+				next_cursor: '',
+			},
+		})
+	);
+	await page.goto('/login');
+	await page.locator('input[autocomplete="username"]').fill('admin');
+	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
+	await page.getByRole('button', { name: /^Войти/ }).click();
+	await page.getByRole('link', { name: 'Журнал действий', exact: true }).click();
+	await expect(workspace(page).getByText('Проект #82', { exact: true })).toBeVisible();
+	await expect(workspace(page).getByRole('link', { name: 'Проект #82' })).toHaveCount(0);
+	await workspace(page).getByRole('link', { name: 'Проект myapp', exact: true }).click();
+	await expect(page).toHaveURL(/projects\/81\/edit$/);
+	await expect(page.getByRole('tab', { name: 'Настройки проекта myapp', exact: true })).toHaveAttribute('aria-selected', 'true');
+	await page.reload();
+	await expect(page.getByRole('tab', { name: 'Настройки проекта myapp', exact: true })).toBeVisible();
+});

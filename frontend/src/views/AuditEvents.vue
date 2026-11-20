@@ -4,7 +4,7 @@
 	import type { TableInstance } from 'element-plus';
 	import ru from 'element-plus/es/locale/lang/ru';
 	import { http, errorText } from '@/api';
-	import type { AuditEvent } from '@/types';
+	import type { AuditEvent, Project } from '@/types';
 
 	const actions: Record<string, string> = {
 		'notification.update': 'Настройка уведомлений',
@@ -44,6 +44,30 @@
 	const table = ref<TableInstance>();
 	const marker = ref<HTMLElement>();
 	const items = ref<AuditEvent[]>([]);
+	const projects = ref(new Map<number, string>());
+	let projectsController: AbortController | undefined;
+
+	/** Имена дополняют журнал независимо от доступности справочника проектов. */
+	async function loadProjects() {
+		projectsController?.abort();
+		const request = new AbortController();
+		projectsController = request;
+		try {
+			const { data } = await http.get<{ items: Project[] }>('/projects', { signal: request.signal });
+			if (!request.signal.aborted) projects.value = new Map(data.items.map((project) => [project.id, project.name]));
+		} catch {
+			// Ошибка справочника не скрывает события; остаются идентификаторы проектов.
+		}
+	}
+
+	function projectID(projectId: number | null, resourceType: string, resourceId: number | null) {
+		return projectId || (resourceType === 'project' ? resourceId : null);
+	}
+
+	function refresh() {
+		void loadProjects();
+		void load();
+	}
 	const cursor = ref('');
 	const busy = ref(false);
 	const error = ref('');
@@ -124,8 +148,14 @@
 		});
 	});
 
-	onMounted(search);
-	onBeforeUnmount(() => controller?.abort());
+	onMounted(() => {
+		search();
+		void loadProjects();
+	});
+	onBeforeUnmount(() => {
+		controller?.abort();
+		projectsController?.abort();
+	});
 </script>
 
 <template>
@@ -137,7 +167,7 @@
 					<h1>Журнал действий</h1>
 					<p class="muted">Изменения настроек и запросы запуска, продвижения и отмены. Успешный API-запрос не означает успешное завершение задания.</p>
 				</div>
-				<ElButton @click="load()">Обновить</ElButton>
+				<ElButton @click="refresh">Обновить</ElButton>
 			</div>
 			<ElConfigProvider :locale="ru">
 				<ElForm label-position="top" class="audit-filters" @submit.prevent="search">
@@ -191,11 +221,18 @@
 			<ElTableColumn label="Действие / объект" min-width="230"
 				><template #default="{ row }">
 					<strong>{{ actions[row.action] || row.action }}</strong>
-					<div v-if="row.resource_type !== 'build' || !row.build_id || row.resource_id !== row.build_id">
+					<div v-if="row.resource_type !== 'project' && (row.resource_type !== 'build' || !row.build_id || row.resource_id !== row.build_id)">
 						{{ resources[row.resource_type] || row.resource_type }} {{ row.resource_id ? `#${row.resource_id}` : '' }}
 					</div>
 					<small v-if="row.environment">{{ row.environment }}</small>
-					<div v-if="row.project_id && row.resource_type !== 'project'">Проект #{{ row.project_id }}</div>
+					<div v-if="projectID(row.project_id, row.resource_type, row.resource_id)">
+						<RouterLink
+							v-if="projects.has(projectID(row.project_id, row.resource_type, row.resource_id)!)"
+							:to="`/projects/${projectID(row.project_id, row.resource_type, row.resource_id)}/edit`"
+							>Проект {{ projects.get(projectID(row.project_id, row.resource_type, row.resource_id)!) }}</RouterLink
+						>
+						<span v-else>Проект #{{ projectID(row.project_id, row.resource_type, row.resource_id) }}</span>
+					</div>
 					<RouterLink v-if="row.build_id" :to="`/builds/${row.build_id}`">Задание #{{ row.build_id }}</RouterLink>
 					<div v-if="row.duplicate">Повторный запрос</div>
 					<div v-if="row.affected_count != null">Отменено заданий: {{ row.affected_count }}</div>

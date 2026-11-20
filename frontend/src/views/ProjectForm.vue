@@ -186,6 +186,7 @@
 				if (!existingProject) throw new Error('Проект не найден или недоступен');
 				if (!auth.canManage(existingProject)) throw new Error('Нет прав на изменение проекта');
 				project.value = existingProject;
+				if (workspaceHost()) void requestHost({ type: 'project-title', path: route.fullPath, projectId: existingProject.id, name: existingProject.name }).catch(() => {});
 				const { git_credentials_configured, ...projectFields } = existingProject;
 				gitConfigured.value = !!git_credentials_configured;
 				form.value = JSON.parse(JSON.stringify({ ...defaults(), ...projectFields, deploy_targets: existingProject.deploy_targets || [] }));
@@ -249,6 +250,7 @@
 			else await http.post('/projects', data, { signal });
 			if (signal.aborted) return;
 			markSaved();
+			if (id && workspaceHost()) await requestHost({ type: 'project-title', path: route.fullPath, projectId: id, name: data.name });
 			if (workspaceHost()) await requestHost({ type: 'saved', path: '/projects' });
 			else await router.push('/projects');
 			ElMessage.success('Проект сохранён');

@@ -41,3 +41,12 @@ describe('build status validation', () => {
 	])('rejects invalid status metadata: %j', (request) => expect(isWorkspaceRequest(request)).toBe(false));
 	it('accepts a known state and positive build id', () => expect(isWorkspaceRequest({ type: 'build-status', buildId: 7, status: 'running' })).toBe(true));
 });
+
+describe('project title validation', () => {
+	it.each([
+		{ type: 'project-title', path: '/projects/1/edit', projectId: -1, name: 'myapp' },
+		{ type: 'project-title', path: '/projects/1/edit', projectId: 1, name: '' },
+		{ type: 'project-title', projectId: 1, name: 'myapp' },
+	])('rejects invalid project metadata: %j', (request) => expect(isWorkspaceRequest(request)).toBe(false));
+	it('accepts project metadata', () => expect(isWorkspaceRequest({ type: 'project-title', path: '/projects/1/edit', projectId: 1, name: 'myapp' })).toBe(true));
+});

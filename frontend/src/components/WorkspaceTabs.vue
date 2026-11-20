@@ -41,7 +41,48 @@
 	const revisions = reactive(new Map<string, number>());
 	const dragging = ref('');
 	const tabButtons = new Map<string, HTMLButtonElement>();
+	const pageProjects = reactive(new Map<string, { id: number; name: string }>());
+	const tabStrip = ref<HTMLElement>();
+	const compactFixed = ref(false);
+	const fixedLimit = ref(100);
+	const labelWidths = new Map<string, number>();
+	let stripObserver: ResizeObserver | undefined;
 	const visibleTabs = computed(() => store.orderedTabs.filter((tab) => !detached.has(tab.id)));
+	const fixedTabs = computed(() => visibleTabs.value.filter((tab) => tab.root || tab.pinned));
+	const ordinaryTabs = computed(() => visibleTabs.value.filter((tab) => !tab.root && !tab.pinned));
+	const shownFixedTabs = computed(() => {
+		if (!compactFixed.value) return fixedTabs.value;
+		const shown = fixedTabs.value.slice(0, fixedLimit.value);
+		const active = fixedTabs.value.find((tab) => tab.id === store.activeId);
+		if (active && !shown.includes(active) && shown.length > 1) shown[shown.length - 1] = active;
+		return shown;
+	});
+	const overflowTabs = computed(() => fixedTabs.value.filter((tab) => !shownFixedTabs.value.includes(tab)));
+	const tabGroups = computed(() => [shownFixedTabs.value, ordinaryTabs.value]);
+
+	/** Оставляет место обычным вкладкам; избыток закреплённых доступен через меню. */
+	function measureTabs() {
+		const strip = tabStrip.value;
+		if (!strip) return;
+		const width = strip.clientWidth;
+		if (!width) return;
+		const budget = Math.max(44, width - (ordinaryTabs.value.length ? Math.max(80, width / 2) : 16));
+		let naturalWidth = 0;
+		for (const tab of fixedTabs.value) {
+			const label = tabButtons.get(tab.id)?.querySelector<HTMLElement>('.workspace-label');
+			if (label) labelWidths.set(tab.id, label.scrollWidth);
+			naturalWidth += (labelWidths.get(tab.id) ?? 200) + (tab.pinned ? 72 : 52);
+		}
+		compactFixed.value = naturalWidth > budget;
+		fixedLimit.value = Math.max(2, Math.floor((budget - 40) / 44));
+	}
+	watch(
+		() => visibleTabs.value.map((tab) => `${tab.id}:${tab.pinned}:${tab.title}`).join('|'),
+		async () => {
+			await nextTick();
+			measureTabs();
+		}
+	);
 	// Порядок iframe не зависит от порядка заголовков: перестановка DOM перезагружает iframe.
 	const contentTabs = computed(() => [...store.tabs].sort((a, b) => a.id.localeCompare(b.id)));
 	const statusNames: Record<BuildTabStatus, string> = {
@@ -133,8 +174,10 @@
 	}
 
 	/** Возвращает фокус к заголовку после закрытия меню. */
-	function menuVisibility(visible: boolean) {
-		if (!visible) tabButtons.get(menuTabId.value)?.focus({ preventScroll: true });
+	async function menuVisibility(visible: boolean) {
+		if (visible) return;
+		await nextTick();
+		tabButtons.get(menuTabId.value)?.focus({ preventScroll: true });
 	}
 
 	/** Скрывает меню при переходе фокуса в содержимое iframe. */
@@ -159,8 +202,10 @@
 	function menuCommand(command: MenuCommand) {
 		const tab = menuTab.value;
 		if (!tab || menuItems.value.find((item) => item.command === command)?.disabled) return;
-		if (command === 'pin') store.pin(tab.id);
-		else if (command === 'detach') detach(tab);
+		if (command === 'pin') {
+			store.pin(tab.id);
+			void nextTick(() => tabButtons.get(tab.id)?.focus({ preventScroll: true }));
+		} else if (command === 'detach') detach(tab);
 		else void closeTabs(closeCandidates(command));
 	}
 
@@ -174,7 +219,14 @@
 		const resolved = router.resolve(path);
 		if (!resolved.meta.title || (resolved.meta.admin && !auth.isAdmin)) return null;
 		const suffix = resolved.params.id ? ` #${String(resolved.params.id)}` : '';
-		return { path: resolved.fullPath, title: `${String(resolved.meta.title)}${suffix}` };
+		const project = pageProjects.get(resolved.path);
+		const title =
+			project && resolved.path === `/projects/${project.id}/edit`
+				? `Настройки проекта ${project.name}`
+				: project && /^\/builds\/[^/]+$/.test(resolved.path)
+					? `Сборка ${project.name} #${resolved.path.split('/')[2]}`
+					: `${String(resolved.meta.title)}${suffix}`;
+		return { path: resolved.fullPath, title };
 	}
 
 	/** Находит только зарегистрированное окно, исключая сообщения посторонних вкладок. */
@@ -189,7 +241,7 @@
 		if (route.fullPath !== tab.path) await (replace ? router.replace(tab.path) : router.push(tab.path));
 		await nextTick();
 		const button = tabButtons.get(tab.id);
-		const strip = button?.closest<HTMLElement>('.workspace-tabs');
+		const strip = button?.closest<HTMLElement>('.workspace-tabs-ordinary');
 		if (!button || !strip) return;
 		const tabRect = button.getBoundingClientRect();
 		const stripRect = strip.getBoundingClientRect();
@@ -320,6 +372,18 @@
 		if (!tab) throw new WorkspaceRequestError('unknown-window');
 		if (!auth.user) throw new WorkspaceRequestError('unauthorized');
 		switch (request.type) {
+			case 'project-title': {
+				const path = router.resolve(tab.path).path;
+				if (router.resolve(request.path).path !== path || (path !== `/projects/${request.projectId}/edit` && !/^\/builds\/[^/]+$/.test(path)))
+					throw new Error('Неверная страница проекта');
+				if (detached.has(tab.id) ? popups.get(tab.id) !== source : frames.get(tab.id)?.contentWindow !== source) return;
+				pageProjects.set(path, { id: request.projectId, name: request.name });
+				for (const [key, project] of pageProjects) {
+					if (project.id === request.projectId) pageProjects.set(key, { id: project.id, name: request.name });
+				}
+				for (const item of store.tabs) item.title = resolvePage(item.path)?.title ?? item.title;
+				return;
+			}
 			case 'build-status':
 				if (router.resolve(tab.path).path !== `/builds/${request.buildId}`) throw new Error('Неверная сборка');
 				if (detached.has(tab.id) ? popups.get(tab.id) !== source : frames.get(tab.id)?.contentWindow !== source) return;
@@ -412,8 +476,7 @@
 		if (!target) return;
 		if (event.altKey) store.move(tab.id, target.id);
 		else {
-			tabButtons.get(target.id)?.focus({ preventScroll: true });
-			void open(target.path);
+			void open(target.path).then(() => tabButtons.get(target.id)?.focus({ preventScroll: true }));
 		}
 	}
 
@@ -435,6 +498,8 @@
 		launches.clear();
 		dirtyVersions.clear();
 		store.reset();
+		pageProjects.clear();
+		labelWidths.clear();
 		rendered.clear();
 		dirty.clear();
 		buildStatuses.clear();
@@ -467,6 +532,11 @@
 	});
 
 	onMounted(() => {
+		if (typeof ResizeObserver !== 'undefined' && tabStrip.value) {
+			stripObserver = new ResizeObserver(measureTabs);
+			stripObserver.observe(tabStrip.value);
+		}
+		measureTabs();
 		window.addEventListener('blur', hideMenu);
 		window.addEventListener('pagehide', releaseWindows);
 		window.addEventListener('builder:logout', endSession);
@@ -492,6 +562,7 @@
 	});
 	onBeforeUnmount(() => {
 		disposed = true;
+		stripObserver?.disconnect();
 		clearInterval(poll);
 		stopRequests();
 		releaseWindows();
@@ -503,50 +574,65 @@
 
 <template>
 	<div class="workspace">
-		<div class="workspace-tabs" role="tablist" aria-label="Открытые страницы">
-			<div
-				v-for="tab in visibleTabs"
-				:key="tab.id"
-				class="workspace-tab"
-				:class="{ active: store.activeId === tab.id, pinned: tab.pinned }"
-				:draggable="!tab.root"
-				@contextmenu="showMenu($event, tab)"
-				@mousedown.middle.prevent
-				@auxclick.middle.prevent.stop="close(tab)"
-				@dragstart="dragging = tab.id"
-				@dragover.prevent
-				@drop.prevent="
-					store.move(dragging, tab.id);
-					dragging = '';
-				"
-				@dragend="dragging = ''"
-			>
-				<ElButton
-					:id="`tab-${tab.id}`"
-					:ref="
-						(el) => {
-							if (el) tabButtons.set(tab.id, (el as ComponentPublicInstance).$el as HTMLButtonElement);
-							else tabButtons.delete(tab.id);
-						}
+		<div ref="tabStrip" class="workspace-tabs" :class="{ 'compact-fixed': compactFixed }" role="tablist" aria-label="Открытые страницы">
+			<div v-for="(group, index) in tabGroups" :key="index" :class="index === 0 ? 'workspace-tabs-fixed' : 'workspace-tabs-ordinary'">
+				<div
+					v-for="tab in group"
+					:key="tab.id"
+					class="workspace-tab"
+					:class="{ active: store.activeId === tab.id, pinned: tab.pinned }"
+					:draggable="!tab.root"
+					@contextmenu="showMenu($event, tab)"
+					@mousedown.middle.prevent
+					@auxclick.middle.prevent.stop="close(tab)"
+					@dragstart="dragging = tab.id"
+					@dragover.prevent
+					@drop.prevent="
+						store.move(dragging, tab.id);
+						dragging = '';
 					"
-					class="workspace-tab-title"
-					role="tab"
-					:aria-selected="store.activeId === tab.id"
-					aria-haspopup="menu"
-					:aria-controls="`panel-${tab.id}`"
-					:tabindex="store.activeId === tab.id ? 0 : -1"
-					:title="tabDescription(tab)"
-					@click="open(tab.path)"
-					@keydown="keydown($event, tab)"
+					@dragend="dragging = ''"
 				>
-					<AppIcon :name="tabIcon(tab)" :class="['workspace-tab-icon', buildStatuses.get(tab.id)]" />
-					<AppIcon v-if="tab.pinned" name="pin" />
-					<span>{{ tab.title }}</span
-					><span v-if="buildStatuses.has(tab.id)" class="sr-only"> — {{ statusNames[buildStatuses.get(tab.id)!] }}</span>
-				</ElButton>
-				<ElButton v-if="!tab.root && !tab.pinned" link class="workspace-action" :aria-label="`Закрыть: ${tab.title}`" title="Закрыть" @click="close(tab)"
-					><AppIcon name="close"
-				/></ElButton>
+					<ElButton
+						:id="`tab-${tab.id}`"
+						:ref="
+							(el) => {
+								if (el) tabButtons.set(tab.id, (el as ComponentPublicInstance).$el as HTMLButtonElement);
+								else
+									void nextTick(() => {
+										// При закреплении новый заголовок монтируется до удаления старого.
+										if (!tabButtons.get(tab.id)?.isConnected) tabButtons.delete(tab.id);
+									});
+							}
+						"
+						class="workspace-tab-title"
+						role="tab"
+						:aria-selected="store.activeId === tab.id"
+						:aria-label="tabDescription(tab)"
+						aria-haspopup="menu"
+						:aria-controls="`panel-${tab.id}`"
+						:tabindex="store.activeId === tab.id ? 0 : -1"
+						:title="tabDescription(tab)"
+						@click="open(tab.path)"
+						@keydown="keydown($event, tab)"
+					>
+						<AppIcon :name="tabIcon(tab)" :class="['workspace-tab-icon', buildStatuses.get(tab.id)]" />
+						<AppIcon v-if="tab.pinned" name="pin" class="workspace-pin" />
+						<span class="workspace-label">{{ tab.title }}</span
+						><span v-if="buildStatuses.has(tab.id)" class="sr-only"> — {{ statusNames[buildStatuses.get(tab.id)!] }}</span>
+					</ElButton>
+					<ElButton v-if="!tab.root && !tab.pinned" link class="workspace-action" :aria-label="`Закрыть: ${tab.title}`" title="Закрыть" @click="close(tab)"
+						><AppIcon name="close"
+					/></ElButton>
+				</div>
+				<ElDropdown v-if="index === 0 && overflowTabs.length" trigger="click" @command="(path: string) => open(path)">
+					<ElButton class="workspace-overflow" aria-label="Другие закреплённые вкладки">…</ElButton>
+					<template #dropdown
+						><ElDropdownMenu>
+							<ElDropdownItem v-for="tab in overflowTabs" :key="tab.id" :command="tab.path" @contextmenu.prevent="showMenu($event, tab)">{{ tab.title }}</ElDropdownItem>
+						</ElDropdownMenu></template
+					>
+				</ElDropdown>
 			</div>
 		</div>
 		<span ref="menuAnchor" class="workspace-menu-anchor" :style="menuPosition" aria-hidden="true" />
@@ -621,10 +707,49 @@
 		display: flex;
 		flex-shrink: 0;
 		gap: 4px;
-		overflow-x: auto;
+		min-width: 0;
 		padding: 8px 8px 0;
 		background: var(--surface);
 		border-bottom: 1px solid var(--border);
+	}
+	.workspace-tabs-fixed,
+	.workspace-tabs-ordinary {
+		display: flex;
+		gap: 4px;
+	}
+	.workspace-tabs-fixed {
+		flex: 0 0 auto;
+	}
+	.workspace-tabs-ordinary {
+		flex: 1;
+		min-width: 0;
+		overflow-x: auto;
+	}
+	.compact-fixed .workspace-tabs-fixed {
+		.workspace-tab {
+			width: 40px;
+			padding: 0;
+		}
+		.workspace-tab-title {
+			width: 40px;
+			padding: 12px;
+			position: relative;
+		}
+		.workspace-label {
+			position: absolute;
+			visibility: hidden;
+			width: max-content;
+		}
+		.workspace-pin {
+			display: none;
+		}
+	}
+	.workspace-label {
+		display: inline-block;
+	}
+	.workspace-overflow {
+		width: 36px;
+		height: 100%;
 	}
 	.workspace-tab {
 		display: flex;

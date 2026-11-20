@@ -35,7 +35,7 @@ async function render() {
 	auth.user = { id: 1, username: 'viewer', role: 'viewer' };
 	const router = createRouter({
 		history: createMemoryHistory(),
-		routes: ['/builds', '/projects', '/settings', '/users', '/builds/7'].map((path) => ({
+		routes: ['/builds', '/projects', '/settings', '/users', '/builds/7', '/projects/:id/edit'].map((path) => ({
 			path,
 			component: { template: '<div />' },
 			meta: { title: path, admin: path === '/users' },
@@ -70,6 +70,29 @@ async function command(view: VueWrapper, title: string, label: string) {
 }
 
 describe('workspace host', () => {
+	it('uses confirmed project names without losing them on activation or ready', async () => {
+		const { router, store, view } = await render();
+		await router.push('/projects/3/edit');
+		await flushPromises();
+		const settings = (view.get('iframe[title="/projects/:id/edit #3"]').element as HTMLIFrameElement).contentWindow!;
+		await message(settings, { type: 'project-title', path: '/projects/4/edit', projectId: 4, name: 'wrong' });
+		expect(store.tabs.at(-1)?.title).toBe('/projects/:id/edit #3');
+		await message(settings, { type: 'project-title', path: '/projects/3/edit', projectId: 3, name: 'myapp' });
+		expect(store.tabs.at(-1)?.title).toBe('Настройки проекта myapp');
+		await router.push('/builds/7');
+		await flushPromises();
+		const build = (view.get('iframe[title="/builds/7"]').element as HTMLIFrameElement).contentWindow!;
+		await message(build, { type: 'project-title', path: '/builds/7', projectId: 3, name: 'myapp' });
+		expect(store.tabs.at(-1)?.title).toBe('Сборка myapp #7');
+		await message(build, { type: 'ready', path: '/builds/7' });
+		expect(store.tabs.at(-1)?.title).toBe('Сборка myapp #7');
+		await router.push('/projects/3/edit');
+		await flushPromises();
+		expect(store.tabs.find((tab) => tab.id === '/projects/3/edit')?.title).toBe('Настройки проекта myapp');
+		await message(settings, { type: 'project-title', path: '/projects/3/edit', projectId: 3, name: 'renamed' });
+		expect(store.tabs.find((tab) => tab.id === '/builds/7')?.title).toBe('Сборка renamed #7');
+	});
+
 	it('preserves iframe identity across switching and reordering', async () => {
 		const { router, store, view } = await render();
 		await router.push('/projects');
@@ -103,6 +126,7 @@ describe('workspace host', () => {
 		expect(items.slice(0, 4).every((item) => item.getAttribute('aria-disabled') === 'true')).toBe(true);
 		await command(view, '/projects', 'Закрепить');
 		expect(store.tabs.find((tab) => tab.id === '/projects')?.pinned).toBe(true);
+		expect(document.activeElement).toBe(view.get('[id="tab-/projects"]').element);
 		items = await menu(view, '/projects');
 		expect(items[0]?.textContent?.trim()).toBe('Открепить');
 		expect(items[1]?.getAttribute('aria-disabled')).toBe('true');

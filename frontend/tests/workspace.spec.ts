@@ -332,8 +332,8 @@ test('build tab icons follow live updates while the build page is inactive', asy
 	await page.route('**/api/builds/777/artifacts', (route) => route.fulfill({ json: { items: [] } }));
 	await login(page);
 	await page.goto('/builds/777');
-	const tab = page.getByRole('tab', { name: /^Сборка #777/ });
-	await expect(tab).toHaveAttribute('title', 'Сборка #777 — В очереди');
+	const tab = page.getByRole('tab', { name: /^Сборка Live icons #777/ });
+	await expect(tab).toHaveAttribute('title', 'Сборка Live icons #777 — В очереди');
 	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
 	for (const [nextStatus, label] of [
 		['running', 'Выполняется'],
@@ -343,8 +343,8 @@ test('build tab icons follow live updates while the build page is inactive', asy
 		['cancelled', 'Отменена'],
 	]) {
 		status = nextStatus!;
-		await page.locator('iframe[title="Сборка #777"]').evaluate((el) => (el as HTMLIFrameElement).contentWindow!.dispatchEvent(new Event('test-build-update')));
-		await expect(tab).toHaveAttribute('title', `Сборка #777 — ${label}`);
+		await page.locator('iframe[title="Сборка Live icons #777"]').evaluate((el) => (el as HTMLIFrameElement).contentWindow!.dispatchEvent(new Event('test-build-update')));
+		await expect(tab).toHaveAttribute('title', `Сборка Live icons #777 — ${label}`);
 		await expect(tab.locator('.workspace-tab-icon')).toHaveClass(new RegExp(nextStatus!));
 		await expect(tab).toHaveAttribute('aria-selected', 'false');
 	}
@@ -518,11 +518,11 @@ test('closing returns a build to its audit opener across reordering and reload',
 	await content(page).getByRole('link', { name: 'Задание #902', exact: true }).click();
 	await expect(content(page).getByRole('heading', { name: /Opener test/ })).toBeVisible();
 	await page.getByRole('link', { name: 'Настройки', exact: true }).click();
-	await page.getByRole('tab', { name: /^Сборка #902/ }).click();
-	await page.getByRole('tab', { name: /^Сборка #902/ }).press('Alt+ArrowRight');
+	await page.getByRole('tab', { name: /^Сборка Opener test #902/ }).click();
+	await page.getByRole('tab', { name: /^Сборка Opener test #902/ }).press('Alt+ArrowRight');
 	await page.reload();
 	await expect(content(page).getByRole('heading', { name: /Opener test/ })).toBeVisible();
-	await page.getByRole('button', { name: 'Закрыть: Сборка #902', exact: true }).click();
+	await page.getByRole('button', { name: 'Закрыть: Сборка Opener test #902', exact: true }).click();
 	await expect(page.getByRole('tab', { name: 'Журнал действий', exact: true })).toHaveAttribute('aria-selected', 'true');
 	await expect(content(page).getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
 });
@@ -547,4 +547,43 @@ test('close control stays an icon without a button surface in either theme', asy
 		await expect(close).toHaveCSS('outline-style', 'solid');
 		await page.screenshot({ path: testInfo.outputPath(`tab-close-${theme}.png`) });
 	}
+});
+
+test('only ordinary tabs scroll and fixed overflow stays accessible in both themes', async ({ page }) => {
+	await login(page);
+	await page.evaluate(() =>
+		localStorage.setItem(
+			'builder_tabs_1',
+			JSON.stringify({
+				tabs: Array.from({ length: 18 }, (_, index) => ({ path: `/projects/${index + 1}/edit`, pinned: index < 6 })),
+				active: '/builds',
+			})
+		)
+	);
+	await page.goto('/');
+	const ordinary = page.locator('.workspace-tabs-ordinary');
+	for (const width of [1280, 390]) {
+		await page.setViewportSize({ width, height: 844 });
+		for (const dark of [false, true]) {
+			await page.evaluate((value) => document.documentElement.classList.toggle('dark', value), dark);
+			const root = page.getByRole('tab', { name: 'Сборки', exact: true });
+			const fixed = page.locator('.workspace-tabs-fixed');
+			const before = await fixed.boundingBox();
+			await ordinary.evaluate((el) => {
+				el.scrollLeft = el.scrollWidth;
+			});
+			expect(await ordinary.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+			await expect(root).toBeVisible();
+			expect((await fixed.boundingBox())!.x).toBe(before!.x);
+			expect(await fixed.evaluate((el) => el.scrollLeft)).toBe(0);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+			await page.screenshot({ path: `test-results/tabs-${width}-${dark ? 'dark' : 'light'}.png` });
+		}
+	}
+	await page.getByRole('button', { name: 'Другие закреплённые вкладки' }).click();
+	await expect(page.getByRole('menuitem', { name: 'Настройки проекта #6', exact: true })).toBeVisible();
+	await page.getByRole('menu').press('Escape');
+	await page.getByRole('tab', { name: 'Сборки', exact: true }).press('End');
+	await expect(page).toHaveURL(/projects\/18\/edit$/);
+	expect(await ordinary.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
 });

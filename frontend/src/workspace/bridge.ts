@@ -7,6 +7,7 @@ export type WorkspaceRequest =
 	| { type: 'ready'; path: string }
 	| { type: 'navigate' | 'saved'; path: string }
 	| { type: 'dirty'; dirty: boolean }
+	| { type: 'project-title'; path: string; projectId: number; name: string }
 	| { type: 'build-status'; buildId: number; status: BuildTabStatus };
 export type WorkspaceCommand = { type: 'navigate'; path: string } | { type: 'release' | 'logout' | 'reload' | 'discard' | 'activate' } | { type: 'theme'; dark: boolean };
 
@@ -50,6 +51,19 @@ export function isWorkspaceRequest(value: unknown): value is WorkspaceRequest {
 		case 'navigate':
 		case 'saved':
 			return 'path' in value && typeof value.path === 'string' && value.path.length <= 8192;
+		case 'project-title':
+			return (
+				'path' in value &&
+				typeof value.path === 'string' &&
+				value.path.length <= 8192 &&
+				'projectId' in value &&
+				Number.isSafeInteger(value.projectId) &&
+				Number(value.projectId) > 0 &&
+				'name' in value &&
+				typeof value.name === 'string' &&
+				value.name.trim().length > 0 &&
+				value.name.length <= 4096
+			);
 		case 'build-status':
 			return (
 				'buildId' in value && Number.isSafeInteger(value.buildId) && Number(value.buildId) > 0 && 'status' in value && buildTabStatuses.some((status) => status === value.status)
