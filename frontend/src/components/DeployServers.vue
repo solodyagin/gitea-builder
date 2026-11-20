@@ -1,11 +1,20 @@
 <script setup lang="ts">
-	import { onBeforeUnmount, onMounted, ref } from 'vue';
+	// --- External ---
+	import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 	import { ElMessage, ElMessageBox } from 'element-plus';
+
+	// --- Common ---
 	import { http, errorText } from '@/api';
-	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
+
+	// --- Types ---
 	import type { DeployServer } from '@/types';
-	import AppIcon from '@/components/AppIcon.vue';
+
+	// --- Stores and composables ---
+	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
 	import { useUnsavedChanges } from '@/composables/unsavedChanges';
+
+	// --- Components ---
+	import AppIcon from '@/components/AppIcon.vue';
 
 	const servers = ref<DeployServer[]>([]);
 	const dialog = ref(false);
@@ -14,8 +23,13 @@
 	const editing = ref<number | null>(null);
 	const clearToken = ref(false);
 
+	const checking = ref<string | null>(null);
+	let checkController: AbortController | undefined;
 	let loadController: AbortController | undefined;
-	onBeforeUnmount(() => loadController?.abort());
+	onBeforeUnmount(() => {
+		loadController?.abort();
+		cancelCheck();
+	});
 
 	/** Создаёт начальные настройки SSH- или S3-сервера без секретов. */
 	const defaults = () => ({
@@ -41,6 +55,50 @@
 		() => dialog.value
 	);
 
+	/** Отменяет проверку и исключает обработку её запоздавшего результата. */
+	function cancelCheck() {
+		checkController?.abort();
+		checkController = undefined;
+		checking.value = null;
+	}
+
+	watch(
+		() => [dialog.value, form.value.kind, form.value.host, form.value.port, form.value.user, form.value.ssh_key, form.value.host_key],
+		() => {
+			if (checking.value === 'form') cancelCheck();
+		},
+		{ flush: 'sync' }
+	);
+
+	/** Проверяет текущие SSH-параметры формы или сохранённый сервер без сохранения. */
+	async function testConnection(server?: DeployServer) {
+		if (checking.value !== null || busy.value) return;
+		const controller = new AbortController();
+		checkController = controller;
+		checking.value = server ? String(server.id) : 'form';
+		const serverID = server?.id ?? editing.value;
+		const data = server
+			? {}
+			: {
+					host: form.value.host,
+					port: form.value.port,
+					user: form.value.user,
+					ssh_key: form.value.ssh_key,
+					host_key: form.value.host_key,
+				};
+		try {
+			await http.post(serverID ? `/deploy-servers/${serverID}/test` : '/deploy-servers/test', data, { signal: controller.signal });
+			if (checkController === controller && !controller.signal.aborted) ElMessage.success('SSH-соединение установлено');
+		} catch (failure) {
+			if (checkController === controller && !controller.signal.aborted) ElMessage.error(errorText(failure));
+		} finally {
+			if (checkController === controller) {
+				checking.value = null;
+				checkController = undefined;
+			}
+		}
+	}
+
 	/** Загружает доступные серверы деплоя. */
 	async function load() {
 		loadController?.abort();
@@ -59,6 +117,7 @@
 
 	/** Открывает форму сервера, оставляя поля сохранённых секретов пустыми. */
 	function edit(s?: DeployServer) {
+		cancelCheck();
 		clearToken.value = false;
 		editing.value = s?.id ?? null;
 		form.value = s
@@ -84,6 +143,7 @@
 
 	/** Сохраняет сервер и очищает секреты формы после успешного запроса. */
 	async function save() {
+		cancelCheck();
 		busy.value = true;
 		try {
 			const data = {
@@ -138,11 +198,20 @@
 				<template #default="{ row }">{{ row.allow_personal_projects ? 'Общие и личные проекты' : 'Общие проекты' }}</template>
 			</ElTableColumn>
 			<!-- @vue-generic {DeployServer} -->
-			<ElTableColumn label="Действия" width="280">
+			<ElTableColumn label="Действия" width="180">
 				<template #default="{ row }">
 					<div class="actions">
-						<ElButton @click="edit(row)"><AppIcon name="edit" /> Изменить</ElButton>
-						<ElButton type="danger" text @click="remove(row)"><AppIcon name="trash" /> Удалить</ElButton>
+						<ElTooltip v-if="row.kind !== 's3'" content="Проверить соединение">
+							<ElButton aria-label="Проверить соединение" :loading="checking === String(row.id)" :disabled="checking !== null" @click="testConnection(row)"
+								><AppIcon name="plug"
+							/></ElButton>
+						</ElTooltip>
+						<ElTooltip content="Изменить"
+							><ElButton aria-label="Изменить" @click="edit(row)"><AppIcon name="edit" /></ElButton
+						></ElTooltip>
+						<ElTooltip content="Удалить"
+							><ElButton type="danger" text aria-label="Удалить" @click="remove(row)"><AppIcon name="trash" /></ElButton
+						></ElTooltip>
 					</div>
 				</template>
 			</ElTableColumn>
@@ -217,7 +286,23 @@
 				проектах.
 			</p>
 
-			<ElButton native-type="submit" type="primary" :loading="busy">Сохранить сервер</ElButton>
+			<div class="actions deploy-server-form-actions">
+				<ElButton v-if="form.kind === 'ssh'" :loading="checking === 'form'" :disabled="checking !== null || busy" @click="testConnection()"
+					><AppIcon name="plug" /> Проверить соединение</ElButton
+				>
+				<ElButton native-type="submit" type="primary" :loading="busy">Сохранить сервер</ElButton>
+			</div>
 		</ElForm>
 	</ElDialog>
 </template>
+
+<style scoped lang="scss">
+	.deploy-server-form-actions {
+		flex-wrap: wrap;
+		gap: 12px;
+
+		.el-button + .el-button {
+			margin-left: 0;
+		}
+	}
+</style>

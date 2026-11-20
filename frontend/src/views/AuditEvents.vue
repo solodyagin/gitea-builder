@@ -12,6 +12,7 @@
 		'project.create': 'Создание проекта',
 		'project.update': 'Изменение проекта',
 		'project.delete': 'Удаление проекта',
+		'deploy_server.test': 'Проверка SSH-соединения',
 		'deploy_server.create': 'Создание сервера',
 		'deploy_server.update': 'Изменение сервера',
 		'deploy_server.delete': 'Удаление сервера',

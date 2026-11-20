@@ -42,6 +42,7 @@ declare module 'vue' {
     ElTable: typeof import('element-plus/es')['ElTable']
     ElTableColumn: typeof import('element-plus/es')['ElTableColumn']
     ElTag: typeof import('element-plus/es')['ElTag']
+    ElTooltip: typeof import('element-plus/es')['ElTooltip']
     ElUpload: typeof import('element-plus/es')['ElUpload']
     EnvironmentsEditor: typeof import('./src/components/EnvironmentsEditor.vue')['default']
     HealthCheckEditor: typeof import('./src/components/HealthCheckEditor.vue')['default']

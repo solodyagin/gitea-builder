@@ -313,3 +313,49 @@ func TestCatalogServerPinnedHostKey(t *testing.T) {
 		t.Fatal("catalog server ignored missing known_hosts")
 	}
 }
+
+func TestConnectionCheck(t *testing.T) {
+	client, project := fixture(t)
+	if err := client.TestConnection(context.Background(), project); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := client.TestConnection(ctx, project); err == nil {
+		t.Fatal("cancellation ignored")
+	}
+}
+
+func TestConnectionCheckHandshakeDeadline(t *testing.T) {
+	client, project := fixture(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		socket, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer socket.Close()
+		io.Copy(io.Discard, socket)
+	}()
+	project.DeployHost = "127.0.0.1"
+	project.DeployPort = listener.Addr().(*net.TCPAddr).Port
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := client.TestConnection(ctx, project); err == nil {
+		t.Fatal("hanging handshake accepted")
+	}
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+		t.Fatal("connection not closed after deadline")
+	}
+	if ctx.Err() != context.DeadlineExceeded {
+		t.Fatal(ctx.Err())
+	}
+}

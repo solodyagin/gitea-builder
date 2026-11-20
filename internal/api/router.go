@@ -126,6 +126,8 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	api.PATCH("/users/:id", role("admin"), serverAPI.updateUser)
 	api.DELETE("/users/:id", role("admin"), serverAPI.deleteUser)
 	api.GET("/deploy-servers", serverAPI.deployServers)
+	api.POST("/deploy-servers/test", role("admin"), serverAPI.testDeployServer)
+	api.POST("/deploy-servers/:id/test", role("admin"), serverAPI.testDeployServer)
 	api.POST("/deploy-servers", role("admin"), serverAPI.saveDeployServer)
 	api.PATCH("/deploy-servers/:id", role("admin"), serverAPI.saveDeployServer)
 	api.DELETE("/deploy-servers/:id", role("admin"), serverAPI.deleteDeployServer)

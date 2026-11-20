@@ -34,6 +34,7 @@
 		faPenToSquare,
 		faTrash,
 		faBroom,
+		faPlug,
 	} from '@fortawesome/free-solid-svg-icons';
 
 	const icons = {
@@ -70,6 +71,7 @@
 		edit: faPenToSquare,
 		trash: faTrash,
 		broom: faBroom,
+		plug: faPlug,
 	};
 
 	defineProps<{ name: keyof typeof icons }>();

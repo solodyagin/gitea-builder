@@ -15,6 +15,8 @@ import (
 type auditOperation struct{ action, resource string }
 
 var auditOperations = map[string]auditOperation{
+	"POST /api/deploy-servers/test":             {"deploy_server.test", "deploy_server"},
+	"POST /api/deploy-servers/:id/test":         {"deploy_server.test", "deploy_server"},
 	"DELETE /api/projects/:id/cache":            {"project.cache.clear", "project"},
 	"PUT /api/projects/:id/notifications":       {"notification.update", "project"},
 	"POST /api/projects/:id/notifications/test": {"notification.test", "project"},

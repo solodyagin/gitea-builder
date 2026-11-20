@@ -289,3 +289,12 @@ func (writer lockedWriter) Write(data []byte) (int, error) {
 	defer writer.mu.Unlock()
 	return writer.output.Write(data)
 }
+
+// TestConnection однократно проверяет SSH-вход без команд и закрывает соединение.
+func (deployer *Client) TestConnection(ctx context.Context, project storage.Project) error {
+	client, err := deployer.dial(ctx, project)
+	if err != nil {
+		return err
+	}
+	return client.Close()
+}
