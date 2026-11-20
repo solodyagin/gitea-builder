@@ -74,7 +74,9 @@
 					<ElFormItem label="Новый пароль (не менее 12 символов)">
 						<ElInput v-model="password" type="password" show-password autocomplete="new-password" minlength="12" />
 					</ElFormItem>
-					<ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="key" /> Сменить пароль </ElButton>
+					<ElTooltip content="Сменить пароль" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						><ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="key" /> Сменить пароль </ElButton></ElTooltip
+					>
 				</ElForm>
 			</div>
 

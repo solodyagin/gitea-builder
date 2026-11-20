@@ -101,7 +101,9 @@
 				<h1>Журнал входов</h1>
 				<p class="muted">Входы, выходы и неудачные попытки пользователей. Время указано в вашем часовом поясе.</p>
 			</div>
-			<ElButton @click="load()"><AppIcon name="refresh" /> Обновить</ElButton>
+			<ElTooltip content="Обновить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				><ElButton @click="load()"><AppIcon name="refresh" /> Обновить</ElButton></ElTooltip
+			>
 		</div>
 		<ElConfigProvider :locale="ru">
 			<ElForm label-position="top" class="audit-filters" @submit.prevent="search">
@@ -127,8 +129,12 @@
 					<ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable />
 				</ElFormItem>
 				<ElFormItem class="audit-filter-actions">
-					<ElButton native-type="submit" type="primary"><AppIcon name="search" /> Найти</ElButton>
-					<ElButton @click="reset"><AppIcon name="broom" /> Сбросить</ElButton>
+					<ElTooltip content="Применить фильтры журнала" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						><ElButton native-type="submit" type="primary"><AppIcon name="search" /> Найти</ElButton></ElTooltip
+					>
+					<ElTooltip content="Сбросить фильтры журнала" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						><ElButton @click="reset"><AppIcon name="broom" /> Сбросить</ElButton></ElTooltip
+					>
 				</ElFormItem>
 			</ElForm>
 		</ElConfigProvider>
@@ -177,7 +183,9 @@
 		</ElTable>
 		<p v-if="busy" role="status">Загрузка…</p>
 		<div v-if="cursor || error" class="load-more">
-			<ElButton :loading="busy" @click="load(!!cursor)"><AppIcon name="refresh" /> {{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton>
+			<ElTooltip :content="error ? 'Повторить' : 'Загрузить ещё'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				><ElButton :loading="busy" @click="load(!!cursor)"><AppIcon name="refresh" /> {{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton></ElTooltip
+			>
 		</div>
 	</section>
 </template>

@@ -70,7 +70,9 @@
 					<h1>Проекты</h1>
 					<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
 				</div>
-				<ElButton v-if="auth.canCreateProjects" type="primary" size="large" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton>
+				<ElTooltip v-if="auth.canCreateProjects" content="Добавить проект" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton type="primary" size="large" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton></ElTooltip
+				>
 			</div>
 		</template>
 		<ElAlert v-if="error" :title="error" type="error" />
@@ -78,7 +80,9 @@
 			<span class="empty-icon"><AppIcon name="dataset" /></span>
 			<h2>Подключите первый репозиторий</h2>
 			<p>Создайте проект, затем добавьте вебхук в настройках Gitea.</p>
-			<ElButton v-if="auth.canCreateProjects" type="primary" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton>
+			<ElTooltip v-if="auth.canCreateProjects" content="Добавить проект" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				><ElButton type="primary" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton></ElTooltip
+			>
 		</div>
 		<div class="project-grid">
 			<article v-for="p in projects" :key="p.id" class="project-card">
@@ -111,9 +115,13 @@
 					<p>Gitea → Settings → Webhooks → Gitea. Выберите POST, application/json и событие Push; укажите секрет проекта.</p>
 				</div>
 				<footer v-if="auth.canManage(p)">
-					<ElButton @click="$router.push(`/projects/${p.id}/notifications`)"><AppIcon name="bell" /> Уведомления</ElButton
-					><ElButton @click="$router.push(`/projects/${p.id}/edit`)"><AppIcon name="settings" /> Настроить</ElButton
-					><ElButton type="danger" text @click="remove(p)"><AppIcon name="trash" /> Удалить</ElButton>
+					<ElTooltip content="Уведомления" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						><ElButton @click="$router.push(`/projects/${p.id}/notifications`)"><AppIcon name="bell" /> Уведомления</ElButton></ElTooltip
+					><ElTooltip content="Настроить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						><ElButton @click="$router.push(`/projects/${p.id}/edit`)"><AppIcon name="settings" /> Настроить</ElButton></ElTooltip
+					><ElTooltip content="Удалить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						><ElButton type="danger" text @click="remove(p)"><AppIcon name="trash" /> Удалить</ElButton></ElTooltip
+					>
 				</footer>
 			</article>
 		</div>

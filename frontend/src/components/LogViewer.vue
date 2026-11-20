@@ -195,8 +195,12 @@
 				<span v-if="live" class="log-live"><AppIcon name="circle" />LIVE</span>
 			</span>
 			<div>
-				<ElButton size="small" @click="copy"><AppIcon name="copy" /> Копировать</ElButton>
-				<ElButton size="small" @click="download"><AppIcon name="download" /> Скачать</ElButton>
+				<ElTooltip content="Копировать журнал в буфер обмена" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton size="small" @click="copy"><AppIcon name="copy" /> Копировать</ElButton></ElTooltip
+				>
+				<ElTooltip content="Скачать журнал" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton size="small" @click="download"><AppIcon name="download" /> Скачать</ElButton></ElTooltip
+				>
 			</div>
 		</header>
 		<ElInput ref="searchInput" v-model="query" placeholder="Поиск по логу" clearable />
@@ -216,7 +220,9 @@
 			<span
 				>{{ lines.length }} строк <span v-if="query">· найдено {{ filtered.length }}</span>
 			</span>
-			<ElButton class="text-button" @click="resumeScroll"><AppIcon :name="follow ? 'check' : 'down'" /> {{ follow ? 'Автопрокрутка' : 'Прокрутить вниз' }}</ElButton>
+			<ElTooltip :content="follow ? 'Автопрокрутка' : 'Прокрутить вниз'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				><ElButton class="text-button" @click="resumeScroll"><AppIcon :name="follow ? 'check' : 'down'" /> {{ follow ? 'Автопрокрутка' : 'Прокрутить вниз' }}</ElButton></ElTooltip
+			>
 		</footer>
 	</div>
 </template>

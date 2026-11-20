@@ -148,7 +148,9 @@
 	<RouterView v-if="route.path === '/login'" />
 	<div v-else-if="childMode" class="workspace-child">
 		<div v-if="route.meta.detached" class="workspace-window-toolbar">
-			<ElButton v-if="managed" :loading="returning" @click="returnToWorkspace"><AppIcon name="left" /> Вернуть во вкладки</ElButton>
+			<ElTooltip v-if="managed" content="Вернуть во вкладки" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				><ElButton :loading="returning" @click="returnToWorkspace"><AppIcon name="left" /> Вернуть во вкладки</ElButton></ElTooltip
+			>
 			<RouterLink v-else to="/builds" target="_blank" rel="noopener">Открыть Gitea Builder</RouterLink>
 		</div>
 		<RouterView />
@@ -175,9 +177,9 @@
 					<strong>{{ auth.user?.username }}</strong
 					><small>{{ auth.user?.role }}</small>
 				</div>
-				<ElButton :disabled="loggingOut" class="icon-button" title="Выйти" aria-label="Выйти" @click="logout">
-					<AppIcon name="logout" />
-				</ElButton>
+				<ElTooltip content="Выйти" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton :disabled="loggingOut" class="icon-button" aria-label="Выйти" @click="logout"> <AppIcon name="logout" /> </ElButton
+				></ElTooltip>
 				<span class="version">SELF-HOSTED · {{ version || 'Версия недоступна' }}</span>
 			</div>
 		</aside>

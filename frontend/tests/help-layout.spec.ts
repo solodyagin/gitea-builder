@@ -40,6 +40,10 @@ for (const theme of ['light', 'dark']) {
 			expect(await header.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 		}
 		const toggle = workspace(page).getByRole('button', { name: /Статьи и разделы/ });
+		await toggle.focus();
+		await expect(workspace(page).getByRole('tooltip', { name: 'Статьи и разделы', exact: true })).toBeVisible();
+		await expect(toggle).toHaveAttribute('aria-controls', 'help-sections');
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 		await toggle.click();
 		await expect(workspace(page).locator('.page-layout-aside')).toHaveCSS('position', 'static');
 		await expect(workspace(page).locator('.page-header')).toHaveCSS('position', 'sticky');

@@ -94,8 +94,12 @@
 			<ElAlert v-if="report.last_error" title="Последняя очистка завершилась с ошибкой. Проверьте доступ к хранилищу и повторите предпросмотр." type="warning" :closable="false" />
 			<p class="muted">Копии неудачного восстановления не очищаются автоматически. История сборок и релизов остаётся в БД.</p>
 		</template>
-		<ElButton :disabled="busy" @click="preview"><AppIcon name="search" /> Предпросмотр очистки</ElButton>
-		<ElButton v-if="report?.dry_run" :disabled="busy || (!report.artifact_sets && !report.log_sets)" @click="cleanup"><AppIcon name="broom" /> Выполнить очистку</ElButton>
+		<ElTooltip content="Предпросмотр очистки" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+			><ElButton :disabled="busy" @click="preview"><AppIcon name="search" /> Предпросмотр очистки</ElButton></ElTooltip
+		>
+		<ElTooltip v-if="report?.dry_run" content="Выполнить очистку" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+			><ElButton :disabled="busy || (!report.artifact_sets && !report.log_sets)" @click="cleanup"><AppIcon name="broom" /> Выполнить очистку</ElButton></ElTooltip
+		>
 	</div>
 </template>
 

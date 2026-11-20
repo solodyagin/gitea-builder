@@ -47,7 +47,10 @@
 		<img src="/favicon.svg" width="64" height="64" alt="" />
 		<h1 id="offline-title">Нет подключения</h1>
 		<p id="offline-description">Проверьте подключение к сети. Работа продолжится после его восстановления.</p>
-		<ElButton autofocus native-type="button" @click="retry"><AppIcon name="refresh" /> Повторить</ElButton>
+		<!-- Подсказка остаётся в верхнем слое нативного dialog. -->
+		<ElTooltip content="Повторить загрузку страницы" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400" :teleported="false"
+			><ElButton autofocus native-type="button" @click="retry"><AppIcon name="refresh" /> Повторить</ElButton></ElTooltip
+		>
 		<p class="hint">Повторная загрузка может удалить несохранённые изменения.</p>
 	</dialog>
 </template>

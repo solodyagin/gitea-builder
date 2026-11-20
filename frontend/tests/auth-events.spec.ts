@@ -25,7 +25,7 @@ test('administrator searches authentication events and sees logout', async ({ pa
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.screenshot({ path: 'test-results/auth-events-mobile.png', fullPage: true });
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.getByTitle('Выйти', { exact: true }).click();
+	await page.getByRole('button', { name: 'Выйти', exact: true }).click();
 	await page.getByRole('dialog', { name: 'Выход из аккаунта' }).getByRole('button', { name: 'Выйти', exact: true }).click();
 	await expect(page).toHaveURL(/login/);
 	const result = await request.get('/api/auth-events', { headers: { Authorization: `Bearer ${token}` } });

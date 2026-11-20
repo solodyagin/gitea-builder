@@ -14,20 +14,22 @@
 
 <template>
 	<div class="step-list">
-		<ElButton v-for="(s, i) in steps" :key="s.id" class="step-item" :class="{ selected: s.id === active }" @click="$emit('select', s)">
-			<span class="step-symbol" :class="s.status">
-				<AppIcon v-if="s.status === 'success'" name="check" />
-				<AppIcon v-else-if="s.status === 'failed'" name="close" />
-				<template v-else><AppIcon :name="s.status === 'running' ? 'spinner' : s.status === 'cancelled' ? 'cancelled' : 'clock'" /> {{ i + 1 }}</template>
-			</span>
-			<span>
-				<strong>{{ s.name }}</strong>
-				<small>
-					{{ s.status === 'running' ? 'В реальном времени' : duration(s.started_at, s.finished_at) }}
-					<template v-if="s.exit_code !== null"> · exit {{ s.exit_code }}</template>
-				</small>
-			</span>
-		</ElButton>
+		<ElTooltip v-for="(s, i) in steps" :key="s.id" :content="`Открыть журнал шага ${s.name}`" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+			><ElButton class="step-item" :class="{ selected: s.id === active }" @click="$emit('select', s)">
+				<span class="step-symbol" :class="s.status">
+					<AppIcon v-if="s.status === 'success'" name="check" />
+					<AppIcon v-else-if="s.status === 'failed'" name="close" />
+					<template v-else><AppIcon :name="s.status === 'running' ? 'spinner' : s.status === 'cancelled' ? 'cancelled' : 'clock'" /> {{ i + 1 }}</template>
+				</span>
+				<span>
+					<strong>{{ s.name }}</strong>
+					<small>
+						{{ s.status === 'running' ? 'В реальном времени' : duration(s.started_at, s.finished_at) }}
+						<template v-if="s.exit_code !== null"> · exit {{ s.exit_code }}</template>
+					</small>
+				</span>
+			</ElButton></ElTooltip
+		>
 	</div>
 </template>
 

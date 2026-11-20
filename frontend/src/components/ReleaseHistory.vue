@@ -157,11 +157,18 @@
 					</li>
 				</ul>
 			</details>
-			<ElButton v-if="auth.canManage(project) && release.status === 'success' && !release.artifacts_expired_at" :disabled="busy" @click="pin(release)"
-				><AppIcon name="pin" />
-				{{ release.pinned ? 'Снять закрепление' : 'Закрепить релиз' }}
-			</ElButton>
-			<ElButton
+			<ElTooltip
+				v-if="auth.canManage(project) && release.status === 'success' && !release.artifacts_expired_at"
+				:content="release.pinned ? 'Снять закрепление' : 'Закрепить релиз'"
+				:trigger="['hover', 'focus']"
+				:trigger-keys="[]"
+				:show-after="400"
+				><ElButton :disabled="busy" @click="pin(release)"
+					><AppIcon name="pin" />
+					{{ release.pinned ? 'Снять закрепление' : 'Закрепить релиз' }}
+				</ElButton></ElTooltip
+			>
+			<ElTooltip
 				v-if="
 					auth.canRun(project) &&
 					(release.environment !== 'production' || auth.canManage(project)) &&
@@ -169,20 +176,30 @@
 					release.status === 'success' &&
 					!release.artifacts_expired_at
 				"
-				:disabled="busy"
-				@click="rollback(release)"
-				><AppIcon name="left" />
-				Откатить к этому релизу
-			</ElButton>
-			<ElButton
+				content="Откатить к этому релизу"
+				:trigger="['hover', 'focus']"
+				:trigger-keys="[]"
+				:show-after="400"
+				><ElButton :disabled="busy" @click="rollback(release)"
+					><AppIcon name="left" />
+					Откатить к этому релизу
+				</ElButton></ElTooltip
+			>
+			<ElTooltip
 				v-if="auth.canManage(project) && project.environments && release.environment === 'staging' && release.status === 'success' && !release.artifacts_expired_at"
-				:disabled="busy"
-				@click="promote(release)"
-				><AppIcon name="up" />
-				Продвинуть в production
-			</ElButton>
+				content="Продвинуть в production"
+				:trigger="['hover', 'focus']"
+				:trigger-keys="[]"
+				:show-after="400"
+				><ElButton :disabled="busy" @click="promote(release)"
+					><AppIcon name="up" />
+					Продвинуть в production
+				</ElButton></ElTooltip
+			>
 		</div>
-		<ElButton v-if="cursor" @click="load(true)"><AppIcon name="down" /> Показать ещё </ElButton>
+		<ElTooltip v-if="cursor" content="Показать ещё" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+			><ElButton @click="load(true)"><AppIcon name="down" /> Показать ещё </ElButton></ElTooltip
+		>
 	</section>
 </template>
 

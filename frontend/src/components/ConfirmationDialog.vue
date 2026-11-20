@@ -38,8 +38,12 @@
 	>
 		<p class="confirmation-message"><AppIcon v-if="type === 'warning'" name="error" /> {{ message }}</p>
 		<template #footer>
-			<ElButton @click="settle('cancel')"><AppIcon name="close" /> {{ cancelButtonText }}</ElButton>
-			<ElButton ref="confirmButton" type="primary" @click="settle('confirm')"><AppIcon name="check" /> {{ confirmButtonText }}</ElButton>
+			<ElTooltip content="Отменить действие" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				><ElButton @click="settle('cancel')"><AppIcon name="close" /> {{ cancelButtonText }}</ElButton></ElTooltip
+			>
+			<ElTooltip content="Подтвердить действие" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				><ElButton ref="confirmButton" type="primary" @click="settle('confirm')"><AppIcon name="check" /> {{ confirmButtonText }}</ElButton></ElTooltip
+			>
 		</template>
 	</ElDialog>
 </template>

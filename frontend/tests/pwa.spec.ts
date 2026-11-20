@@ -33,6 +33,7 @@ test('connection screen blocks the background and preserves form input', async (
 	await context.setOffline(true);
 	await expect(page.getByRole('dialog')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Повторить' })).toBeFocused();
+	await expect(page.getByRole('dialog').getByRole('tooltip', { name: 'Повторить загрузку страницы', exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog')).toBeVisible();
 	await page.keyboard.press('Tab');

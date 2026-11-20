@@ -178,15 +178,21 @@
 					<ElSelect v-else v-model="rule.environment" :disabled="busy" aria-label="Окружение правила">
 						<ElOption label="staging" value="staging" /><ElOption label="production" value="production" />
 					</ElSelect>
-					<ElButton type="danger" text :disabled="busy" @click="rules.splice(index, 1)"><AppIcon name="trash" /> Удалить правило</ElButton>
+					<ElTooltip content="Удалить правило" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						><ElButton type="danger" text :disabled="busy" @click="rules.splice(index, 1)"><AppIcon name="trash" /> Удалить правило</ElButton></ElTooltip
+					>
 				</div>
 				<ElCheckboxGroup v-model="rule.events" :disabled="busy">
 					<ElCheckbox v-for="(label, event) in events" v-show="event !== 'notification.test'" :key="event" :value="event">{{ label }}</ElCheckbox>
 				</ElCheckboxGroup>
 			</div>
 			<div class="rule-controls">
-				<ElButton :disabled="busy || !channels.length || rules.length >= 20" @click="addRule"><AppIcon name="plus" /> Добавить правило</ElButton>
-				<ElButton type="primary" :loading="busy" @click="save"><AppIcon name="save" /> Сохранить правила</ElButton>
+				<ElTooltip content="Добавить правило" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton :disabled="busy || !channels.length || rules.length >= 20" @click="addRule"><AppIcon name="plus" /> Добавить правило</ElButton></ElTooltip
+				>
+				<ElTooltip content="Сохранить правила" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton type="primary" :loading="busy" @click="save"><AppIcon name="save" /> Сохранить правила</ElButton></ElTooltip
+				>
 			</div>
 			<h2>Проверка канала</h2>
 			<div class="rule-controls">
@@ -197,11 +203,15 @@
 				<ElSelect v-else v-model="testEnvironment" :disabled="busy" aria-label="Окружение теста">
 					<ElOption label="staging" value="staging" /><ElOption label="production" value="production" />
 				</ElSelect>
-				<ElButton :disabled="busy || !enabled || !testChannel" @click="sendTest"><AppIcon name="send" /> Отправить тест</ElButton>
+				<ElTooltip content="Отправить тест" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton :disabled="busy || !enabled || !testChannel" @click="sendTest"><AppIcon name="send" /> Отправить тест</ElButton></ElTooltip
+				>
 			</div>
 			<h2>История доставки</h2>
 			<p class="muted">Раскройте строку, чтобы увидеть попытки. Адреса получателей, подписи и тела ответов не отображаются.</p>
-			<ElButton :loading="historyBusy" @click="loadHistory()"><AppIcon name="refresh" /> Обновить историю</ElButton>
+			<ElTooltip content="Обновить историю" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				><ElButton :loading="historyBusy" @click="loadHistory()"><AppIcon name="refresh" /> Обновить историю</ElButton></ElTooltip
+			>
 			<div class="history-table">
 				<ElTable :data="items" row-key="id" empty-text="Уведомлений пока нет">
 					<ElTableColumn type="expand">
@@ -245,7 +255,9 @@
 					>
 				</ElTable>
 			</div>
-			<ElButton v-if="cursor" :loading="historyBusy" @click="loadHistory(true)"><AppIcon name="down" /> Загрузить ещё</ElButton>
+			<ElTooltip v-if="cursor" content="Загрузить ещё" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				><ElButton :loading="historyBusy" @click="loadHistory(true)"><AppIcon name="down" /> Загрузить ещё</ElButton></ElTooltip
+			>
 		</template>
 	</section>
 </template>

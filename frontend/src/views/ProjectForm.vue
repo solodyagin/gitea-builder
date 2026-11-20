@@ -299,8 +299,8 @@
 					<h1>{{ route.params.id ? 'Настройки проекта' : 'Новый проект' }}</h1>
 					<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
 				</div>
-				<ElButton v-if="!loading && authorized && ready" :form="formId" native-type="submit" type="primary" :loading="busy" :disabled="iconLoading"
-					><AppIcon name="save" /> Сохранить проект</ElButton
+				<ElTooltip v-if="!loading && authorized && ready" content="Сохранить проект" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton :form="formId" native-type="submit" type="primary" :loading="busy" :disabled="iconLoading"><AppIcon name="save" /> Сохранить проект</ElButton></ElTooltip
 				>
 			</div>
 		</template>
@@ -342,7 +342,9 @@
 						/></RouterLink>
 					</p>
 					<ElFormItem v-if="gitConfigured">
-						<ElButton native-type="button" @click="openGitDialog"><AppIcon name="key" /> Изменить Git credentials</ElButton>
+						<ElTooltip content="Изменить Git credentials" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+							><ElButton native-type="button" @click="openGitDialog"><AppIcon name="key" /> Изменить Git credentials</ElButton></ElTooltip
+						>
 					</ElFormItem>
 					<template v-else>
 						<ElRow :gutter="16">
@@ -364,7 +366,9 @@
 					<ElFormItem :label="`Секрет вебхука ${form.id ? '(пусто — сохранить прежний)' : ''}`">
 						<div class="webhook-secret-field">
 							<ElInput v-model="form.webhook_secret" show-password type="password" />
-							<ElButton native-type="button" @click="secret"><AppIcon name="plus" /> Создать</ElButton>
+							<ElTooltip content="Создать случайный секрет вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+								><ElButton native-type="button" @click="secret"><AppIcon name="plus" /> Создать</ElButton></ElTooltip
+							>
 						</div>
 					</ElFormItem>
 				</div>
@@ -378,15 +382,19 @@
 					<template v-if="project">
 						<h3>Кэш сборки</h3>
 						<p class="muted">Кэш зависимостей хранится отдельно для каждого проекта. Включением управляет администратор сервера.</p>
-						<ElButton native-type="button" :loading="clearingCache" :disabled="clearingCache" data-testid="clear-build-cache" @click="clearCache"
-							><AppIcon name="broom" /> Очистить кэш</ElButton
+						<ElTooltip content="Очистить кэш" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+							><ElButton native-type="button" :loading="clearingCache" :disabled="clearingCache" data-testid="clear-build-cache" @click="clearCache"
+								><AppIcon name="broom" /> Очистить кэш</ElButton
+							></ElTooltip
 						>
 						<ElAlert v-if="cacheError" :title="cacheError" type="error" />
 						<p v-if="cacheMessage" role="status">{{ cacheMessage }}</p>
 					</template>
 					<h3>Go-модули</h3>
 					<ElFormItem>
-						<ElButton native-type="button" @click="openGoDialog"><AppIcon name="settings" /> Настроить Go-модули</ElButton>
+						<ElTooltip content="Настроить Go-модули" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+							><ElButton native-type="button" @click="openGoDialog"><AppIcon name="settings" /> Настроить Go-модули</ElButton></ElTooltip
+						>
 					</ElFormItem>
 					<p class="muted">{{ goStatus }}</p>
 				</div>
@@ -495,8 +503,12 @@
 					>
 				</ElFormItem>
 				<p class="muted">Изменения отправляются на сервер кнопкой «Сохранить проект».</p>
-				<ElButton native-type="button" @click="gitDialog = false"><AppIcon name="close" /> Отмена</ElButton>
-				<ElButton native-type="submit" type="primary"><AppIcon name="check" /> Применить</ElButton>
+				<ElTooltip content="Закрыть диалог без применения изменений" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton native-type="button" @click="gitDialog = false"><AppIcon name="close" /> Отмена</ElButton></ElTooltip
+				>
+				<ElTooltip content="Применить настройки к форме проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton native-type="submit" type="primary"><AppIcon name="check" /> Применить</ElButton></ElTooltip
+				>
 			</ElForm>
 		</ElDialog>
 		<ElDialog v-model="goDialog" title="Go-модули" width="min(560px, calc(100vw - 32px))" destroy-on-close>
@@ -513,8 +525,12 @@
 				</ElFormItem>
 				<p class="muted">GONOPROXY загружает модули напрямую из Git. Для закрытого прокси укажите none; none также отключает унаследованные шаблоны GONOSUMDB.</p>
 				<p class="muted">Изменения отправляются на сервер кнопкой «Сохранить проект».</p>
-				<ElButton native-type="button" @click="goDialog = false"><AppIcon name="close" /> Отмена</ElButton>
-				<ElButton native-type="submit" type="primary"><AppIcon name="check" /> Применить</ElButton>
+				<ElTooltip content="Закрыть диалог без применения изменений" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton native-type="button" @click="goDialog = false"><AppIcon name="close" /> Отмена</ElButton></ElTooltip
+				>
+				<ElTooltip content="Применить настройки к форме проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton native-type="submit" type="primary"><AppIcon name="check" /> Применить</ElButton></ElTooltip
+				>
 			</ElForm>
 		</ElDialog>
 	</PageLayout>

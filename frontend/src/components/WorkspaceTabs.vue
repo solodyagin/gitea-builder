@@ -593,7 +593,7 @@
 					"
 					@dragend="dragging = ''"
 				>
-					<ElTooltip :content="tabDescription(tab)" :trigger="['hover', 'focus']" :show-after="400">
+					<ElTooltip :content="tabDescription(tab)" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
 						<ElButton
 							:id="`tab-${tab.id}`"
 							:ref="
@@ -622,18 +622,23 @@
 							><span v-if="buildStatuses.has(tab.id)" class="sr-only"> — {{ statusNames[buildStatuses.get(tab.id)!] }}</span>
 						</ElButton>
 					</ElTooltip>
-					<ElTooltip v-if="!tab.root && !tab.pinned" content="Закрыть" :trigger="['hover', 'focus']" :show-after="400">
+					<ElTooltip v-if="!tab.root && !tab.pinned" content="Закрыть" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
 						<ElButton link class="workspace-action" :aria-label="`Закрыть: ${tab.title}`" @click="close(tab)"><AppIcon name="close" /></ElButton>
 					</ElTooltip>
 				</div>
-				<ElDropdown v-if="index === 0 && overflowTabs.length" trigger="click" @command="(path: string) => open(path)">
-					<ElButton class="workspace-overflow" aria-label="Другие закреплённые вкладки"><AppIcon name="more" /></ElButton>
-					<template #dropdown
-						><ElDropdownMenu>
-							<ElDropdownItem v-for="tab in overflowTabs" :key="tab.id" :command="tab.path" @contextmenu.prevent="showMenu($event, tab)">{{ tab.title }}</ElDropdownItem>
-						</ElDropdownMenu></template
-					>
-				</ElDropdown>
+				<!-- Подсказка на обёртке сохраняет ARIA-атрибуты кнопки выпадающего меню. -->
+				<ElTooltip v-if="index === 0 && overflowTabs.length" content="Другие закреплённые вкладки" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+					<span class="workspace-overflow-trigger">
+						<ElDropdown trigger="click" @command="(path: string) => open(path)">
+							<ElButton class="workspace-overflow" aria-label="Другие закреплённые вкладки"><AppIcon name="more" /></ElButton>
+							<template #dropdown
+								><ElDropdownMenu>
+									<ElDropdownItem v-for="tab in overflowTabs" :key="tab.id" :command="tab.path" @contextmenu.prevent="showMenu($event, tab)">{{ tab.title }}</ElDropdownItem>
+								</ElDropdownMenu></template
+							>
+						</ElDropdown>
+					</span>
+				</ElTooltip>
 			</div>
 		</div>
 		<span ref="menuAnchor" class="workspace-menu-anchor" :style="menuPosition" aria-hidden="true" />
@@ -747,6 +752,10 @@
 	}
 	.workspace-label {
 		display: inline-block;
+	}
+	.workspace-overflow-trigger {
+		display: inline-flex;
+		flex-shrink: 0;
 	}
 	.workspace-overflow {
 		width: 36px;
