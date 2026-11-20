@@ -6,8 +6,7 @@ import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 import DeployTargetsEditor from '@/components/DeployTargetsEditor.vue';
 import type { DeployTarget } from '@/types';
 
-vi.mock('element-plus/es/components/card/style/css', () => ({}));
-vi.mock('element-plus/es/components/collapse-transition/style/css', () => ({}));
+vi.mock('element-plus/es/components/tree/style/css', () => ({}));
 vi.mock('element-plus/es/components/input/style/css', () => ({}));
 vi.mock('element-plus/es/components/input-number/style/css', () => ({}));
 vi.mock('element-plus/es/components/form-item/style/css', () => ({}));
@@ -24,7 +23,7 @@ function target(): DeployTarget {
 }
 
 describe('deployment commands', () => {
-	it('keeps panel state and values with a target through collapse, reorder and removal', async () => {
+	it('selects the moved target, clones it and recovers from an empty tree', async () => {
 		const state = reactive({ targets: [target(), { ...target(), deploy_path: '/opt/second' }] });
 		const wrapper = mount(
 			defineComponent({
@@ -34,31 +33,22 @@ describe('deployment commands', () => {
 			}),
 			{ global: { stubs: { HealthCheckEditor: true, AppIcon: true } } }
 		);
-		const headers = () => wrapper.findAll('button[aria-expanded]');
-		expect(headers().map((header) => header.attributes('aria-expanded'))).toEqual(['false', 'false']);
-		await headers()[1]!.trigger('click');
-		await wrapper
-			.findAll('button')
-			.filter((button) => button.text().includes('Выше'))[1]!
-			.trigger('click');
-		expect(headers()[0]!.attributes('aria-expanded')).toBe('true');
-		expect(wrapper.findAll('.target-title')[0]!.text()).toContain('/opt/second');
-		await headers()[1]!.trigger('click');
-		expect(headers().map((header) => header.attributes('aria-expanded'))).toEqual(['true', 'true']);
-		await headers()[0]!.trigger('click');
-		await headers()[0]!.trigger('click');
+		const click = (name: string) =>
+			wrapper
+				.findAll('button')
+				.find((button) => button.text() === name)!
+				.trigger('click');
+		await wrapper.findAll('.el-tree-node__label')[1]!.trigger('click');
+		await click('Выше');
 		expect(state.targets[0]!.deploy_path).toBe('/opt/second');
-		await wrapper
-			.findAll('button')
-			.find((button) => button.text() === 'Удалить цель')!
-			.trigger('click');
-		expect(headers()[0]!.attributes('aria-expanded')).toBe('true');
-		await wrapper
-			.findAll('button')
-			.find((button) => button.text().includes('Добавить цель SSH'))!
-			.trigger('click');
-		expect(headers().map((header) => header.attributes('aria-expanded'))).toEqual(['true', 'true']);
-		expect(state.targets[1]!.artifact).toBe('myapp');
+		await click('Клонировать цель');
+		expect(state.targets[1]).toEqual(state.targets[0]);
+		await click('Удалить цель');
+		await click('Удалить цель');
+		await click('Удалить цель');
+		expect(wrapper.find('section').exists()).toBe(false);
+		await click('Добавить цель SSH');
+		expect(state.targets[0]!.artifact).toBe('myapp');
 		wrapper.unmount();
 	});
 
@@ -72,16 +62,17 @@ describe('deployment commands', () => {
 			}),
 			{ global: { stubs: { HealthCheckEditor: true, AppIcon: true } } }
 		);
-		const editors = wrapper.findAllComponents(DeployCommandsEditor);
-		expect(editors[0]!.getComponent(ElInputNumber).props('modelValue')).toBe(300);
-		const fields = editors[1]!.findAll('textarea');
+		await wrapper.findAll('.el-tree-node__label')[1]!.trigger('click');
+		const editor = wrapper.getComponent(DeployCommandsEditor);
+		expect(editor.getComponent(ElInputNumber).props('modelValue')).toBe(300);
+		const fields = editor.findAll('textarea');
 		await fields[0]!.setValue('prepare-second\nprintf done');
 		await fields[1]!.setValue('undo-second');
-		editors[1]!.getComponent(ElInputNumber).vm.$emit('update:modelValue', 900);
+		editor.getComponent(ElInputNumber).vm.$emit('update:modelValue', 900);
 		expect(state.targets[0]!.pre_start_command).toBeUndefined();
 		expect(state.targets[1]).toMatchObject({ pre_start_command: 'prepare-second\nprintf done', rollback_command: 'undo-second', command_timeout_seconds: 900 });
 		const moveUp = wrapper.findAll('button').filter((button) => button.text().includes('Выше'));
-		await moveUp[1]!.trigger('click');
+		await moveUp[0]!.trigger('click');
 		expect(state.targets[0]!.pre_start_command).toBe('prepare-second\nprintf done');
 		expect(state.targets[1]!.pre_start_command).toBeUndefined();
 		wrapper.unmount();
@@ -99,24 +90,19 @@ describe('deployment commands', () => {
 		);
 		expect(state.targets[0]!.haproxy).toBeUndefined();
 		expect(state.targets[0]!.haproxy_targets).toEqual([{ ...legacy, ignore_errors: false }]);
-		await wrapper.find('button[aria-expanded]').trigger('click');
-		await wrapper
-			.findAll('button')
-			.find((button) => button.text() === 'Добавить HAProxy')!
-			.trigger('click');
-		const sections = wrapper.findAll('.proxy-target');
-		expect(sections).toHaveLength(2);
-		const checkbox = sections[0]!.findAll('input[type="checkbox"]')[0]!;
-		await checkbox.setValue(true);
-		expect(state.targets[0]!.haproxy_targets!.map((proxy) => proxy.ignore_errors)).toEqual([true, false]);
-		await sections[1]!.findAll('input')[3]!.setValue('second');
-		expect(state.targets[0]!.haproxy_targets![1]!.server).toBe('second');
-		await sections[0]!
-			.findAll('button')
-			.find((button) => button.text() === 'Удалить HAProxy')!
-			.trigger('click');
-		expect(state.targets[0]!.haproxy_targets).toHaveLength(1);
-		expect(state.targets[0]!.haproxy_targets![0]!.server).toBe('second');
+		const click = (name: string) =>
+			wrapper
+				.findAll('button')
+				.find((button) => button.text() === name)!
+				.trigger('click');
+		await click('Клонировать цель');
+		await wrapper.findAll('.el-tree-node__label')[3]!.trigger('click');
+		await click('Клонировать HAProxy');
+		await wrapper.get('section input[type="checkbox"]').setValue(true);
+		expect(state.targets[1]!.haproxy_targets!.map((proxy) => proxy.ignore_errors)).toEqual([false, true]);
+		expect(state.targets[0]!.haproxy_targets).toEqual([{ ...legacy, ignore_errors: false }]);
+		await click('Удалить HAProxy');
+		expect(state.targets[1]!.haproxy_targets).toHaveLength(1);
 		wrapper.unmount();
 	});
 });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 	// --- External ---
-	import { computed, onBeforeUnmount, ref, watch } from 'vue';
+	import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
 	import { ElMessage } from 'element-plus';
 
@@ -19,6 +19,7 @@
 	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
 
 	// --- Components ---
+	import ServerOption from '@/components/ServerOption.vue';
 	import PageLayout from '@/components/PageLayout.vue';
 	import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 	import AppIcon from '@/components/AppIcon.vue';
@@ -141,6 +142,7 @@
 		() => form.value,
 		() => ready.value && authorized.value
 	);
+	const formId = useId();
 	const formRef = ref<FormInstance>();
 	const rules: FormRules = {
 		name: [{ required: true, message: 'Введите название проекта', trigger: 'blur' }],
@@ -153,7 +155,11 @@
 			form.value.deploy_server_id = value === '' ? null : value;
 		},
 	});
-	const isS3 = computed(() => servers.value.find((s) => s.id === form.value.deploy_server_id)?.kind === 's3');
+	function serverLabel(s: DeployServer) {
+		return s.kind === 's3' ? `${s.name} (S3: ${s.s3_bucket})` : `${s.name} (${s.user}@${s.host}:${s.port})`;
+	}
+	const selectedServer = computed(() => servers.value.find((s) => s.id === form.value.deploy_server_id));
+	const isS3 = computed(() => selectedServer.value?.kind === 's3');
 	const availableSSHServers = computed(() =>
 		servers.value.filter((server) => server.kind === 'ssh' && ((form.value.owner_id == null && auth.isAdmin) || server.allow_personal_projects))
 	);
@@ -293,12 +299,16 @@
 					<h1>{{ route.params.id ? 'Настройки проекта' : 'Новый проект' }}</h1>
 					<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
 				</div>
+				<ElButton v-if="!loading && authorized && ready" :form="formId" native-type="submit" type="primary" :loading="busy" :disabled="iconLoading"
+					><AppIcon name="save" /> Сохранить проект</ElButton
+				>
 			</div>
 		</template>
 		<ElAlert v-if="error" :title="error" type="error" />
 		<p v-if="loading" class="muted" role="status">Загрузка проекта…</p>
 		<ElForm
 			v-if="!loading && authorized && ready"
+			:id="formId"
 			ref="formRef"
 			:model="form"
 			:rules="rules"
@@ -308,7 +318,7 @@
 			@submit.prevent="save"
 			class="project-form"
 		>
-			<div class="project-form-columns">
+			<div class="project-form-columns" :class="{ 'has-targets': form.deploy_targets.length || form.environments }">
 				<div class="project-main-settings">
 					<ElFormItem v-if="auth.isAdmin && !form.id">
 						<ElCheckbox :model-value="form.owner_id == null" @update:model-value="form.owner_id = $event ? null : auth.user!.id"
@@ -412,10 +422,12 @@
 									<ElOption
 										v-for="s in servers.filter((s) => (form.owner_id == null && auth.isAdmin) || s.allow_personal_projects)"
 										:key="s.id"
-										:label="s.kind === 's3' ? `${s.name} (S3: ${s.s3_bucket})` : `${s.name} (${s.user}@${s.host}:${s.port})`"
+										:label="serverLabel(s)"
 										:value="s.id"
-									/>
+										><ServerOption :server="s" :label="serverLabel(s)"
+									/></ElOption>
 								</ElSelect>
+								<p v-if="selectedServer?.description" class="muted server-note">{{ selectedServer.description }}</p>
 							</ElFormItem>
 							<p v-if="isS3" class="muted">
 								Скопируйте результаты сборки в /artifacts. Все обычные файлы, подходящие под glob, будут загружены в bucket с указанным префиксом. Совпадающие ключи
@@ -465,9 +477,6 @@
 						</template>
 					</template>
 				</ElCard>
-			</div>
-			<div class="project-form-actions">
-				<ElButton native-type="submit" type="primary" :loading="busy" :disabled="iconLoading"><AppIcon name="save" /> Сохранить проект</ElButton>
 			</div>
 		</ElForm>
 		<ElDialog v-model="gitDialog" title="Git credentials" width="min(560px, calc(100vw - 32px))" destroy-on-close>
@@ -536,8 +545,14 @@
 	.project-deployment :deep(.el-card__header) h3 {
 		margin: 0;
 	}
-	.project-form-actions {
-		margin-top: 24px;
+	.server-note {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	@media (min-width: 1101px) {
+		.project-form-columns.has-targets {
+			grid-template-columns: minmax(0, 1fr) minmax(min(748px, 65%), 2fr);
+		}
 	}
 	@media (max-width: 1100px) {
 		.project-form-columns {

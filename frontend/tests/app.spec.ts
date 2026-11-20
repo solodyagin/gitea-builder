@@ -87,7 +87,7 @@ test('administrator creates a project owner and promotes them', async ({ page, b
 	await project.getByLabel('Название', { exact: true }).fill('Owner private project');
 	await project.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/private.git');
 	await project.getByRole('button', { name: 'Создать', exact: true }).click();
-	await project.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(owner).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(project).toBeHidden();
 	await expect(workspace(owner).getByText('Мой проект', { exact: true })).toBeVisible();
 
@@ -120,6 +120,7 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 	await workspace(page).getByRole('button', { name: 'Добавить назначение' }).click();
 	const dialog = workspace(page).getByRole('dialog');
 	await dialog.getByLabel('Название сервера', { exact: true }).fill('Browser deploy');
+	await dialog.getByLabel('Описание', { exact: true }).fill('Сервер приложения');
 	await dialog.getByLabel('SSH host', { exact: true }).fill('deploy.example.org');
 	await dialog.getByLabel('Приватный SSH-ключ (обязательно)', { exact: true }).fill(key);
 	await dialog.getByRole('button', { name: 'Сохранить сервер' }).click();
@@ -146,10 +147,11 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 	await workspace(page)
 		.getByRole('option', { name: /Browser deploy/ })
 		.click();
+	await expect(form.getByText('Сервер приложения', { exact: true })).toBeVisible();
 	await expect(form.getByLabel('Хост', { exact: true })).toHaveCount(0);
 	await form.getByLabel('Путь', { exact: true }).fill('/opt/app');
 	await form.getByLabel('Systemd-служба', { exact: true }).fill('app.service');
-	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(form).toBeHidden();
 	const projects = await request.get('/api/projects', {
 		headers: { Authorization: `Bearer ${token}` },
@@ -180,7 +182,7 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		.click();
 	await expect(form.getByLabel('Systemd-служба')).toHaveCount(0);
 	await form.getByLabel('Префикс объектов (можно пустой)').fill('site/');
-	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(form).toBeHidden();
 	await expect(workspace(page).getByRole('heading', { name: 'S3 website' })).toBeVisible();
 	await page.screenshot({ path: 'test-results/s3-project.png', fullPage: true });
@@ -213,7 +215,7 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		await form.getByRole('button', { name: 'Создать', exact: true }).click();
 		for (const instance of [3001, 3002]) {
 			await form.getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
-			const target = form.locator('.deploy-target').last();
+			const target = form.locator('.target-editor');
 			const serverSelect = target.getByRole('combobox').first();
 			await target.locator('.el-select').first().click();
 			// При закрытии предыдущего списка Element Plus ещё держит его в DOM для анимации.
@@ -221,13 +223,13 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 			await workspace(page).locator(`[id="${listboxID}"]`).getByRole('option', { name: 'Rolling SSH', exact: true }).click();
 			await target.getByLabel('Полный путь файла на сервере').fill(`/opt/myapp-${instance}`);
 			await target.getByLabel('Systemd-служба', { exact: true }).fill(`myapp@${instance}.service`);
-			await target.getByText('Переключать HAProxy MAINT/READY', { exact: true }).click();
+			await target.getByRole('button', { name: 'Добавить HAProxy' }).click();
 			await target.getByLabel('Backend', { exact: true }).fill('apps');
 			await target.getByLabel('Server', { exact: true }).fill(`myapp-${instance}`);
 		}
-		const lastTarget = form.locator('.deploy-target').last();
+		const lastTarget = form.locator('.target-editor');
 		await lastTarget.getByRole('button', { name: 'Добавить HAProxy', exact: true }).click();
-		const secondProxy = lastTarget.getByRole('region', { name: 'HAProxy 2', exact: true });
+		const secondProxy = lastTarget.getByRole('region', { name: /^HAProxy 2/ });
 		await secondProxy.getByLabel('Backend', { exact: true }).fill('other-apps');
 		await secondProxy.getByLabel('Server', { exact: true }).fill('other-instance');
 		await secondProxy.getByText('Игнорировать ошибки HAProxy', { exact: true }).click();
@@ -245,22 +247,19 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 			.locator('html')
 			.evaluate((root) => root.classList.remove('dark'));
 		await page.setViewportSize({ width: 1280, height: 720 });
-		await form.getByRole('button', { name: 'Сохранить проект' }).click();
+		await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 		await expect(form).toBeHidden();
 		const card = workspace(page).locator('.project-card').filter({ hasText: 'Rolling myapp' });
 		await expect(card).toContainText('2 целей (последовательно)');
 		await card.getByRole('button', { name: 'Настроить' }).click();
-		await expect(form.locator('.deploy-target')).toHaveCount(2);
-		await form.locator('.deploy-target').last().getByRole('button', { name: 'Развернуть цель 2', exact: true }).click();
-		await expect(
-			form.locator('.deploy-target').last().getByRole('region', { name: 'HAProxy 1', exact: true }).getByLabel('Игнорировать ошибки HAProxy', { exact: true })
-		).not.toBeChecked();
-		await expect(
-			form.locator('.deploy-target').last().getByRole('region', { name: 'HAProxy 2', exact: true }).getByLabel('Игнорировать ошибки HAProxy', { exact: true })
-		).toBeChecked();
-		await form.locator('.deploy-target').last().getByRole('button', { name: '↑ Выше' }).click();
-		await expect(form.locator('.deploy-target').first().getByLabel('Systemd-служба', { exact: true })).toHaveValue('myapp@3002.service');
-		await form.getByRole('button', { name: 'Сохранить проект' }).click();
+		await form.getByText(/^HAProxy 1 .*myapp-3002$/).click();
+		await expect(form.getByLabel('Игнорировать ошибки HAProxy')).not.toBeChecked();
+		await form.getByText(/^HAProxy 2 .*other-instance$/).click();
+		await expect(form.getByLabel('Игнорировать ошибки HAProxy')).toBeChecked();
+		await form.getByText(/^Цель 2 ·/).click();
+		await form.getByRole('button', { name: 'Выше' }).click();
+		await expect(form.getByLabel('Systemd-служба', { exact: true })).toHaveValue('myapp@3002.service');
+		await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 		await expect(form).toBeHidden();
 		const projects = await request.get('/api/projects', { headers });
 		const project = (await projects.json()).items.find((p: { name: string }) => p.name === 'Rolling myapp');

@@ -201,7 +201,7 @@ test('saving a project closes its editor and updates launch choices in the prese
 	await form.getByLabel('Название', { exact: true }).fill(name);
 	await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/workspace.git');
 	await form.getByRole('button', { name: 'Создать', exact: true }).click();
-	await form.getByRole('button', { name: 'Сохранить проект', exact: true }).click();
+	await content(page).getByRole('button', { name: 'Сохранить проект', exact: true }).click();
 	await expect(content(page).getByRole('heading', { name, exact: true })).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'Новый проект', exact: true })).toHaveCount(0);
 	await page.getByRole('tab', { name: 'Сборки', exact: true }).click();

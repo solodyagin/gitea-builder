@@ -60,7 +60,7 @@ test('project icons preview, persist and update old builds', async ({ page, requ
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 		await page.screenshot({ path: testInfo.outputPath(`project-icon-settings-${width}.png`), fullPage: true });
 	}
-	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(page).toHaveURL(/\/projects$/);
 	const card = workspace(page)
 		.locator('.project-card')
@@ -72,7 +72,7 @@ test('project icons preview, persist and update old builds', async ({ page, requ
 	await page.goto(`/projects/${project.id}/edit`);
 	await selectIcon(page, { name: 'replacement.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(images.jpeg.split(',')[1]!, 'base64') });
 	await expect(preview).toHaveAttribute('src', images.jpeg);
-	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(page).toHaveURL(/\/projects$/);
 	saved = await request.get(`/api/builds/${build.build_id}`, { headers });
 	const normalized = (await saved.json()).project.icon;
@@ -94,7 +94,7 @@ test('project icons preview, persist and update old builds', async ({ page, requ
 	await expect(preview).toHaveAttribute('src', normalized);
 	await form.getByRole('button', { name: 'Удалить иконку' }).click();
 	await expect(preview).toHaveCount(0);
-	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(page).toHaveURL(/\/projects$/);
 	await page.goto('/builds');
 	await expect(buildCard.locator('.project-icon img')).toHaveCount(0);

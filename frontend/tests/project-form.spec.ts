@@ -16,7 +16,7 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	page.on('request', (request) => {
 		if (/\/api\/projects(?:\/\d+)?$/.test(request.url()) && ['POST', 'PATCH'].includes(request.method())) saves++;
 	});
-	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(form.getByText('Введите название проекта', { exact: true })).toBeVisible();
 	await expect(form.getByText('Введите URL репозитория', { exact: true })).toBeVisible();
 	expect(saves).toBe(0);
@@ -37,7 +37,7 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await expect(form.getByLabel('Артефакт (относительно /artifacts)')).toHaveValue('myapp');
 	expect(saves).toBe(0);
 	await form.getByRole('button', { name: 'Удалить цель', exact: true }).click();
-	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(page).toHaveURL(/\/projects$/);
 
 	const token = await page.evaluate(() => localStorage.getItem('gb_access'));
@@ -115,7 +115,7 @@ test('build command editor highlights Bash, resizes and preserves the script', a
 		await page.reload();
 		await expect(editor).toBeVisible();
 		await expect(editor.locator('.bash-keyword').first()).toHaveCSS('color', theme === 'dark' ? 'rgb(212, 161, 255)' : 'rgb(133, 58, 194)');
-		for (const width of [1280, 390]) {
+		for (const width of [1800, 1280, 390]) {
 			await page.setViewportSize({ width, height: 900 });
 			await editor.scrollIntoViewIfNeeded();
 			expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -164,7 +164,7 @@ test('deployment commands persist and remain usable in both themes and viewport 
 		}, theme);
 		await page.reload();
 		await expect(prepare).toHaveValue('./app prepare\nprintf ready');
-		for (const width of [1280, 390]) {
+		for (const width of [1800, 1280, 390]) {
 			await page.setViewportSize({ width, height: 900 });
 			await prepare.scrollIntoViewIfNeeded();
 			await expect(prepare).toBeVisible();
@@ -192,7 +192,9 @@ test('compact settings dialogs and SSH panels support keyboard, themes and narro
 			},
 		})
 	);
-	await page.route('**/api/deploy-servers', (route) => route.fulfill({ json: { items: [{ id: 1, kind: 'ssh', name: 'Test SSH', allow_personal_projects: true }] } }));
+	await page.route('**/api/deploy-servers', (route) =>
+		route.fulfill({ json: { items: [{ id: 1, kind: 'ssh', name: 'Test SSH', description: 'Окружение\n<b>Production</b>', allow_personal_projects: true }] } })
+	);
 	await page.goto('/login');
 	await page.locator('input[autocomplete="username"]').fill('admin');
 	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
@@ -202,25 +204,27 @@ test('compact settings dialogs and SSH panels support keyboard, themes and narro
 	const content = workspace(page);
 	const goButton = content.getByRole('button', { name: 'Настроить Go-модули', exact: true });
 	const gitButton = content.getByRole('button', { name: 'Изменить Git credentials', exact: true });
-	const panel = content.locator('.deploy-target').getByRole('button', { name: /^(Развернуть|Свернуть) цель 1$/ });
-	await expect(panel).toHaveAttribute('aria-expanded', 'false');
+	await expect(content.locator('.server-note')).toHaveText('Окружение\n<b>Production</b>');
+	await expect(content.locator('.server-note b')).toHaveCount(0);
+	const panel = content.getByRole('treeitem').first();
+	const artifact = content.getByLabel('Артефакт (относительно /artifacts)');
+	await content.getByRole('button', { name: 'Клонировать цель' }).click();
+	await artifact.fill('changed');
 	await panel.focus();
 	await panel.press('Enter');
-	await expect(panel).toHaveAttribute('aria-expanded', 'true');
-	await expect(panel).toHaveAccessibleName('Свернуть цель 1');
-	await expect(content.locator(`[id="${await panel.getAttribute('aria-controls')}"]`)).toBeVisible();
-	await content.getByLabel('Артефакт (относительно /artifacts)').fill('changed');
-	await panel.click();
-	await panel.click();
-	await expect(content.getByLabel('Артефакт (относительно /artifacts)')).toHaveValue('changed');
+	await expect(artifact).toHaveValue('app');
 	for (const theme of ['light', 'dark']) {
 		await page.evaluate((value) => {
 			localStorage.setItem('builder_theme', value);
 			window.dispatchEvent(new StorageEvent('storage', { key: 'builder_theme' }));
 		}, theme);
-		for (const width of [1280, 390]) {
+		for (const width of [1800, 1280, 390]) {
 			await page.setViewportSize({ width, height: 900 });
 			await panel.scrollIntoViewIfNeeded();
+			const treeBox = (await content.getByRole('tree').boundingBox())!;
+			const fieldsBox = (await artifact.boundingBox())!;
+			if (width === 1800) expect(fieldsBox.x).toBeGreaterThanOrEqual(treeBox.x + treeBox.width);
+			if (width === 390) expect(fieldsBox.y).toBeGreaterThan(treeBox.y + treeBox.height);
 			expect(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 			await page.screenshot({ path: testInfo.outputPath(`compact-panels-${theme}-${width}.png`), animations: 'disabled' });
 			for (const [button, title, field, initial] of [
@@ -240,12 +244,6 @@ test('compact settings dialogs and SSH panels support keyboard, themes and narro
 			}
 		}
 	}
-	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await panel.click();
-	await expect(panel).toHaveAttribute('aria-expanded', 'false');
-	await panel.press('Space');
-	await expect(panel).toHaveAttribute('aria-expanded', 'true');
-	await expect(content.locator(`[id="${await panel.getAttribute('aria-controls')}"]`)).toHaveCSS('transition-duration', '0s');
 	await goButton.click();
 	const dialog = content.getByRole('dialog', { name: 'Go-модули', exact: true });
 	await dialog.getByLabel('GOPROXY', { exact: true }).fill('https://proxy.example.org');

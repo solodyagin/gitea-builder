@@ -45,7 +45,7 @@ for (const scenario of [
 		}
 		await form.getByLabel('Название', { exact: true }).fill('');
 		await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('');
-		await form.getByRole('button', { name: 'Сохранить проект', exact: true }).click();
+		await workspace(page).getByRole('button', { name: 'Сохранить проект', exact: true }).click();
 		await expect(form.getByText('Введите название проекта', { exact: true })).toBeVisible();
 		await expect(form.getByText('Введите URL репозитория', { exact: true })).toBeVisible();
 		await form.getByLabel('Название', { exact: true }).fill('Saved from two columns');
@@ -58,7 +58,7 @@ for (const scenario of [
 		await page.keyboard.press('Tab');
 		await expect(deployment.getByRole('link', { name: /Подготовка SSH-сервера/ })).toBeFocused();
 		const saved = page.waitForRequest((request) => /\/api\/projects(?:\/991)?$/.test(request.url()) && request.method() === scenario.method);
-		await form.getByRole('button', { name: 'Сохранить проект', exact: true }).click();
+		await workspace(page).getByRole('button', { name: 'Сохранить проект', exact: true }).click();
 		expect((await saved).postDataJSON()).toMatchObject({
 			name: 'Saved from two columns',
 			repo_url: 'https://example.org/layout.git',

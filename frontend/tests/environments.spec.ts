@@ -44,11 +44,10 @@ test('independent environment plans and health checks are saved through the real
 		await section.getByLabel('Артефакт (относительно /artifacts)').fill('app');
 		await section.getByLabel('Полный путь файла на сервере').fill(`/opt/${name}/app`);
 		await section.getByLabel('Systemd-служба', { exact: true }).fill(`app-${name}`);
-		await section.getByText('Переключать HAProxy MAINT/READY', { exact: true }).click();
-		await expect(section.getByRole('checkbox', { name: 'Переключать HAProxy MAINT/READY', exact: true })).toBeChecked();
+		await section.getByRole('button', { name: 'Добавить HAProxy' }).click();
 		const haproxySelect = section.getByLabel('SSH-сервер HAProxy', { exact: true });
 		await expect(haproxySelect).toHaveAttribute('role', 'combobox');
-		await section.locator('.el-select').nth(1).click();
+		await section.locator('.el-select').first().click();
 		await workspace(page)
 			.locator(`[id="${await haproxySelect.getAttribute('aria-controls')}"]`)
 			.getByRole('option', { name: 'Environment SSH', exact: true })
@@ -61,7 +60,7 @@ test('independent environment plans and health checks are saved through the real
 	}
 	await form.locator('section[aria-label="Настройки production"]').getByText('Игнорировать ошибки HAProxy', { exact: true }).click();
 	await form.locator('section[aria-label="Настройки production"]').getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
-	await form.getByRole('button', { name: 'Сохранить проект' }).click();
+	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(form).toBeHidden();
 	const saved = (await (await request.get('/api/projects', { headers })).json()).items.find((item: { id: number }) => item.id === project.id);
 	expect(saved.environments.staging.deploy_targets[0].deploy_path).toBe('/opt/staging/app');
@@ -73,16 +72,11 @@ test('independent environment plans and health checks are saved through the real
 	expect(saved.environments.staging.deploy_targets[0].haproxy_targets[0].ignore_errors).toBe(false);
 	expect(saved.environments.production.deploy_targets[0].haproxy_targets[0].ignore_errors).toBe(true);
 	await card.getByRole('button', { name: 'Настроить' }).click();
-	const stagingToggle = form.locator('section[aria-label="Настройки staging"]').getByRole('button', { name: 'Развернуть цель 1', exact: true });
-	const productionToggle = form.locator('section[aria-label="Настройки production"]').getByRole('button', { name: 'Развернуть цель 1', exact: true });
-	await expect(stagingToggle).toHaveAttribute('aria-expanded', 'false');
-	await expect(productionToggle).toHaveAttribute('aria-expanded', 'false');
-	await expect(stagingToggle).not.toHaveAttribute('aria-controls', (await productionToggle.getAttribute('aria-controls'))!);
-	await productionToggle.click();
-	await expect(form.locator('section[aria-label="Настройки production"]').getByLabel('Игнорировать ошибки HAProxy', { exact: true })).toBeChecked();
-	await expect(stagingToggle).toHaveAttribute('aria-expanded', 'false');
-	await expect(form.locator('section[aria-label="Настройки production"]').getByLabel('Systemd-служба', { exact: true })).toBeVisible();
-	await expect(form.locator('section[aria-label="Настройки production"]').getByLabel('Systemd-служба', { exact: true })).toHaveValue('app-production');
+	const production = form.getByRole('region', { name: 'Настройки production', exact: true });
+	await production.getByText(/^HAProxy 1 ·/).click();
+	await expect(production.getByLabel('Игнорировать ошибки HAProxy')).toBeChecked();
+	await production.getByText(/^Цель 1 ·/).click();
+	await expect(production.getByLabel('Systemd-служба', { exact: true })).toHaveValue('app-production');
 	await page.evaluate(() => window.scrollTo(0, 0));
 	await expect(workspace(page).getByText('Проект сохранён', { exact: true })).toBeHidden();
 	await page.screenshot({ path: 'test-results/project-environments-settings.png', fullPage: true });
