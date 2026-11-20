@@ -79,6 +79,62 @@
 		clear_git_credentials: false,
 	});
 	const form = ref(defaults());
+	const gitDialog = ref(false);
+	const goDialog = ref(false);
+	const gitDraft = ref({ git_username: '', git_token: '', clear_git_credentials: false });
+	const goDraft = ref({ go_proxy: '', go_no_proxy: '', go_no_sum_db: '' });
+	const gitStatus = computed(() =>
+		form.value.clear_git_credentials
+			? 'подготовлены к удалению'
+			: form.value.git_username || form.value.git_token
+				? 'подготовлены к замене'
+				: gitConfigured.value
+					? 'настроены'
+					: 'не настроены (публичный репозиторий)'
+	);
+	const goStatus = computed(() => (form.value.go_proxy || form.value.go_no_proxy || form.value.go_no_sum_db ? 'Используются настройки проекта' : 'Наследуются настройки сервера'));
+
+	/** Открывает независимый черновик Git credentials без чтения сохранённых секретов. */
+	function openGitDialog() {
+		const { git_username, git_token, clear_git_credentials } = form.value;
+		gitDraft.value = { git_username, git_token, clear_git_credentials };
+		gitDialog.value = true;
+	}
+
+	/** Открывает черновик настроек Go из текущей формы проекта. */
+	function openGoDialog() {
+		const { go_proxy, go_no_proxy, go_no_sum_db } = form.value;
+		goDraft.value = { go_proxy, go_no_proxy, go_no_sum_db };
+		goDialog.value = true;
+	}
+
+	/** Переносит Git credentials в форму; отправка выполняется при сохранении проекта. */
+	function applyGit() {
+		Object.assign(form.value, gitDraft.value);
+		gitDialog.value = false;
+	}
+
+	/** Переносит настройки Go в форму без отдельного запроса к серверу. */
+	function applyGo() {
+		Object.assign(form.value, goDraft.value);
+		goDialog.value = false;
+	}
+
+	watch(
+		gitDialog,
+		(open) => {
+			if (!open) gitDraft.value = { git_username: '', git_token: '', clear_git_credentials: false };
+		},
+		{ flush: 'sync' }
+	);
+	watch(
+		goDialog,
+		(open) => {
+			if (!open) goDraft.value = { go_proxy: '', go_no_proxy: '', go_no_sum_db: '' };
+		},
+		{ flush: 'sync' }
+	);
+
 	const { markSaved } = useUnsavedChanges(
 		() => form.value,
 		() => ready.value && authorized.value
@@ -105,6 +161,8 @@
 		const requestController = new AbortController();
 		controller = requestController;
 		const { signal } = requestController;
+		gitDialog.value = false;
+		goDialog.value = false;
 		form.value = defaults();
 		project.value = null;
 		clearingCache.value = false;
@@ -211,6 +269,8 @@
 	watch(() => route.path, load, { immediate: true });
 	onBeforeUnmount(() => {
 		controller?.abort();
+		gitDialog.value = false;
+		goDialog.value = false;
 		form.value = defaults();
 	});
 </script>
@@ -253,33 +313,28 @@
 				<ElInput v-model="form.repo_url" name="repo_url" placeholder="https://gitea.example.org/team/app.git" />
 			</ElFormItem>
 			<p class="muted">
-				Git credentials: {{ gitConfigured ? 'настроены; пустые поля сохраняют прежние' : 'не настроены (публичный репозиторий)' }}. Для передачи credentials используйте HTTPS.
+				Git credentials: {{ gitStatus }}. Для передачи credentials используйте HTTPS.
 				<RouterLink class="help-context" to="/help/private-repositories" target="_blank" rel="noopener noreferrer"
 					>Справка по приватным репозиториям <AppIcon name="external"
 				/></RouterLink>
 			</p>
-			<ElRow :gutter="16">
-				<ElCol :xs="24" :sm="12">
-					<ElFormItem label="Git username">
-						<ElInput v-model="form.git_username" autocomplete="off" :disabled="form.clear_git_credentials" />
-					</ElFormItem>
-				</ElCol>
-				<ElCol :xs="24" :sm="12">
-					<ElFormItem label="Git token / пароль">
-						<ElInput v-model="form.git_token" type="password" show-password autocomplete="new-password" :disabled="form.clear_git_credentials" />
-					</ElFormItem>
-				</ElCol>
-			</ElRow>
 			<ElFormItem v-if="gitConfigured">
-				<ElCheckbox
-					v-model="form.clear_git_credentials"
-					@change="
-						form.git_username = '';
-						form.git_token = '';
-					"
-					>Удалить Git credentials</ElCheckbox
-				>
+				<ElButton native-type="button" @click="openGitDialog">Изменить Git credentials</ElButton>
 			</ElFormItem>
+			<template v-else>
+				<ElRow :gutter="16">
+					<ElCol :xs="24" :sm="12">
+						<ElFormItem label="Git username">
+							<ElInput v-model="form.git_username" autocomplete="off" :disabled="form.clear_git_credentials" />
+						</ElFormItem>
+					</ElCol>
+					<ElCol :xs="24" :sm="12">
+						<ElFormItem label="Git token / пароль">
+							<ElInput v-model="form.git_token" type="password" show-password autocomplete="new-password" :disabled="form.clear_git_credentials" />
+						</ElFormItem>
+					</ElCol>
+				</ElRow>
+			</template>
 			<ElRow :gutter="16">
 				<ElCol :xs="24" :sm="12">
 					<ElFormItem label="Целевая ветка">
@@ -309,17 +364,10 @@
 				<p v-if="cacheMessage" role="status">{{ cacheMessage }}</p>
 			</template>
 			<h3>Go-модули</h3>
-			<p class="muted">Пустое поле наследует настройку сервера, затем значение Go в образе. Значения доступны сборке через go env. URL — без логина и токена.</p>
-			<ElFormItem label="GOPROXY">
-				<ElInput v-model="form.go_proxy" name="go_proxy" placeholder="https://proxy.company.local,direct" />
+			<ElFormItem>
+				<ElButton native-type="button" @click="openGoDialog">Настроить Go-модули</ElButton>
 			</ElFormItem>
-			<ElFormItem label="GONOPROXY">
-				<ElInput v-model="form.go_no_proxy" name="go_no_proxy" placeholder="git.company.local/*" />
-			</ElFormItem>
-			<ElFormItem label="GONOSUMDB">
-				<ElInput v-model="form.go_no_sum_db" name="go_no_sum_db" placeholder="git.company.local/*" />
-			</ElFormItem>
-			<p class="muted">GONOPROXY загружает модули напрямую из Git. Для закрытого прокси укажите none; none также отключает унаследованные шаблоны GONOSUMDB.</p>
+			<p class="muted">{{ goStatus }}</p>
 			<h3>Развёртывание</h3>
 			<p>
 				<RouterLink class="help-context" to="/help/deploy-host" target="_blank" rel="noopener noreferrer"
@@ -401,6 +449,48 @@
 			</template>
 			<ElButton native-type="submit" type="primary" :loading="busy" :disabled="iconLoading">Сохранить проект</ElButton>
 		</ElForm>
+		<ElDialog v-model="gitDialog" title="Git credentials" width="min(560px, calc(100vw - 32px))" destroy-on-close>
+			<ElForm label-position="top" @submit.prevent="applyGit">
+				<p class="muted">Пустые поля сохраняют прежние credentials. Для передачи credentials используйте HTTPS.</p>
+				<ElFormItem label="Git username">
+					<ElInput v-model="gitDraft.git_username" autocomplete="off" :disabled="gitDraft.clear_git_credentials" />
+				</ElFormItem>
+				<ElFormItem label="Git token / пароль">
+					<ElInput v-model="gitDraft.git_token" type="password" show-password autocomplete="new-password" :disabled="gitDraft.clear_git_credentials" />
+				</ElFormItem>
+				<ElFormItem>
+					<ElCheckbox
+						v-model="gitDraft.clear_git_credentials"
+						@change="
+							gitDraft.git_username = '';
+							gitDraft.git_token = '';
+						"
+						>Удалить Git credentials</ElCheckbox
+					>
+				</ElFormItem>
+				<p class="muted">Изменения отправляются на сервер кнопкой «Сохранить проект».</p>
+				<ElButton native-type="button" @click="gitDialog = false">Отмена</ElButton>
+				<ElButton native-type="submit" type="primary">Применить</ElButton>
+			</ElForm>
+		</ElDialog>
+		<ElDialog v-model="goDialog" title="Go-модули" width="min(560px, calc(100vw - 32px))" destroy-on-close>
+			<ElForm label-position="top" @submit.prevent="applyGo">
+				<p class="muted">Пустое поле наследует настройку сервера, затем значение Go в образе. Значения доступны сборке через go env. URL — без логина и токена.</p>
+				<ElFormItem label="GOPROXY">
+					<ElInput v-model="goDraft.go_proxy" name="go_proxy" placeholder="https://proxy.company.local,direct" />
+				</ElFormItem>
+				<ElFormItem label="GONOPROXY">
+					<ElInput v-model="goDraft.go_no_proxy" name="go_no_proxy" placeholder="git.company.local/*" />
+				</ElFormItem>
+				<ElFormItem label="GONOSUMDB">
+					<ElInput v-model="goDraft.go_no_sum_db" name="go_no_sum_db" placeholder="git.company.local/*" />
+				</ElFormItem>
+				<p class="muted">GONOPROXY загружает модули напрямую из Git. Для закрытого прокси укажите none; none также отключает унаследованные шаблоны GONOSUMDB.</p>
+				<p class="muted">Изменения отправляются на сервер кнопкой «Сохранить проект».</p>
+				<ElButton native-type="button" @click="goDialog = false">Отмена</ElButton>
+				<ElButton native-type="submit" type="primary">Применить</ElButton>
+			</ElForm>
+		</ElDialog>
 	</PageLayout>
 </template>
 

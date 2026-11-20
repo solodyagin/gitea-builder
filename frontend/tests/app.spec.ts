@@ -232,6 +232,11 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		await expect(card).toContainText('2 целей (последовательно)');
 		await card.getByRole('button', { name: 'Настроить' }).click();
 		await expect(form.locator('.deploy-target')).toHaveCount(2);
+		await form
+			.locator('.deploy-target')
+			.last()
+			.getByRole('button', { name: /Цель 2/ })
+			.click();
 		await form.locator('.deploy-target').last().getByRole('button', { name: '↑ Выше' }).click();
 		await expect(form.locator('.deploy-target').first().getByLabel('Systemd-служба', { exact: true })).toHaveValue('myapp@3002.service');
 		await form.getByRole('button', { name: 'Сохранить проект' }).click();

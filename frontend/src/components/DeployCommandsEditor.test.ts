@@ -6,6 +6,8 @@ import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 import DeployTargetsEditor from '@/components/DeployTargetsEditor.vue';
 import type { DeployTarget } from '@/types';
 
+vi.mock('element-plus/es/components/collapse/style/css', () => ({}));
+vi.mock('element-plus/es/components/collapse-item/style/css', () => ({}));
 vi.mock('element-plus/es/components/input/style/css', () => ({}));
 vi.mock('element-plus/es/components/input-number/style/css', () => ({}));
 vi.mock('element-plus/es/components/form-item/style/css', () => ({}));
@@ -22,6 +24,44 @@ function target(): DeployTarget {
 }
 
 describe('deployment commands', () => {
+	it('keeps panel state and values with a target through collapse, reorder and removal', async () => {
+		const state = reactive({ targets: [target(), { ...target(), deploy_path: '/opt/second' }] });
+		const wrapper = mount(
+			defineComponent({
+				components: { DeployTargetsEditor },
+				setup: () => ({ state }),
+				template: '<DeployTargetsEditor v-model="state.targets" :servers="[]" />',
+			}),
+			{ global: { stubs: { HealthCheckEditor: true, AppIcon: true } } }
+		);
+		const headers = () => wrapper.findAll('.el-collapse-item__header');
+		expect(headers().map((header) => header.attributes('aria-expanded'))).toEqual(['false', 'false']);
+		await headers()[1]!.trigger('click');
+		await wrapper
+			.findAll('button')
+			.filter((button) => button.text().includes('Выше'))[1]!
+			.trigger('click');
+		expect(headers()[0]!.attributes('aria-expanded')).toBe('true');
+		expect(headers()[0]!.text()).toContain('/opt/second');
+		await headers()[1]!.trigger('click');
+		expect(headers().map((header) => header.attributes('aria-expanded'))).toEqual(['true', 'true']);
+		await headers()[0]!.trigger('click');
+		await headers()[0]!.trigger('click');
+		expect(state.targets[0]!.deploy_path).toBe('/opt/second');
+		await wrapper
+			.findAll('button')
+			.find((button) => button.text() === 'Удалить цель')!
+			.trigger('click');
+		expect(headers()[0]!.attributes('aria-expanded')).toBe('true');
+		await wrapper
+			.findAll('button')
+			.find((button) => button.text().includes('Добавить цель SSH'))!
+			.trigger('click');
+		expect(headers().map((header) => header.attributes('aria-expanded'))).toEqual(['true', 'true']);
+		expect(state.targets[1]!.artifact).toBe('myapp');
+		wrapper.unmount();
+	});
+
 	it('edits commands independently for each target and keeps them when reordered', async () => {
 		const state = reactive({ targets: [target(), target()] });
 		const wrapper = mount(

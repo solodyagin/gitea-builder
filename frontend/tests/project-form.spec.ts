@@ -90,8 +90,8 @@ test('build command editor highlights Bash, resizes and preserves the script', a
 	await expect(page).toHaveURL(/\/projects\/new$/);
 	await expect(editor).toHaveText('echo test');
 	await editor.press('Tab');
-	await expect(workspace(page).locator('input[name="go_proxy"]')).toBeFocused();
-	await workspace(page).locator('input[name="go_proxy"]').press('Shift+Tab');
+	await expect(workspace(page).getByRole('button', { name: 'Настроить Go-модули' })).toBeFocused();
+	await workspace(page).getByRole('button', { name: 'Настроить Go-модули' }).press('Shift+Tab');
 	await expect(editor).toBeFocused();
 
 	const command = '# сборка\nif [ -n "$GIT_BRANCH" ]; then\n  echo "Сборка $GIT_BRANCH"\n\tmake all\nfi\n\n';
@@ -172,4 +172,77 @@ test('deployment commands persist and remain usable in both themes and viewport 
 			await page.screenshot({ path: testInfo.outputPath(`deployment-commands-${theme}-${width}.png`), fullPage: true });
 		}
 	}
+});
+
+test('compact settings dialogs and SSH panels support keyboard, themes and narrow screens', async ({ page }, testInfo) => {
+	await page.route('**/api/projects', (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{
+						id: 990,
+						name: 'Compact project',
+						repo_url: 'https://example.org/compact.git',
+						owner_id: null,
+						git_credentials_configured: true,
+						go_proxy: 'direct',
+						deploy_targets: [{ server_id: 1, artifact: 'app', deploy_path: '/opt/' + 'long-app-path-'.repeat(20), service_name: 'app.service', rootless: false }],
+					},
+				],
+			},
+		})
+	);
+	await page.route('**/api/deploy-servers', (route) => route.fulfill({ json: { items: [{ id: 1, kind: 'ssh', name: 'Test SSH', allow_personal_projects: true }] } }));
+	await page.goto('/login');
+	await page.locator('input[autocomplete="username"]').fill('admin');
+	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
+	await page.getByRole('button', { name: 'Войти', exact: true }).click();
+	await expect(page).toHaveURL(/builds/);
+	await page.goto('/projects/990/edit');
+	const content = workspace(page);
+	const goButton = content.getByRole('button', { name: 'Настроить Go-модули', exact: true });
+	const gitButton = content.getByRole('button', { name: 'Изменить Git credentials', exact: true });
+	const panel = content.getByRole('button', { name: /Цель 1 · Test SSH/ });
+	await expect(panel).toHaveAttribute('aria-expanded', 'false');
+	await panel.focus();
+	await panel.press('Enter');
+	await expect(panel).toHaveAttribute('aria-expanded', 'true');
+	await content.getByLabel('Артефакт (относительно /artifacts)').fill('changed');
+	await panel.click();
+	await panel.click();
+	await expect(content.getByLabel('Артефакт (относительно /artifacts)')).toHaveValue('changed');
+	for (const theme of ['light', 'dark']) {
+		await page.evaluate((value) => {
+			localStorage.setItem('builder_theme', value);
+			window.dispatchEvent(new StorageEvent('storage', { key: 'builder_theme' }));
+		}, theme);
+		for (const width of [1280, 390]) {
+			await page.setViewportSize({ width, height: 900 });
+			await panel.scrollIntoViewIfNeeded();
+			expect(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+			await page.screenshot({ path: testInfo.outputPath(`compact-panels-${theme}-${width}.png`), animations: 'disabled' });
+			for (const [button, title, field, initial] of [
+				[goButton, 'Go-модули', 'GOPROXY', 'direct'],
+				[gitButton, 'Git credentials', 'Git token / пароль', ''],
+			] as const) {
+				await button.focus();
+				await button.press('Enter');
+				const dialog = content.getByRole('dialog', { name: title, exact: true });
+				await expect(dialog.getByLabel(field, { exact: true })).toHaveValue(initial);
+				await dialog.getByLabel(field, { exact: true }).fill('discarded');
+				expect(await dialog.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+				await page.screenshot({ path: testInfo.outputPath(`compact-${title}-${theme}-${width}.png`), animations: 'disabled' });
+				await dialog.getByLabel(field, { exact: true }).press('Escape');
+				await expect(dialog).toBeHidden();
+				await expect(button).toBeFocused();
+			}
+		}
+	}
+	await goButton.click();
+	const dialog = content.getByRole('dialog', { name: 'Go-модули', exact: true });
+	await dialog.getByLabel('GOPROXY', { exact: true }).fill('https://proxy.example.org');
+	await dialog.getByRole('button', { name: 'Применить', exact: true }).click();
+	await goButton.click();
+	await expect(dialog.getByLabel('GOPROXY', { exact: true })).toHaveValue('https://proxy.example.org');
+	await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
 });

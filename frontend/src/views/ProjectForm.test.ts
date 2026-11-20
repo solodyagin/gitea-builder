@@ -61,6 +61,17 @@ async function chooseServer(serverID: number | null) {
 	await flushPromises();
 }
 
+async function clickButton(label: string) {
+	const button = wrapper.findAll('button').find((button) => button.text() === label)!;
+	if (label === 'Применить') await button.element.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+	else await button.trigger('click');
+	await flushPromises();
+}
+
+async function openGo() {
+	await clickButton('Настроить Go-модули');
+}
+
 describe('project routes and form', () => {
 	beforeEach(async () => {
 		vi.resetAllMocks();
@@ -193,11 +204,13 @@ describe('project routes and form', () => {
 		project.go_no_proxy = 'none';
 		project.go_no_sum_db = 'private.example.org/*';
 		await openProject();
+		await openGo();
 		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe(project.go_proxy);
 		expect((wrapper.get('input[name="go_no_proxy"]').element as HTMLInputElement).value).toBe('none');
 		expect((wrapper.get('input[name="go_no_sum_db"]').element as HTMLInputElement).value).toBe(project.go_no_sum_db);
 		await wrapper.get('input[name="go_proxy"]').setValue('direct');
 		await wrapper.get('input[name="go_no_proxy"]').setValue('git.example.org/*');
+		await clickButton('Применить');
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
 		expect(http.patch).toHaveBeenCalledWith(
@@ -206,7 +219,9 @@ describe('project routes and form', () => {
 			expect.objectContaining({ signal: expect.any(AbortSignal) })
 		);
 		await openProject();
+		await openGo();
 		for (const name of ['go_proxy', 'go_no_proxy', 'go_no_sum_db']) await wrapper.get(`input[name="${name}"]`).setValue('');
+		await clickButton('Применить');
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
 		expect(http.patch).toHaveBeenLastCalledWith(
@@ -215,7 +230,44 @@ describe('project routes and form', () => {
 			expect.objectContaining({ signal: expect.any(AbortSignal) })
 		);
 		await openProject();
+		await openGo();
 		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe('');
+	});
+
+	it('discards Go drafts on cancellation and keeps applied values on reopening', async () => {
+		await openProject();
+		await openGo();
+		await wrapper.get('input[name="go_proxy"]').setValue('discarded');
+		await clickButton('Отмена');
+		await openGo();
+		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe('');
+		await wrapper.get('input[name="go_proxy"]').setValue('direct');
+		await clickButton('Применить');
+		expect(http.patch).not.toHaveBeenCalled();
+		await openGo();
+		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe('direct');
+	});
+
+	it('discards Git drafts and applies replacement or removal only to the project form', async () => {
+		project.git_credentials_configured = true;
+		await openProject();
+		await clickButton('Изменить Git credentials');
+		await wrapper.get('input[autocomplete="new-password"]').setValue('discarded');
+		await clickButton('Отмена');
+		await clickButton('Изменить Git credentials');
+		expect((wrapper.get('input[autocomplete="new-password"]').element as HTMLInputElement).value).toBe('');
+		await wrapper.get('input[autocomplete="off"]').setValue('replacement');
+		await wrapper.get('input[autocomplete="new-password"]').setValue('replacement-token');
+		await clickButton('Применить');
+		expect(http.patch).not.toHaveBeenCalled();
+		expect(wrapper.text()).toContain('подготовлены к замене');
+		await clickButton('Изменить Git credentials');
+		await wrapper.get('[role="dialog"] input[type="checkbox"]').setValue(true);
+		expect((wrapper.get('input[autocomplete="new-password"]').element as HTMLInputElement).disabled).toBe(true);
+		await clickButton('Применить');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ clear_git_credentials: true, git_username: '', git_token: '' }), expect.anything());
 	});
 
 	it('saves another server selected after clearing', async () => {
@@ -349,12 +401,15 @@ describe('project routes and form', () => {
 
 	it('keeps entered values and the route after a failed save', async () => {
 		await openProject();
+		await openGo();
 		await wrapper.get('input[name="go_proxy"]').setValue('direct');
+		await clickButton('Применить');
 		vi.mocked(http.patch).mockRejectedValueOnce(new Error('Ошибка сохранения'));
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
 		expect(router.currentRoute.value.path).toBe('/projects/7/edit');
 		expect(wrapper.text()).toContain('Ошибка сохранения');
+		await openGo();
 		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe('direct');
 	});
 
@@ -381,12 +436,16 @@ describe('project routes and form', () => {
 	it('resets fields and credentials when navigating from editing to creation', async () => {
 		project.git_credentials_configured = true;
 		await openProject();
+		await clickButton('Изменить Git credentials');
 		const password = wrapper.get('input[autocomplete="new-password"]');
 		await password.setValue('temporary-token');
+		await clickButton('Применить');
+		await openGo();
 		await wrapper.get('input[name="go_proxy"]').setValue('direct');
 		await router.push('/projects/new');
 		await flushPromises();
 		expect((wrapper.get('input[autocomplete="new-password"]').element as HTMLInputElement).value).toBe('');
+		await openGo();
 		expect((wrapper.get('input[name="go_proxy"]').element as HTMLInputElement).value).toBe('');
 		expect(wrapper.text()).toContain('не настроены (публичный репозиторий)');
 	});
