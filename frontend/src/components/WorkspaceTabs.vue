@@ -41,6 +41,7 @@
 	const revisions = reactive(new Map<string, number>());
 	const dragging = ref('');
 	const tabButtons = new Map<string, HTMLButtonElement>();
+	const restoringTabFocusId = ref('');
 	const pageProjects = reactive(new Map<string, { id: number; name: string }>());
 	const tabStrip = ref<HTMLElement>();
 	const compactFixed = ref(false);
@@ -328,7 +329,11 @@
 			const target = frames.get(store.activeId)?.contentWindow;
 			if (target) sendCommand(target, { type: 'activate' });
 		}
+		// Автоматический возврат фокуса не должен открывать подсказку вкладки.
+		restoringTabFocusId.value = store.activeId;
+		await nextTick();
 		tabButtons.get(store.activeId)?.focus({ preventScroll: true });
+		restoringTabFocusId.value = '';
 	}
 
 	/** Закрывает обычную вкладку с общей защитой несохранённых изменений. */
@@ -593,7 +598,7 @@
 					"
 					@dragend="dragging = ''"
 				>
-					<ElTooltip :content="tabDescription(tab)" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+					<ElTooltip :content="tabDescription(tab)" :trigger="restoringTabFocusId === tab.id ? ['hover'] : ['hover', 'focus']" :trigger-keys="[]" :show-after="400">
 						<ElButton
 							:id="`tab-${tab.id}`"
 							:ref="

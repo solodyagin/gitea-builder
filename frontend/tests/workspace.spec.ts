@@ -537,6 +537,37 @@ test('closing returns a build to its audit opener across reordering and reload',
 	await expect(content(page).getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
 });
 
+for (const method of ['button', 'middle', 'keyboard'] as const) {
+	test(`closing a tab via ${method} restores focus without showing a tooltip`, async ({ page }) => {
+		await page.clock.install();
+		await login(page);
+		await page.getByRole('link', { name: 'Проекты', exact: true }).click();
+		await page.getByRole('link', { name: 'Настройки', exact: true }).click();
+		const projects = page.getByRole('tab', { name: 'Проекты', exact: true });
+		const settings = page.getByRole('tab', { name: 'Настройки', exact: true });
+		const close = {
+			button: () => page.getByRole('button', { name: 'Закрыть: Настройки', exact: true }).click(),
+			middle: () => settings.click({ button: 'middle' }),
+			keyboard: () => settings.press('Delete'),
+		};
+		await close[method]();
+		await expect(settings).toHaveCount(0);
+		await expect(projects).toHaveAttribute('aria-selected', 'true');
+		await expect(projects).toBeFocused();
+		await page.clock.runFor(1000);
+		await expect(page.getByRole('tooltip')).toHaveCount(0);
+		await projects.hover();
+		await page.clock.runFor(1000);
+		await expect(page.getByRole('tooltip', { name: 'Проекты', exact: true })).toBeVisible();
+		await page.getByRole('link', { name: 'Сборки', exact: true }).focus();
+		await page.mouse.move(0, 0);
+		await page.clock.runFor(1000);
+		await projects.focus();
+		await page.clock.runFor(1000);
+		await expect(page.getByRole('tooltip', { name: 'Проекты', exact: true })).toBeVisible();
+	});
+}
+
 test('close control stays an icon without a button surface in either theme', async ({ page }, testInfo) => {
 	await login(page);
 	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
