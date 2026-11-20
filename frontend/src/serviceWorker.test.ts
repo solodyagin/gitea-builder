@@ -10,7 +10,7 @@ function worker() {
 	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response('online'));
 	const caches = {
 		match: vi.fn<(url: string, options: { cacheName: string }) => Promise<Response>>().mockResolvedValue(new Response('offline')),
-		keys: vi.fn<() => Promise<string[]>>().mockResolvedValue(['builder-pwa-v0', 'builder-pwa-v1', 'other-app']),
+		keys: vi.fn<() => Promise<string[]>>().mockResolvedValue(['builder-pwa-v1', 'builder-pwa-v2', 'other-app']),
 		delete: vi.fn<(key: string) => Promise<boolean>>().mockResolvedValue(true),
 	};
 	runInNewContext(source, {
@@ -52,7 +52,7 @@ describe('service worker boundaries', () => {
 		fetch.mockRejectedValueOnce(new TypeError('offline'));
 		listeners.get('fetch')!(event);
 		expect(await (await response).text()).toBe('offline');
-		expect(caches.match).toHaveBeenCalledWith('/offline.html', { cacheName: 'builder-pwa-v1' });
+		expect(caches.match).toHaveBeenCalledWith('/offline.html', { cacheName: 'builder-pwa-v2' });
 	});
 
 	it('cleans only previous versions of its own cache', async () => {
@@ -64,6 +64,6 @@ describe('service worker boundaries', () => {
 			},
 		});
 		await activation;
-		expect(caches.delete).toHaveBeenCalledExactlyOnceWith('builder-pwa-v0');
+		expect(caches.delete).toHaveBeenCalledExactlyOnceWith('builder-pwa-v1');
 	});
 });

@@ -56,22 +56,26 @@ test('project and pipeline headers stay still from the first scroll pixel and re
 	await expect(workspace(page).getByRole('link', { name: 'Проекты', exact: true })).toHaveCount(0);
 });
 
-test('deployment servers span the settings grid while other cards use responsive columns', async ({ page }, testInfo) => {
-	await page.goto('/login');
-	await page.locator('input[autocomplete="username"]').fill('admin');
-	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
-	await page.getByRole('button', { name: 'Войти', exact: true }).click();
-	await page.getByRole('link', { name: 'Настройки', exact: true }).click();
-	const grid = workspace(page).locator('.settings-grid');
-	for (const theme of ['light', 'dark']) {
-		await page.evaluate((value) => {
-			localStorage.setItem('builder_theme', value);
-			window.dispatchEvent(new StorageEvent('storage', { key: 'builder_theme' }));
-		}, theme);
-		for (const width of [1440, 390]) {
+for (const viewport of [
+	{ width: 1440, columns: 2, pairs: [1, 3] },
+	{ width: 390, columns: 1, pairs: [] },
+]) {
+	test(`deployment servers span the settings grid with ${viewport.columns} columns at ${viewport.width}px`, async ({ page }, testInfo) => {
+		await page.goto('/login');
+		await page.locator('input[autocomplete="username"]').fill('admin');
+		await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
+		await page.getByRole('button', { name: 'Войти', exact: true }).click();
+		await page.getByRole('link', { name: 'Настройки', exact: true }).click();
+		const grid = workspace(page).locator('.settings-grid');
+		for (const theme of ['light', 'dark']) {
+			await page.evaluate((value) => {
+				localStorage.setItem('builder_theme', value);
+				window.dispatchEvent(new StorageEvent('storage', { key: 'builder_theme' }));
+			}, theme);
+			const { width, columns, pairs } = viewport;
 			await page.setViewportSize({ width, height: 1000 });
 			await expect(grid).toBeVisible();
-			await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width === 1440 ? 2 : 1);
+			await expect.poll(() => grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
 			const layout = await grid.evaluate((el) => {
 				const bounds = el.getBoundingClientRect();
 				return {
@@ -86,17 +90,15 @@ test('deployment servers span the settings grid while other cards use responsive
 			expect(layout.cards).toHaveLength(5);
 			expect(layout.cards[0]!.width).toBeCloseTo(layout.width, 0);
 			for (const card of layout.cards.slice(1)) {
-				expect(card.width).toBeCloseTo(width === 1440 ? (layout.width - layout.gap) / 2 : layout.width, 0);
+				expect(card.width).toBeCloseTo((layout.width - (columns - 1) * layout.gap) / columns, 0);
 			}
-			if (width === 1440) {
-				for (const index of [1, 3]) {
-					expect(layout.cards[index]!.left).toBeCloseTo(0, 0);
-					expect(layout.cards[index + 1]!.left).toBeCloseTo((layout.width + layout.gap) / 2, 0);
-					expect(layout.cards[index]!.top).toBeCloseTo(layout.cards[index + 1]!.top, 0);
-				}
+			for (const index of pairs) {
+				expect(layout.cards[index]!.left).toBeCloseTo(0, 0);
+				expect(layout.cards[index + 1]!.left).toBeCloseTo((layout.width + layout.gap) / 2, 0);
+				expect(layout.cards[index]!.top).toBeCloseTo(layout.cards[index + 1]!.top, 0);
 			}
 			expect(await grid.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 			await page.screenshot({ path: testInfo.outputPath(`settings-columns-${theme}-${width}.png`), fullPage: true });
 		}
-	}
-});
+	});
+}

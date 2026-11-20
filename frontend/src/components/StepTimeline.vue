@@ -1,7 +1,12 @@
 <script setup lang="ts">
-	import AppIcon from '@/components/AppIcon.vue';
-	import type { Step } from '@/types';
+	// --- Common ---
 	import { duration } from '@/types';
+
+	// --- Types ---
+	import type { Step } from '@/types';
+
+	// --- Components ---
+	import AppIcon from '@/components/AppIcon.vue';
 
 	defineProps<{ steps: Step[]; active?: number }>();
 	defineEmits<{ select: [Step] }>();
@@ -13,7 +18,7 @@
 			<span class="step-symbol" :class="s.status">
 				<AppIcon v-if="s.status === 'success'" name="check" />
 				<AppIcon v-else-if="s.status === 'failed'" name="close" />
-				<template v-else>{{ i + 1 }}</template>
+				<template v-else><AppIcon :name="s.status === 'running' ? 'spinner' : s.status === 'cancelled' ? 'cancelled' : 'clock'" /> {{ i + 1 }}</template>
 			</span>
 			<span>
 				<strong>{{ s.name }}</strong>
@@ -25,3 +30,13 @@
 		</ElButton>
 	</div>
 </template>
+
+<style scoped lang="scss">
+	.step-symbol {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 2px;
+		flex-shrink: 0;
+	}
+</style>

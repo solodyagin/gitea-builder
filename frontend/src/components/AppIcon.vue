@@ -1,4 +1,5 @@
 <script setup lang="ts">
+	// --- External ---
 	import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 	import {
 		faThumbtack,
@@ -35,6 +36,13 @@
 		faTrash,
 		faBroom,
 		faPlug,
+		faFloppyDisk,
+		faMagnifyingGlass,
+		faRotateRight,
+		faCopy,
+		faPaperPlane,
+		faKey,
+		faEllipsis,
 	} from '@fortawesome/free-solid-svg-icons';
 
 	const icons = {
@@ -72,6 +80,13 @@
 		trash: faTrash,
 		broom: faBroom,
 		plug: faPlug,
+		save: faFloppyDisk,
+		search: faMagnifyingGlass,
+		refresh: faRotateRight,
+		copy: faCopy,
+		send: faPaperPlane,
+		key: faKey,
+		more: faEllipsis,
 	};
 
 	defineProps<{ name: keyof typeof icons }>();

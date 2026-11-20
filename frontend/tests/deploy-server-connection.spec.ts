@@ -5,8 +5,18 @@ test('SSH connection actions work in the table and dialog across themes and scre
 		route.fulfill({
 			json: {
 				items: [
-					{ id: 701, name: 'SSH preview', kind: 'ssh', host: 'deploy.example.org', port: 22, user: 'deploy', host_key: '', allow_personal_projects: false },
-					{ id: 702, name: 'S3 preview', kind: 's3', s3_bucket: 'preview', s3_region: 'us-east-1', allow_personal_projects: false },
+					{
+						id: 701,
+						name: 'SSH preview',
+						description: 'Основное назначение\n' + 'ОченьДлинноеОписание'.repeat(12),
+						kind: 'ssh',
+						host: 'deploy.example.org',
+						port: 22,
+						user: 'deploy',
+						host_key: '',
+						allow_personal_projects: false,
+					},
+					{ id: 702, name: 'S3 preview', description: '', kind: 's3', s3_bucket: 'preview', s3_region: 'us-east-1', allow_personal_projects: false },
 				],
 			},
 		})
@@ -26,6 +36,8 @@ test('SSH connection actions work in the table and dialog across themes and scre
 	await expect(sshRow.getByRole('button', { name: 'Изменить' })).toHaveText('');
 	await expect(sshRow.getByRole('button', { name: 'Удалить' })).toHaveText('');
 	await expect(s3Row.getByRole('button', { name: 'Проверить соединение' })).toHaveCount(0);
+	await expect(sshRow.locator('.server-description')).toContainText('Основное назначение');
+	await expect(s3Row.locator('.server-description')).toHaveText('—');
 	await sshRow.getByRole('button', { name: 'Проверить соединение' }).click();
 	await expect(app.getByText('SSH-соединение установлено', { exact: true })).toBeVisible();
 	for (const theme of ['light', 'dark']) {

@@ -23,13 +23,19 @@ async function login(page: import('@playwright/test').Page) {
 test.describe('loading workspace frames', () => {
 	test.use({ serviceWorkers: 'block' });
 
-	for (const theme of ['system-dark', 'saved-dark', 'light']) {
-		test(`shows the workspace background until the frame loads in ${theme}`, async ({ page }) => {
-			await page.emulateMedia({ colorScheme: theme === 'system-dark' ? 'dark' : 'light' });
-			if (theme === 'saved-dark') await page.addInitScript(() => localStorage.setItem('builder_theme', 'dark'));
+	for (const theme of [
+		{ name: 'system-dark', colorScheme: 'dark', saved: {}, rootClass: 'dark' },
+		{ name: 'saved-dark', colorScheme: 'light', saved: { builder_theme: 'dark' }, rootClass: 'dark' },
+		{ name: 'light', colorScheme: 'light', saved: {}, rootClass: '' },
+	] as const) {
+		test(`shows the workspace background until the frame loads in ${theme.name}`, async ({ page }) => {
+			await page.emulateMedia({ colorScheme: theme.colorScheme });
+			await page.addInitScript((saved) => {
+				for (const [key, value] of Object.entries(saved)) localStorage.setItem(key, value);
+			}, theme.saved);
 			await login(page);
 			const root = page.locator('html');
-			await expect(root).toHaveClass(theme === 'light' ? '' : 'dark');
+			await expect(root).toHaveClass(theme.rootClass);
 			const background = await root.evaluate((el) => getComputedStyle(el).backgroundColor);
 			const gate = Promise.withResolvers<void>();
 			await page.route(
@@ -333,7 +339,9 @@ test('build tab icons follow live updates while the build page is inactive', asy
 	await login(page);
 	await page.goto('/builds/777');
 	const tab = page.getByRole('tab', { name: /^Сборка Live icons #777/ });
-	await expect(tab).toHaveAttribute('title', 'Сборка Live icons #777 — В очереди');
+	await expect(tab).toHaveAttribute('aria-label', 'Сборка Live icons #777 — В очереди');
+	await tab.hover();
+	await expect(page.getByRole('tooltip', { name: 'Сборка Live icons #777 — В очереди' })).toBeVisible();
 	await page.getByRole('link', { name: 'Проекты', exact: true }).click();
 	for (const [nextStatus, label] of [
 		['running', 'Выполняется'],
@@ -344,7 +352,9 @@ test('build tab icons follow live updates while the build page is inactive', asy
 	]) {
 		status = nextStatus!;
 		await page.locator('iframe[title="Сборка Live icons #777"]').evaluate((el) => (el as HTMLIFrameElement).contentWindow!.dispatchEvent(new Event('test-build-update')));
-		await expect(tab).toHaveAttribute('title', `Сборка Live icons #777 — ${label}`);
+		await expect(tab).toHaveAttribute('aria-label', `Сборка Live icons #777 — ${label}`);
+		await tab.focus();
+		await expect(page.getByRole('tooltip', { name: `Сборка Live icons #777 — ${label}` })).toBeVisible();
 		await expect(tab.locator('.workspace-tab-icon')).toHaveClass(new RegExp(nextStatus!));
 		await expect(tab).toHaveAttribute('aria-selected', 'false');
 	}

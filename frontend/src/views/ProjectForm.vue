@@ -7,6 +7,7 @@
 	// --- Common ---
 	import { http, errorText } from '@/api';
 	import { requestHost, workspaceHost } from '@/workspace/bridge';
+	import { normalizeHAProxyTargets } from '@/deployTargets';
 
 	// --- Types ---
 	import type { FormInstance, FormRules } from 'element-plus';
@@ -15,7 +16,6 @@
 	// --- Stores and composables ---
 	import { useAuthStore } from '@/stores/auth';
 	import { useUnsavedChanges } from '@/composables/unsavedChanges';
-	import { normalizeHAProxyTargets } from '@/deployTargets';
 	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
 
 	// --- Components ---
@@ -332,7 +332,7 @@
 						/></RouterLink>
 					</p>
 					<ElFormItem v-if="gitConfigured">
-						<ElButton native-type="button" @click="openGitDialog">Изменить Git credentials</ElButton>
+						<ElButton native-type="button" @click="openGitDialog"><AppIcon name="key" /> Изменить Git credentials</ElButton>
 					</ElFormItem>
 					<template v-else>
 						<ElRow :gutter="16">
@@ -363,7 +363,7 @@
 					<ElFormItem :label="`Секрет вебхука ${form.id ? '(пусто — сохранить прежний)' : ''}`">
 						<div class="webhook-secret-field">
 							<ElInput v-model="form.webhook_secret" show-password type="password" />
-							<ElButton native-type="button" @click="secret">Создать</ElButton>
+							<ElButton native-type="button" @click="secret"><AppIcon name="plus" /> Создать</ElButton>
 						</div>
 					</ElFormItem>
 					<ElFormItem label="Команда сборки">
@@ -372,13 +372,15 @@
 					<template v-if="project">
 						<h3>Кэш сборки</h3>
 						<p class="muted">Кэш зависимостей хранится отдельно для каждого проекта. Включением управляет администратор сервера.</p>
-						<ElButton native-type="button" :loading="clearingCache" :disabled="clearingCache" data-testid="clear-build-cache" @click="clearCache">Очистить кэш</ElButton>
+						<ElButton native-type="button" :loading="clearingCache" :disabled="clearingCache" data-testid="clear-build-cache" @click="clearCache"
+							><AppIcon name="broom" /> Очистить кэш</ElButton
+						>
 						<ElAlert v-if="cacheError" :title="cacheError" type="error" />
 						<p v-if="cacheMessage" role="status">{{ cacheMessage }}</p>
 					</template>
 					<h3>Go-модули</h3>
 					<ElFormItem>
-						<ElButton native-type="button" @click="openGoDialog">Настроить Go-модули</ElButton>
+						<ElButton native-type="button" @click="openGoDialog"><AppIcon name="settings" /> Настроить Go-модули</ElButton>
 					</ElFormItem>
 					<p class="muted">{{ goStatus }}</p>
 				</div>
@@ -465,7 +467,7 @@
 				</ElCard>
 			</div>
 			<div class="project-form-actions">
-				<ElButton native-type="submit" type="primary" :loading="busy" :disabled="iconLoading">Сохранить проект</ElButton>
+				<ElButton native-type="submit" type="primary" :loading="busy" :disabled="iconLoading"><AppIcon name="save" /> Сохранить проект</ElButton>
 			</div>
 		</ElForm>
 		<ElDialog v-model="gitDialog" title="Git credentials" width="min(560px, calc(100vw - 32px))" destroy-on-close>
@@ -488,8 +490,8 @@
 					>
 				</ElFormItem>
 				<p class="muted">Изменения отправляются на сервер кнопкой «Сохранить проект».</p>
-				<ElButton native-type="button" @click="gitDialog = false">Отмена</ElButton>
-				<ElButton native-type="submit" type="primary">Применить</ElButton>
+				<ElButton native-type="button" @click="gitDialog = false"><AppIcon name="close" /> Отмена</ElButton>
+				<ElButton native-type="submit" type="primary"><AppIcon name="check" /> Применить</ElButton>
 			</ElForm>
 		</ElDialog>
 		<ElDialog v-model="goDialog" title="Go-модули" width="min(560px, calc(100vw - 32px))" destroy-on-close>
@@ -506,8 +508,8 @@
 				</ElFormItem>
 				<p class="muted">GONOPROXY загружает модули напрямую из Git. Для закрытого прокси укажите none; none также отключает унаследованные шаблоны GONOSUMDB.</p>
 				<p class="muted">Изменения отправляются на сервер кнопкой «Сохранить проект».</p>
-				<ElButton native-type="button" @click="goDialog = false">Отмена</ElButton>
-				<ElButton native-type="submit" type="primary">Применить</ElButton>
+				<ElButton native-type="button" @click="goDialog = false"><AppIcon name="close" /> Отмена</ElButton>
+				<ElButton native-type="submit" type="primary"><AppIcon name="check" /> Применить</ElButton>
 			</ElForm>
 		</ElDialog>
 	</PageLayout>

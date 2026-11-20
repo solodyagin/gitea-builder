@@ -11,6 +11,9 @@ import { http } from '@/api';
 import type { ComputedRef } from 'vue';
 import type { DeployServer } from '@/types';
 
+// --- Stores and composables ---
+import { hasUnsavedChanges } from '@/composables/unsavedChanges';
+
 // --- Components ---
 import DeployServers from '@/components/DeployServers.vue';
 
@@ -54,12 +57,15 @@ const Dialog = defineComponent({
 			props.modelValue ? h('section', { role: 'dialog' }, slots.default?.()) : null,
 });
 const Input = defineComponent({
-	props: ['modelValue'],
+	props: ['modelValue', 'type'],
 	emits: ['update:modelValue'],
 	setup:
 		(props, { emit }) =>
 		() =>
-			h('input', { value: props.modelValue, onInput: (event: Event) => emit('update:modelValue', (event.target as HTMLInputElement).value) }),
+			h(props.type === 'textarea' ? 'textarea' : 'input', {
+				value: props.modelValue,
+				onInput: (event: Event) => emit('update:modelValue', (event.target as HTMLInputElement).value),
+			}),
 });
 const Table = defineComponent({
 	props: ['data'],
@@ -88,7 +94,17 @@ const Field = defineComponent({
 		() =>
 			h('label', [props.label, slots.default?.()]),
 });
-const server = { id: 7, kind: 'ssh', name: 'Test server', host: 'saved.example.org', port: 22, user: 'deploy', host_key: '', allow_personal_projects: false };
+const server = {
+	description: 'Основной сервер',
+	id: 7,
+	kind: 'ssh',
+	name: 'Test server',
+	host: 'saved.example.org',
+	port: 22,
+	user: 'deploy',
+	host_key: '',
+	allow_personal_projects: false,
+};
 let wrapper: ReturnType<typeof mount>;
 
 /** Монтирует форму с управляемыми HTTP-ответами и видимыми действиями таблицы. */
@@ -134,7 +150,7 @@ async function fill(label: string, value: string) {
 	await wrapper
 		.findAll('label')
 		.find((field) => field.text().startsWith(label))!
-		.get('input')
+		.get('input, textarea')
 		.setValue(value);
 }
 
@@ -232,5 +248,46 @@ describe('SSH connection checks', () => {
 		expect(wrapper.find('button[aria-label="Проверить соединение"]').exists()).toBe(false);
 		await click('Изменить');
 		expect(wrapper.get('[role="dialog"]').text()).not.toContain('Проверить соединение');
+	});
+});
+
+describe('server descriptions', () => {
+	it.each(['ssh', 's3'])('creates a %s destination with a multiline description', async (kind) => {
+		await open();
+		await click('Добавить назначение');
+		await fill('Тип', kind);
+		await fill('Описание', 'Production\nОсновное назначение');
+		expect(hasUnsavedChanges()).toBe(true);
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.post).toHaveBeenCalledWith('/deploy-servers', expect.objectContaining({ kind, description: 'Production\nОсновное назначение' }));
+		expect(hasUnsavedChanges()).toBe(false);
+	});
+
+	it('renders descriptions as text and permits editing and clearing them', async () => {
+		await open([{ ...server, description: '<b>Основной сервер</b>' }]);
+		expect(wrapper.get('.server-description').text()).toBe('<b>Основной сервер</b>');
+		expect(wrapper.get('.server-description').find('b').exists()).toBe(false);
+		await click('Изменить');
+		expect(
+			wrapper
+				.findAll('label')
+				.find((label) => label.text().startsWith('Описание'))!
+				.get('textarea').element.value
+		).toBe('<b>Основной сервер</b>');
+		await fill('Описание', 'Staging');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenLastCalledWith('/deploy-servers/7', expect.objectContaining({ description: 'Staging' }));
+		await click('Изменить');
+		await fill('Описание', '');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenLastCalledWith('/deploy-servers/7', expect.objectContaining({ description: '' }));
+	});
+
+	it('shows a placeholder for an empty description', async () => {
+		await open([{ ...server, description: '' }]);
+		expect(wrapper.get('.server-description').text()).toBe('—');
 	});
 });

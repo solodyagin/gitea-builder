@@ -1,10 +1,18 @@
 <script setup lang="ts">
-	import PageLayout from '@/components/PageLayout.vue';
+	// --- External ---
 	import { onBeforeUnmount, onMounted, reactive, ref, watchPostEffect } from 'vue';
-	import type { TableInstance } from 'element-plus';
 	import ru from 'element-plus/es/locale/lang/ru';
+
+	// --- Common ---
 	import { http, errorText } from '@/api';
+
+	// --- Types ---
+	import type { TableInstance } from 'element-plus';
 	import type { AuditEvent, Project } from '@/types';
+
+	// --- Components ---
+	import AppIcon from '@/components/AppIcon.vue';
+	import PageLayout from '@/components/PageLayout.vue';
 
 	const actions: Record<string, string> = {
 		'notification.update': 'Настройка уведомлений',
@@ -168,7 +176,7 @@
 					<h1>Журнал действий</h1>
 					<p class="muted">Изменения настроек и запросы запуска, продвижения и отмены. Успешный API-запрос не означает успешное завершение задания.</p>
 				</div>
-				<ElButton @click="refresh">Обновить</ElButton>
+				<ElButton @click="refresh"><AppIcon name="refresh" /> Обновить</ElButton>
 			</div>
 			<ElConfigProvider :locale="ru">
 				<ElForm label-position="top" class="audit-filters" @submit.prevent="search">
@@ -198,7 +206,10 @@
 					<ElFormItem class="audit-date-filter" label="По"
 						><ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable
 					/></ElFormItem>
-					<ElFormItem class="audit-filter-actions"><ElButton native-type="submit" type="primary">Найти</ElButton> <ElButton @click="reset">Сбросить</ElButton></ElFormItem>
+					<ElFormItem class="audit-filter-actions"
+						><ElButton native-type="submit" type="primary"><AppIcon name="search" /> Найти</ElButton>
+						<ElButton @click="reset"><AppIcon name="broom" /> Сбросить</ElButton></ElFormItem
+					>
 				</ElForm>
 			</ElConfigProvider>
 		</template>
@@ -254,7 +265,7 @@
 		</ElTable>
 		<p v-if="busy" role="status">Загрузка…</p>
 		<div v-if="cursor || error" class="load-more">
-			<ElButton :loading="busy" @click="load(!!cursor)">{{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton>
+			<ElButton :loading="busy" @click="load(!!cursor)"><AppIcon name="refresh" /> {{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton>
 		</div>
 	</PageLayout>
 </template>

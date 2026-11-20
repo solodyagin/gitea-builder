@@ -111,3 +111,80 @@ func TestDeployServerCatalogAndProjectBinding(t *testing.T) {
 		t.Fatal("unused server deletion")
 	}
 }
+
+func TestDeployServerDescriptions(t *testing.T) {
+	for _, kind := range []string{"ssh", "s3"} {
+		t.Run(kind, func(t *testing.T) {
+			api, handler, _, admin := fixture(t)
+			_, developer := permissionUser(t, api, storage.User{Username: "description-viewer", Role: "developer"})
+			payload := map[string]any{"name": "Described server", "kind": kind, "description": "Основной сервер\nProduction"}
+			if kind == "ssh" {
+				_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+				if err != nil {
+					t.Fatal(err)
+				}
+				block, err := ssh.MarshalPrivateKey(privateKey, "test")
+				if err != nil {
+					t.Fatal(err)
+				}
+				payload["ssh_key"] = string(pem.EncodeToMemory(block))
+				payload["host"] = "example.org"
+				payload["user"] = "deploy"
+				payload["port"] = 22
+			} else {
+				payload["s3_bucket"] = "test-bucket"
+				payload["s3_region"] = "us-east-1"
+				payload["s3_access_key"] = "test-access-key"
+				payload["s3_secret_key"] = "test-secret-key"
+			}
+			encoded, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			response := req(handler, "POST", "/api/deploy-servers", admin, string(encoded))
+			if response.Code != 200 {
+				t.Fatal(response.Code, response.Body.String())
+			}
+			var saved storage.DeployServer
+			if err := json.Unmarshal(response.Body.Bytes(), &saved); err != nil {
+				t.Fatal(err)
+			}
+			if saved.Description != payload["description"] {
+				t.Fatal("description lost on create")
+			}
+			endpoint := fmt.Sprintf("/api/deploy-servers/%d", saved.ID)
+			for _, body := range []string{`{"description":null}`, `{"description":123}`, `{"description":{}}`} {
+				if response := req(handler, "PATCH", endpoint, admin, body); response.Code != 400 {
+					t.Fatal("invalid description accepted", body, response.Code)
+				}
+			}
+			if response := req(handler, "PATCH", endpoint, developer, `{"description":"forbidden"}`); response.Code != 403 {
+				t.Fatal("write permissions changed")
+			}
+			for _, update := range []struct{ body, expected string }{
+				{`{"name":"Renamed"}`, "Основной сервер\nProduction"},
+				{`{"description":"<b>Staging</b>"}`, "<b>Staging</b>"},
+				{`{"description":""}`, ""},
+			} {
+				response := req(handler, "PATCH", endpoint, admin, update.body)
+				if response.Code != 200 {
+					t.Fatal(response.Code, response.Body.String())
+				}
+				var result storage.DeployServer
+				if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.Description != update.expected {
+					t.Fatal("incorrect update", err, result.Description)
+				}
+				response = req(handler, "GET", "/api/deploy-servers", admin, "")
+				var catalog struct {
+					Items []storage.DeployServer `json:"items"`
+				}
+				if response.Code != 200 {
+					t.Fatal(response.Code)
+				}
+				if err := json.Unmarshal(response.Body.Bytes(), &catalog); err != nil || len(catalog.Items) != 1 || catalog.Items[0].Description != update.expected {
+					t.Fatal("incorrect catalog", err)
+				}
+			}
+		})
+	}
+}

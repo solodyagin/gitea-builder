@@ -1,9 +1,17 @@
 <script setup lang="ts">
+	// --- External ---
 	import { onBeforeUnmount, onMounted, reactive, ref, watchPostEffect } from 'vue';
-	import type { TableInstance } from 'element-plus';
 	import ru from 'element-plus/es/locale/lang/ru';
+
+	// --- Common ---
 	import { http, errorText } from '@/api';
+
+	// --- Types ---
+	import type { TableInstance } from 'element-plus';
 	import type { AuthEvent } from '@/types';
+
+	// --- Components ---
+	import AppIcon from '@/components/AppIcon.vue';
 
 	const table = ref<TableInstance>();
 	const marker = ref<HTMLElement>();
@@ -93,7 +101,7 @@
 				<h1>Журнал входов</h1>
 				<p class="muted">Входы, выходы и неудачные попытки пользователей. Время указано в вашем часовом поясе.</p>
 			</div>
-			<ElButton @click="load()">Обновить</ElButton>
+			<ElButton @click="load()"><AppIcon name="refresh" /> Обновить</ElButton>
 		</div>
 		<ElConfigProvider :locale="ru">
 			<ElForm label-position="top" class="audit-filters" @submit.prevent="search">
@@ -119,8 +127,8 @@
 					<ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable />
 				</ElFormItem>
 				<ElFormItem class="audit-filter-actions">
-					<ElButton native-type="submit" type="primary">Найти</ElButton>
-					<ElButton @click="reset">Сбросить</ElButton>
+					<ElButton native-type="submit" type="primary"><AppIcon name="search" /> Найти</ElButton>
+					<ElButton @click="reset"><AppIcon name="broom" /> Сбросить</ElButton>
 				</ElFormItem>
 			</ElForm>
 		</ElConfigProvider>
@@ -169,7 +177,7 @@
 		</ElTable>
 		<p v-if="busy" role="status">Загрузка…</p>
 		<div v-if="cursor || error" class="load-more">
-			<ElButton :loading="busy" @click="load(!!cursor)">{{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton>
+			<ElButton :loading="busy" @click="load(!!cursor)"><AppIcon name="refresh" /> {{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton>
 		</div>
 	</section>
 </template>

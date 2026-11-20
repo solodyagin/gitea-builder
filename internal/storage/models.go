@@ -23,6 +23,7 @@ type DeployServer struct {
 	S3SessionToken        string    `json:"-"`
 	ID                    uint      `json:"id" gorm:"primaryKey"`
 	Name                  string    `json:"name"`
+	Description           string    `json:"description"`
 	Host                  string    `json:"host"`
 	Port                  int       `json:"port"`
 	User                  string    `json:"user"`

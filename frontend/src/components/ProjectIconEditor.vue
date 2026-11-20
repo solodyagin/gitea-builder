@@ -1,6 +1,12 @@
 <script setup lang="ts">
+	// --- External ---
 	import { onBeforeUnmount, ref } from 'vue';
+
+	// --- Types ---
 	import type { UploadFile, UploadInstance } from 'element-plus';
+
+	// --- Components ---
+	import AppIcon from '@/components/AppIcon.vue';
 	import ProjectIcon from '@/components/ProjectIcon.vue';
 
 	const model = defineModel<string>({ required: true });
@@ -71,8 +77,10 @@
 	<div class="project-icon-editor">
 		<div class="icon-controls">
 			<ProjectIcon :icon="model" />
-			<ElUpload ref="input" accept="image/png,image/jpeg" :auto-upload="false" :show-file-list="false" :on-change="select"><ElButton>Выбрать иконку</ElButton></ElUpload>
-			<ElButton v-if="model" native-type="button" @click="remove">Удалить иконку</ElButton>
+			<ElUpload ref="input" accept="image/png,image/jpeg" :auto-upload="false" :show-file-list="false" :on-change="select"
+				><ElButton><AppIcon name="file" /> Выбрать иконку</ElButton></ElUpload
+			>
+			<ElButton v-if="model" native-type="button" @click="remove"><AppIcon name="trash" /> Удалить иконку</ElButton>
 		</div>
 		<p class="muted">PNG или JPEG, до 1 МиБ и 2048 × 2048 пикселей. Изменения применяются при сохранении проекта.</p>
 		<p v-if="error" class="icon-error" role="alert">{{ error }}</p>

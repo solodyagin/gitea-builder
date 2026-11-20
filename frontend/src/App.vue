@@ -1,14 +1,22 @@
 <script setup lang="ts">
+	// --- External ---
 	import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
-	import { useAuthStore } from '@/stores/auth';
+	import { ElMessage } from 'element-plus';
+
+	// --- Common ---
 	import { http, endSession, errorText } from '@/api';
-	import { ElMessage, ElMessageBox } from 'element-plus';
+	import { confirmation } from '@/confirmation';
+	import { releaseHost, requestHost, workspaceHost } from '@/workspace/bridge';
+
+	// --- Stores and composables ---
+	import { useAuthStore } from '@/stores/auth';
+	import { confirmDiscard, discardChanges, hasUnsavedChanges } from '@/composables/unsavedChanges';
+
+	// --- Components ---
 	import OfflineScreen from '@/components/OfflineScreen.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import WorkspaceTabs from '@/components/WorkspaceTabs.vue';
-	import { releaseHost, requestHost, workspaceHost } from '@/workspace/bridge';
-	import { confirmDiscard, discardChanges, hasUnsavedChanges } from '@/composables/unsavedChanges';
 
 	// Composables
 	const route = useRoute();
@@ -116,7 +124,7 @@
 		loggingOut.value = true;
 		try {
 			try {
-				await ElMessageBox.confirm(
+				await confirmation.confirm(
 					hasUnsavedChanges() || workspace.value?.hasUnsavedChanges?.() ? 'Выйти из аккаунта? Несохранённые изменения во вкладках и окнах будут потеряны.' : 'Выйти из аккаунта?',
 					'Выход из аккаунта',
 					{ confirmButtonText: 'Выйти', cancelButtonText: 'Отмена', type: 'warning' }

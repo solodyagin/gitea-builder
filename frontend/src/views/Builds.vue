@@ -1,17 +1,27 @@
 <script setup lang="ts">
-	import PageLayout from '@/components/PageLayout.vue';
-	import ProjectIcon from '@/components/ProjectIcon.vue';
+	// --- External ---
 	import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 	import { useRouter } from 'vue-router';
 	import { ElMessage } from 'element-plus';
 	import ru from 'element-plus/es/locale/lang/ru';
+
+	// --- Common ---
 	import { http, errorText } from '@/api';
+	import { duration } from '@/types';
+
+	// --- Types ---
+	import type { Project, Build } from '@/types';
+
+	// --- Stores and composables ---
 	import { useBuildsStore } from '@/stores/builds';
 	import { useAuthStore } from '@/stores/auth';
 	import { useLive } from '@/composables/live';
 	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
 	import { useUnsavedChanges } from '@/composables/unsavedChanges';
-	import { duration, type Project, type Build } from '@/types';
+
+	// --- Components ---
+	import PageLayout from '@/components/PageLayout.vue';
+	import ProjectIcon from '@/components/ProjectIcon.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import BuildStatusBadge from '@/components/BuildStatusBadge.vue';
 	import InfiniteScroll from '@/components/InfiniteScroll.vue';
@@ -193,7 +203,7 @@
 			<span class="empty-icon"><AppIcon name="external" /></span>
 			<h2>Здесь начнётся история сборок</h2>
 			<p>Добавьте проект и отправьте push из Gitea<br />или запустите первую сборку вручную.</p>
-			<ElButton v-if="auth.canCreateProjects" @click="router.push('/projects')">Перейти к проектам</ElButton>
+			<ElButton v-if="auth.canCreateProjects" @click="router.push('/projects')"><AppIcon name="dataset" /> Перейти к проектам</ElButton>
 		</div>
 		<article v-for="b in store.items" :key="b.id" class="build-card" :class="b.status">
 			<div class="build-card-main">
@@ -218,20 +228,26 @@
 			<div class="build-card-side">
 				<span class="duration"><AppIcon name="clock" /> {{ duration(b.started_at, b.finished_at) }}</span>
 				<div>
-					<ElButton v-if="auth.canCancel(b)" size="small" @click="action(b, 'cancel')">{{ b.status === 'running' ? 'Остановить' : 'Отменить задачу' }}</ElButton
-					><ElButton v-if="auth.canRun(b.project) && ['failed', 'success', 'cancelled'].includes(b.status)" size="small" @click="action(b, 'retry')">Повторить</ElButton
+					<ElButton v-if="auth.canCancel(b)" size="small" @click="action(b, 'cancel')"
+						><AppIcon name="stopping" /> {{ b.status === 'running' ? 'Остановить' : 'Отменить задачу' }}</ElButton
+					><ElButton v-if="auth.canRun(b.project) && ['failed', 'success', 'cancelled'].includes(b.status)" size="small" @click="action(b, 'retry')"
+						><AppIcon name="refresh" /> Повторить</ElButton
 					><RouterLink class="open-link" :to="`/builds/${b.id}`">Открыть <AppIcon name="external" /></RouterLink>
 				</div>
 			</div>
 		</article>
-		<InfiniteScroll v-if="store.more" @load="next"><ElButton :loading="store.busy" @click="next">Загрузить ещё</ElButton></InfiniteScroll>
+		<InfiniteScroll v-if="store.more" @load="next"
+			><ElButton :loading="store.busy" @click="next"><AppIcon name="down" /> Загрузить ещё</ElButton></InfiniteScroll
+		>
 		<p v-else-if="store.items.length" class="end-list">Вся история загружена</p>
 	</PageLayout>
 	<ElDialog :before-close="beforeClose" v-model="trigger" title="Запуск сборки" width="440px"
 		><p>Будет собран последний коммит целевой ветки проекта.</p>
 		<ElSelect v-model="triggerProject" placeholder="Выберите проект" style="width: 100%"
 			><ElOption v-for="p in runnableProjects" :key="p.id" :label="p.name" :value="p.id" /></ElSelect
-		><template #footer><ElButton type="primary" :disabled="!triggerProject" :loading="triggering" @click="start">Запустить</ElButton></template></ElDialog
+		><template #footer
+			><ElButton type="primary" :disabled="!triggerProject" :loading="triggering" @click="start"><AppIcon name="build" /> Запустить</ElButton></template
+		></ElDialog
 	>
 </template>
 

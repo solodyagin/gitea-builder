@@ -593,40 +593,41 @@
 					"
 					@dragend="dragging = ''"
 				>
-					<ElButton
-						:id="`tab-${tab.id}`"
-						:ref="
-							(el) => {
-								if (el) tabButtons.set(tab.id, (el as ComponentPublicInstance).$el as HTMLButtonElement);
-								else
-									void nextTick(() => {
-										// При закреплении новый заголовок монтируется до удаления старого.
-										if (!tabButtons.get(tab.id)?.isConnected) tabButtons.delete(tab.id);
-									});
-							}
-						"
-						class="workspace-tab-title"
-						role="tab"
-						:aria-selected="store.activeId === tab.id"
-						:aria-label="tabDescription(tab)"
-						aria-haspopup="menu"
-						:aria-controls="`panel-${tab.id}`"
-						:tabindex="store.activeId === tab.id ? 0 : -1"
-						:title="tabDescription(tab)"
-						@click="open(tab.path)"
-						@keydown="keydown($event, tab)"
-					>
-						<AppIcon :name="tabIcon(tab)" :class="['workspace-tab-icon', buildStatuses.get(tab.id)]" />
-						<AppIcon v-if="tab.pinned" name="pin" class="workspace-pin" />
-						<span class="workspace-label">{{ tab.title }}</span
-						><span v-if="buildStatuses.has(tab.id)" class="sr-only"> — {{ statusNames[buildStatuses.get(tab.id)!] }}</span>
-					</ElButton>
-					<ElButton v-if="!tab.root && !tab.pinned" link class="workspace-action" :aria-label="`Закрыть: ${tab.title}`" title="Закрыть" @click="close(tab)"
-						><AppIcon name="close"
-					/></ElButton>
+					<ElTooltip :content="tabDescription(tab)" :trigger="['hover', 'focus']" :show-after="400">
+						<ElButton
+							:id="`tab-${tab.id}`"
+							:ref="
+								(el) => {
+									if (el) tabButtons.set(tab.id, (el as ComponentPublicInstance).$el as HTMLButtonElement);
+									else
+										void nextTick(() => {
+											// При закреплении новый заголовок монтируется до удаления старого.
+											if (!tabButtons.get(tab.id)?.isConnected) tabButtons.delete(tab.id);
+										});
+								}
+							"
+							class="workspace-tab-title"
+							role="tab"
+							:aria-selected="store.activeId === tab.id"
+							:aria-label="tabDescription(tab)"
+							aria-haspopup="menu"
+							:aria-controls="`panel-${tab.id}`"
+							:tabindex="store.activeId === tab.id ? 0 : -1"
+							@click="open(tab.path)"
+							@keydown="keydown($event, tab)"
+						>
+							<AppIcon :name="tabIcon(tab)" :class="['workspace-tab-icon', buildStatuses.get(tab.id)]" />
+							<AppIcon v-if="tab.pinned" name="pin" class="workspace-pin" />
+							<span class="workspace-label">{{ tab.title }}</span
+							><span v-if="buildStatuses.has(tab.id)" class="sr-only"> — {{ statusNames[buildStatuses.get(tab.id)!] }}</span>
+						</ElButton>
+					</ElTooltip>
+					<ElTooltip v-if="!tab.root && !tab.pinned" content="Закрыть" :trigger="['hover', 'focus']" :show-after="400">
+						<ElButton link class="workspace-action" :aria-label="`Закрыть: ${tab.title}`" @click="close(tab)"><AppIcon name="close" /></ElButton>
+					</ElTooltip>
 				</div>
 				<ElDropdown v-if="index === 0 && overflowTabs.length" trigger="click" @command="(path: string) => open(path)">
-					<ElButton class="workspace-overflow" aria-label="Другие закреплённые вкладки">…</ElButton>
+					<ElButton class="workspace-overflow" aria-label="Другие закреплённые вкладки"><AppIcon name="more" /></ElButton>
 					<template #dropdown
 						><ElDropdownMenu>
 							<ElDropdownItem v-for="tab in overflowTabs" :key="tab.id" :command="tab.path" @contextmenu.prevent="showMenu($event, tab)">{{ tab.title }}</ElDropdownItem>

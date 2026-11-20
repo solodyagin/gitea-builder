@@ -168,16 +168,16 @@
 								<ElCheckbox v-model="proxy.ignore_errors">Игнорировать ошибки HAProxy</ElCheckbox>
 							</ElFormItem>
 							<p v-if="proxy.ignore_errors" class="muted">Ошибки этого прокси записываются как предупреждения и не прерывают деплой.</p>
-							<ElButton native-type="button" type="danger" text @click="target.haproxy_targets.splice(proxyIndex, 1)">Удалить HAProxy</ElButton>
+							<ElButton native-type="button" type="danger" text @click="target.haproxy_targets.splice(proxyIndex, 1)"><AppIcon name="trash" /> Удалить HAProxy</ElButton>
 						</section>
-						<ElButton native-type="button" @click="addProxy(target)">Добавить HAProxy</ElButton>
+						<ElButton native-type="button" @click="addProxy(target)"><AppIcon name="plus" /> Добавить HAProxy</ElButton>
 						<p class="muted">
 							На прокси нужны socat, sudo -n и admin socket HAProxy. После READY ожидается UP в HAProxy (до 60 секунд). Настройте check для проверки готовности приложения; без
 							check проверяется только systemd.
 						</p>
 					</template>
-					<ElButton native-type="button" :disabled="index === 0" @click="moveUp(index)">↑ Выше</ElButton>
-					<ElButton native-type="button" type="danger" text @click="removeTarget(index, target)">Удалить цель</ElButton>
+					<ElButton native-type="button" :disabled="index === 0" @click="moveUp(index)"><AppIcon name="up" /> Выше</ElButton>
+					<ElButton native-type="button" type="danger" text @click="removeTarget(index, target)"><AppIcon name="trash" /> Удалить цель</ElButton>
 				</div>
 			</ElCollapseTransition>
 		</ElCard>

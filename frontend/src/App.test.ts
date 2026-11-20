@@ -1,9 +1,14 @@
+// --- External ---
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, reactive } from 'vue';
-import App from '@/App.vue';
-import { ElMessageBox } from 'element-plus';
+
+// --- Common ---
+import { confirmation } from '@/confirmation';
 import { http } from '@/api';
+
+// --- Components ---
+import App from '@/App.vue';
 
 const state = vi.hoisted(() => ({
 	auth: {} as { user: { id: number; username: string; role: string } | null; isAdmin: boolean; logout: () => Promise<void> },
@@ -91,10 +96,10 @@ describe('logout confirmation', () => {
 		state.route = reactive({ path: '/builds' });
 		state.dirty = dirty;
 		let accept!: () => void;
-		const confirm = vi.spyOn(ElMessageBox, 'confirm').mockImplementation(
+		const confirm = vi.spyOn(confirmation, 'confirm').mockImplementation(
 			() =>
 				new Promise((resolve) => {
-					accept = () => resolve('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
+					accept = () => resolve('confirm');
 				})
 		);
 		const view = renderApp();
@@ -112,7 +117,7 @@ describe('logout confirmation', () => {
 	it('keeps the session when confirmation is cancelled', async () => {
 		state.auth = reactive({ user: { id: 1, username: 'user', role: 'viewer' }, isAdmin: false, logout: vi.fn<() => Promise<void>>() });
 		state.route = reactive({ path: '/builds' });
-		const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel');
+		const confirm = vi.spyOn(confirmation, 'confirm').mockRejectedValue('cancel');
 		const view = renderApp();
 		await view.get('[aria-label="Выйти"]').trigger('click');
 		await flushPromises();

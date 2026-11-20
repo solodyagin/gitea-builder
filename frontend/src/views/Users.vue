@@ -1,13 +1,22 @@
 <script setup lang="ts">
-	import PageLayout from '@/components/PageLayout.vue';
+	// --- External ---
 	import { onBeforeUnmount, onMounted, ref } from 'vue';
 	import { ElMessage } from 'element-plus';
+
+	// --- Common ---
 	import { http, errorText } from '@/api';
+
+	// --- Types ---
+	import type { User } from '@/types';
+
+	// --- Stores and composables ---
 	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
 	import { useAuthStore } from '@/stores/auth';
-	import AppIcon from '@/components/AppIcon.vue';
 	import { useUnsavedChanges } from '@/composables/unsavedChanges';
-	import type { User } from '@/types';
+
+	// --- Components ---
+	import PageLayout from '@/components/PageLayout.vue';
+	import AppIcon from '@/components/AppIcon.vue';
 
 	const auth = useAuthStore();
 
@@ -195,8 +204,8 @@
 				</ElSelect>
 			</ElFormItem>
 			<div>
-				<ElButton :disabled="deleting" @click="deletingUser = undefined">Отмена</ElButton>
-				<ElButton native-type="submit" type="danger" :loading="deleting">Удалить пользователя</ElButton>
+				<ElButton :disabled="deleting" @click="deletingUser = undefined"><AppIcon name="close" /> Отмена</ElButton>
+				<ElButton native-type="submit" type="danger" :loading="deleting"><AppIcon name="trash" /> Удалить пользователя</ElButton>
 			</div>
 		</ElForm>
 	</ElDialog>
@@ -212,8 +221,8 @@
 				<ElInput v-model="form.password" type="password" show-password :required="!form.id || mode === 'convert'" autocomplete="new-password" />
 			</ElFormItem>
 
-			<ElButton v-if="mode === 'local'" @click="beginLink">Привязать к Zitadel</ElButton>
-			<ElButton v-if="mode === 'zitadel'" @click="beginConversion">Преобразовать в локального</ElButton>
+			<ElButton v-if="mode === 'local'" @click="beginLink"><AppIcon name="plug" /> Привязать к Zitadel</ElButton>
+			<ElButton v-if="mode === 'zitadel'" @click="beginConversion"><AppIcon name="user" /> Преобразовать в локального</ElButton>
 			<ElAlert
 				v-if="mode === 'link'"
 				title="После сохранения вход возможен только через Zitadel. Локальный пароль будет удалён, права загрузятся при следующем входе."
@@ -251,7 +260,7 @@
 			<p v-if="form.id" class="muted">После сохранения пользователь должен войти заново. Последнего локального администратора нельзя удалить, понизить или привязать к Zitadel.</p>
 
 			<div>
-				<ElButton native-type="submit" type="primary" :loading="busy">Сохранить пользователя</ElButton>
+				<ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="save" /> Сохранить пользователя</ElButton>
 			</div>
 		</ElForm>
 	</ElDialog>

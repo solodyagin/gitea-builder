@@ -197,10 +197,10 @@ describe('workspace host', () => {
 		const projectSource = (view.get('iframe[title="/projects"]').element as HTMLIFrameElement).contentWindow!;
 		await message(projectSource, { type: 'dirty', dirty: true });
 		vi.spyOn(window, 'confirm').mockReturnValue(false);
-		await view.get('button[title="Закрыть"]').trigger('click');
+		await view.get('button[aria-label^="Закрыть:"]').trigger('click');
 		expect(store.tabs).toHaveLength(2);
 		vi.mocked(window.confirm).mockReturnValue(true);
-		await view.get('button[title="Закрыть"]').trigger('click');
+		await view.get('button[aria-label^="Закрыть:"]').trigger('click');
 		await flushPromises();
 		expect(store.tabs.map((tab) => tab.id)).toEqual(['/builds']);
 	});
@@ -227,7 +227,8 @@ describe('window and build status lifecycle', () => {
 		await tab().trigger('keydown', { key: 'Delete' });
 		await router.push('/builds/7');
 		await flushPromises();
-		expect(tab().attributes('title')).toBe('/builds/7');
+		expect(tab().attributes('aria-label')).toBe('/builds/7');
+		expect(tab().attributes('title')).toBeUndefined();
 	});
 
 	it.each([false, true])('closes a popup without restoration or explicitly returns it: %s', async (returning) => {

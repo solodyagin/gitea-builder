@@ -74,6 +74,8 @@
   SMTP и получателей задаёт администратор; AUTH требует TLS, пароль — только из env/файла.
   Не сохраняй адреса почты, URL, подписи, ключи или тела ответов в истории. Описание: `docs/notifications.md`.
 - `internal/storage`, `internal/config`, `internal/log` — модели, хранение, конфигурация и логирование.
+  Каталог серверов деплоя хранит необязательное текстовое `description` для SSH/S3;
+  поле доступно в API каталога и форме настроек. Миграция 24 — для SQLite/PostgreSQL.
 - `internal/migrations/{sqlite,postgres}` — встроенные SQL-миграции для обеих СУБД.
 - `frontend/src` — компоненты, страницы и Pinia stores; `web/app` — результат сборки SPA.
   Общие стили находятся в `frontend/src/assets/style.scss`; блоки стилей Vue используют `lang="scss"`.

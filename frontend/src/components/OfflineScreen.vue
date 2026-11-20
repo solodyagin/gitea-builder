@@ -1,5 +1,9 @@
 <script setup lang="ts">
+	// --- External ---
 	import { onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue';
+
+	// --- Components ---
+	import AppIcon from '@/components/AppIcon.vue';
 
 	const offline = ref(!navigator.onLine);
 	const dialog = ref<HTMLDialogElement | null>(null);
@@ -43,7 +47,7 @@
 		<img src="/favicon.svg" width="64" height="64" alt="" />
 		<h1 id="offline-title">Нет подключения</h1>
 		<p id="offline-description">Проверьте подключение к сети. Работа продолжится после его восстановления.</p>
-		<ElButton autofocus native-type="button" @click="retry">Повторить</ElButton>
+		<ElButton autofocus native-type="button" @click="retry"><AppIcon name="refresh" /> Повторить</ElButton>
 		<p class="hint">Повторная загрузка может удалить несохранённые изменения.</p>
 	</dialog>
 </template>

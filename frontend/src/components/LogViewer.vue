@@ -1,9 +1,17 @@
 <script setup lang="ts">
+	// --- External ---
 	import Convert from 'ansi-to-html';
 	import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-	import type { InputInstance } from 'element-plus';
+
+	// --- Common ---
 	import { http, errorText, accessToken } from '@/api';
-	import { terminal, type Step, type LogLine } from '@/types';
+	import { terminal } from '@/types';
+
+	// --- Types ---
+	import type { InputInstance } from 'element-plus';
+	import type { Step, LogLine } from '@/types';
+
+	// --- Components ---
 	import AppIcon from '@/components/AppIcon.vue';
 
 	const props = defineProps<{ buildId: number; step: Step }>();
@@ -187,8 +195,8 @@
 				<span v-if="live" class="log-live"><AppIcon name="circle" />LIVE</span>
 			</span>
 			<div>
-				<ElButton size="small" @click="copy">Копировать</ElButton>
-				<ElButton size="small" @click="download">Скачать</ElButton>
+				<ElButton size="small" @click="copy"><AppIcon name="copy" /> Копировать</ElButton>
+				<ElButton size="small" @click="download"><AppIcon name="download" /> Скачать</ElButton>
 			</div>
 		</header>
 		<ElInput ref="searchInput" v-model="query" placeholder="Поиск по логу" clearable />

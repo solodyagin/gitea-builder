@@ -1,9 +1,10 @@
 <script setup lang="ts">
 	// --- External ---
 	import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-	import { ElMessage, ElMessageBox } from 'element-plus';
+	import { ElMessage } from 'element-plus';
 
 	// --- Common ---
+	import { confirmation } from '@/confirmation';
 	import { http, errorText } from '@/api';
 
 	// --- Types ---
@@ -34,6 +35,7 @@
 	/** Создаёт начальные настройки SSH- или S3-сервера без секретов. */
 	const defaults = () => ({
 		name: '',
+		description: '',
 		kind: 'ssh' as 'ssh' | 's3',
 		s3_bucket: '',
 		s3_region: 'us-east-1',
@@ -129,6 +131,7 @@
 					s3_endpoint: s.s3_endpoint,
 					s3_path_style: s.s3_path_style,
 					name: s.name,
+					description: s.description,
 					host: s.host,
 					port: s.port,
 					user: s.user,
@@ -169,7 +172,7 @@
 	/** Удаляет сервер после подтверждения и обновляет каталог. */
 	async function remove(s: DeployServer) {
 		try {
-			await ElMessageBox.confirm(`Удалить сервер «${s.name}»?`, 'Удаление сервера', {
+			await confirmation.confirm(`Удалить сервер «${s.name}»?`, 'Удаление сервера', {
 				type: 'warning',
 			});
 			await http.delete(`/deploy-servers/${s.id}`);
@@ -191,6 +194,11 @@
 		<ElAlert v-if="error && !dialog" :title="error" type="error" />
 		<ElTable :data="servers" style="width: 100%; margin-top: 16px">
 			<ElTableColumn prop="name" label="Название" min-width="160" />
+			<ElTableColumn label="Описание" min-width="220">
+				<template #default="{ row }"
+					><span class="server-description">{{ row.description || '—' }}</span></template
+				>
+			</ElTableColumn>
 			<ElTableColumn label="Подключение" min-width="220">
 				<template #default="{ row }">{{ row.kind === 's3' ? `s3://${row.s3_bucket} (${row.s3_region})` : `${row.user}@${row.host}:${row.port}` }}</template>
 			</ElTableColumn>
@@ -224,6 +232,10 @@
 		<ElForm label-position="top" class="project-form" @submit.prevent="save">
 			<ElFormItem label="Название сервера">
 				<ElInput v-model="form.name" required maxlength="100" />
+			</ElFormItem>
+
+			<ElFormItem label="Описание">
+				<ElInput v-model="form.description" type="textarea" :rows="3" />
 			</ElFormItem>
 
 			<ElFormItem label="Тип">
@@ -290,13 +302,17 @@
 				<ElButton v-if="form.kind === 'ssh'" :loading="checking === 'form'" :disabled="checking !== null || busy" @click="testConnection()"
 					><AppIcon name="plug" /> Проверить соединение</ElButton
 				>
-				<ElButton native-type="submit" type="primary" :loading="busy">Сохранить сервер</ElButton>
+				<ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="save" /> Сохранить сервер</ElButton>
 			</div>
 		</ElForm>
 	</ElDialog>
 </template>
 
 <style scoped lang="scss">
+	.server-description {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
 	.deploy-server-form-actions {
 		flex-wrap: wrap;
 		gap: 12px;

@@ -1,13 +1,23 @@
 <script setup lang="ts">
+	// --- External ---
+	import { onBeforeUnmount, onMounted, ref } from 'vue';
+	import { ElMessage } from 'element-plus';
+
+	// --- Common ---
+	import { confirmation } from '@/confirmation';
+	import { http, errorText } from '@/api';
+
+	// --- Types ---
+	import type { Project, DeployServer } from '@/types';
+
+	// --- Stores and composables ---
+	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
+	import { useAuthStore } from '@/stores/auth';
+
+	// --- Components ---
 	import PageLayout from '@/components/PageLayout.vue';
 	import ProjectIcon from '@/components/ProjectIcon.vue';
 	import AppIcon from '@/components/AppIcon.vue';
-	import { onBeforeUnmount, onMounted, ref } from 'vue';
-	import { ElMessage, ElMessageBox } from 'element-plus';
-	import { http, errorText } from '@/api';
-	import { useWorkspaceActivation } from '@/composables/workspaceActivation';
-	import type { Project, DeployServer } from '@/types';
-	import { useAuthStore } from '@/stores/auth';
 
 	const auth = useAuthStore();
 	const servers = ref<DeployServer[]>([]);
@@ -39,7 +49,7 @@
 	/** Удаляет проект после подтверждения и обновляет список. */
 	async function remove(p: Project) {
 		try {
-			await ElMessageBox.confirm(`Удалить проект «${p.name}»?`, 'Удаление', { type: 'warning' });
+			await confirmation.confirm(`Удалить проект «${p.name}»?`, 'Удаление', { type: 'warning' });
 			await http.delete(`/projects/${p.id}`);
 			await load();
 		} catch (e) {
@@ -68,7 +78,7 @@
 			<span class="empty-icon"><AppIcon name="dataset" /></span>
 			<h2>Подключите первый репозиторий</h2>
 			<p>Создайте проект, затем добавьте вебхук в настройках Gitea.</p>
-			<ElButton v-if="auth.canCreateProjects" type="primary" @click="$router.push('/projects/new')">Добавить проект</ElButton>
+			<ElButton v-if="auth.canCreateProjects" type="primary" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton>
 		</div>
 		<div class="project-grid">
 			<article v-for="p in projects" :key="p.id" class="project-card">

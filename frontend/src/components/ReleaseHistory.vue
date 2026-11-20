@@ -1,11 +1,21 @@
 <script setup lang="ts">
+	// --- External ---
 	import { ref, watch } from 'vue';
 	import { useRouter } from 'vue-router';
-	import { ElMessageBox } from 'element-plus';
-	import type { Project, Release } from '@/types';
+
+	// --- Common ---
+	import { confirmation } from '@/confirmation';
 	import { http, errorText } from '@/api';
+
+	// --- Types ---
+	import type { Project, Release } from '@/types';
+
+	// --- Stores and composables ---
 	import { useAuthStore } from '@/stores/auth';
 	import { useLive } from '@/composables/live';
+
+	// --- Components ---
+	import AppIcon from '@/components/AppIcon.vue';
 
 	// Composables
 	const router = useRouter();
@@ -55,7 +65,7 @@
 	async function rollback(release: Release) {
 		busy.value = true;
 		try {
-			await ElMessageBox.confirm(
+			await confirmation.confirm(
 				`Развернуть сохранённые артефакты релиза #${release.id} (${release.commit_sha.slice(0, 12)})? Службы проекта будут обновлены через очередь.`,
 				'Откат релиза',
 				{ type: 'warning', confirmButtonText: 'Развернуть', cancelButtonText: 'Отмена' }
@@ -73,7 +83,7 @@
 	async function promote(release: Release) {
 		busy.value = true;
 		try {
-			await ElMessageBox.confirm(`Продвинуть релиз #${release.id} (${release.commit_sha.slice(0, 12)}) в production без пересборки?`, 'Продвижение в production', {
+			await confirmation.confirm(`Продвинуть релиз #${release.id} (${release.commit_sha.slice(0, 12)}) в production без пересборки?`, 'Продвижение в production', {
 				type: 'warning',
 				confirmButtonText: 'Продвинуть',
 				cancelButtonText: 'Отмена',
@@ -147,7 +157,8 @@
 					</li>
 				</ul>
 			</details>
-			<ElButton v-if="auth.canManage(project) && release.status === 'success' && !release.artifacts_expired_at" :disabled="busy" @click="pin(release)">
+			<ElButton v-if="auth.canManage(project) && release.status === 'success' && !release.artifacts_expired_at" :disabled="busy" @click="pin(release)"
+				><AppIcon name="pin" />
 				{{ release.pinned ? 'Снять закрепление' : 'Закрепить релиз' }}
 			</ElButton>
 			<ElButton
@@ -160,18 +171,18 @@
 				"
 				:disabled="busy"
 				@click="rollback(release)"
-			>
+				><AppIcon name="left" />
 				Откатить к этому релизу
 			</ElButton>
 			<ElButton
 				v-if="auth.canManage(project) && project.environments && release.environment === 'staging' && release.status === 'success' && !release.artifacts_expired_at"
 				:disabled="busy"
 				@click="promote(release)"
-			>
+				><AppIcon name="up" />
 				Продвинуть в production
 			</ElButton>
 		</div>
-		<ElButton v-if="cursor" @click="load(true)"> Показать ещё </ElButton>
+		<ElButton v-if="cursor" @click="load(true)"><AppIcon name="down" /> Показать ещё </ElButton>
 	</section>
 </template>
 

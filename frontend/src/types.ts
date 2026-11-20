@@ -7,6 +7,7 @@ export interface User {
 }
 
 export interface DeployServer {
+	description: string;
 	kind: 'ssh' | 's3';
 	s3_bucket: string;
 	s3_region: string;

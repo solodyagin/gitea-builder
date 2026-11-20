@@ -1,8 +1,15 @@
 <script setup lang="ts">
+	// --- External ---
 	import { onMounted, ref } from 'vue';
-	import { ElMessageBox } from 'element-plus';
+
+	// --- Common ---
+	import { confirmation } from '@/confirmation';
 	import { http, errorText } from '@/api';
+
+	// --- Types ---
 	import type { StorageReport } from '@/types';
+
+	// --- Components ---
 	import AppIcon from '@/components/AppIcon.vue';
 
 	const report = ref<StorageReport>();
@@ -39,7 +46,7 @@
 		if (!report.value) return;
 		busy.value = true;
 		try {
-			await ElMessageBox.confirm(
+			await confirmation.confirm(
 				`Удалить старые файлы по политике хранения? Предпросмотр: ${report.value.artifact_sets} комплектов артефактов, ${report.value.log_sets} комплектов логов, около ${size(report.value.reclaimable_bytes)}. Защита релизов будет проверена повторно.`,
 				'Очистка хранилища',
 				{ type: 'warning', confirmButtonText: 'Очистить', cancelButtonText: 'Отмена' }
@@ -87,7 +94,7 @@
 			<ElAlert v-if="report.last_error" title="Последняя очистка завершилась с ошибкой. Проверьте доступ к хранилищу и повторите предпросмотр." type="warning" :closable="false" />
 			<p class="muted">Копии неудачного восстановления не очищаются автоматически. История сборок и релизов остаётся в БД.</p>
 		</template>
-		<ElButton :disabled="busy" @click="preview">Предпросмотр очистки</ElButton>
+		<ElButton :disabled="busy" @click="preview"><AppIcon name="search" /> Предпросмотр очистки</ElButton>
 		<ElButton v-if="report?.dry_run" :disabled="busy || (!report.artifact_sets && !report.log_sets)" @click="cleanup"><AppIcon name="broom" /> Выполнить очистку</ElButton>
 	</div>
 </template>

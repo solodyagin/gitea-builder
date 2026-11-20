@@ -1,9 +1,16 @@
 <script setup lang="ts">
+	// --- External ---
 	import { ref } from 'vue';
 	import { useRouter } from 'vue-router';
-	import { useAuthStore } from '@/stores/auth';
+
+	// --- Common ---
 	import { errorText } from '@/api';
+
+	// --- Stores and composables ---
+	import { useAuthStore } from '@/stores/auth';
 	import { useDeviceLogin } from '@/composables/device';
+
+	// --- Components ---
 	import AppIcon from '@/components/AppIcon.vue';
 
 	// Composables
@@ -69,7 +76,7 @@
 				<ElButton native-type="submit" type="primary" size="large" :loading="busy">Войти <AppIcon name="right" /></ElButton>
 			</ElForm>
 			<div v-if="zitadelEnabled" class="device-login">
-				<ElButton :disabled="busy" :loading="deviceBusy && !authorization" @click="device.start">Войти через Zitadel</ElButton>
+				<ElButton :disabled="busy" :loading="deviceBusy && !authorization" @click="device.start"><AppIcon name="auth" /> Войти через Zitadel</ElButton>
 				<div v-if="authorization" role="status">
 					<p>Откройте Zitadel и подтвердите код:</p>
 					<p class="device-code">{{ authorization.user_code }}</p>
@@ -77,7 +84,7 @@
 						Открыть Zitadel <AppIcon name="external" />
 					</a>
 					<p class="muted">Ожидаем подтверждения. Введите этот код только для начатого вами входа.</p>
-					<ElButton @click="device.cancel">Отменить вход</ElButton>
+					<ElButton @click="device.cancel"><AppIcon name="close" /> Отменить вход</ElButton>
 				</div>
 				<ElAlert v-if="deviceError" :title="deviceError" type="error" :closable="false" />
 			</div>

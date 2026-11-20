@@ -12,6 +12,7 @@
 	import { useUnsavedChanges } from '@/composables/unsavedChanges';
 
 	// --- Components ---
+	import AppIcon from '@/components/AppIcon.vue';
 	import PageLayout from '@/components/PageLayout.vue';
 	import DeployServers from '@/components/DeployServers.vue';
 	import StorageSettings from '@/components/StorageSettings.vue';
@@ -73,7 +74,7 @@
 					<ElFormItem label="Новый пароль (не менее 12 символов)">
 						<ElInput v-model="password" type="password" show-password autocomplete="new-password" minlength="12" />
 					</ElFormItem>
-					<ElButton native-type="submit" type="primary" :loading="busy"> Сменить пароль </ElButton>
+					<ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="key" /> Сменить пароль </ElButton>
 				</ElForm>
 			</div>
 
