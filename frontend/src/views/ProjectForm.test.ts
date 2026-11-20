@@ -113,25 +113,48 @@ describe('project routes and form', () => {
 
 	afterEach(() => wrapper.unmount());
 
-	it('loads legacy HAProxy without dirtying the form and saves the project error policy', async () => {
+	it('loads legacy HAProxy policy without dirtying the form and saves explicit per-proxy values', async () => {
 		const proxy = { server_id: 1, socket: '/run/haproxy/admin.sock', backend: 'apps', server: 'app', wait_seconds: 5 };
+		project.ignore_haproxy_errors = true;
 		project.deploy_targets = [{ server_id: 1, artifact: 'app', deploy_path: '/opt/app', service_name: 'app', rootless: false, haproxy: proxy }];
 		await openProject();
 		expect(hasUnsavedChanges()).toBe(false);
-		const checkbox = wrapper.findAll('label').find((label) => label.text() === 'Игнорировать ошибки HAProxy')!;
-		await checkbox.get('input').setValue(true);
-		expect(hasUnsavedChanges()).toBe(true);
+		expect(wrapper.findAll('label').some((label) => label.text() === 'Игнорировать ошибки HAProxy')).toBe(false);
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
 		expect(http.patch).toHaveBeenCalledWith(
 			'/projects/7',
 			expect.objectContaining({
 				ignore_haproxy_errors: true,
-				deploy_targets: [expect.objectContaining({ haproxy_targets: [proxy] })],
+				deploy_targets: [expect.objectContaining({ haproxy_targets: [{ ...proxy, ignore_errors: true }] })],
 			}),
 			expect.anything()
 		);
 		expect((project.deploy_targets as { haproxy?: unknown }[])[0]!.haproxy).toBeUndefined();
+	});
+
+	it('preserves independent overrides when normalizing legacy environment plans', async () => {
+		const proxy = { server_id: 1, socket: '/run/haproxy/admin.sock', backend: 'apps', server: 'app', wait_seconds: 0 };
+		const target = { server_id: 1, artifact: 'app', deploy_path: '/opt/app', service_name: 'app', rootless: false };
+		project.ignore_haproxy_errors = true;
+		project.environments = {
+			staging: { deploy_targets: [{ ...target, haproxy_targets: [{ ...proxy, ignore_errors: false }] }], health_check: null, auto_rollback: false },
+			production: { deploy_targets: [{ ...target, haproxy: proxy }], health_check: null, auto_rollback: false },
+		};
+		await openProject();
+		expect(hasUnsavedChanges()).toBe(false);
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith(
+			'/projects/7',
+			expect.objectContaining({
+				environments: expect.objectContaining({
+					staging: expect.objectContaining({ deploy_targets: [expect.objectContaining({ haproxy_targets: [{ ...proxy, ignore_errors: false }] })] }),
+					production: expect.objectContaining({ deploy_targets: [expect.objectContaining({ haproxy_targets: [{ ...proxy, ignore_errors: true }] })] }),
+				}),
+			}),
+			expect.anything()
+		);
 	});
 
 	it('saves and reloads multiline deployment commands', async () => {

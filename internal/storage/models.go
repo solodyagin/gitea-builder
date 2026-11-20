@@ -49,11 +49,12 @@ type DeployTarget struct {
 }
 
 type HAProxyTarget struct {
-	ServerID    uint   `json:"server_id"`
-	Socket      string `json:"socket"`
-	Backend     string `json:"backend"`
-	Server      string `json:"server"`
-	WaitSeconds int    `json:"wait_seconds"`
+	IgnoreErrors *bool  `json:"ignore_errors,omitempty"`
+	ServerID     uint   `json:"server_id"`
+	Socket       string `json:"socket"`
+	Backend      string `json:"backend"`
+	Server       string `json:"server"`
+	WaitSeconds  int    `json:"wait_seconds"`
 }
 
 type Project struct {

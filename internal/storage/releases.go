@@ -76,10 +76,15 @@ type Release struct {
 	FinishedAt         *time.Time      `json:"finished_at"`
 }
 
-// NormalizeHAProxies приводит старые снимки релизов к списку для сравнения назначений.
+// NormalizeHAProxies приводит снимки к сравнению назначений без политики ошибок.
 func (target *ReleaseTarget) NormalizeHAProxies() {
 	if len(target.HAProxyTargets) == 0 && target.HAProxy != nil {
 		target.HAProxyTargets = []ReleaseHAProxy{{HAProxyTarget: *target.HAProxy, Host: target.ProxyHost, Port: target.ProxyPort, User: target.ProxyUser}}
+	}
+	// Копия защищает исходный снимок релиза при нормализации для сравнения.
+	target.HAProxyTargets = append([]ReleaseHAProxy(nil), target.HAProxyTargets...)
+	for index := range target.HAProxyTargets {
+		target.HAProxyTargets[index].IgnoreErrors = nil
 	}
 	target.HAProxy = nil
 	target.ProxyHost, target.ProxyPort, target.ProxyUser = "", 0, ""

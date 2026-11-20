@@ -110,3 +110,53 @@ func TestProxyRecoveryContinuesAfterMaintFailure(t *testing.T) {
 		t.Fatal(status, err, recorder.calls)
 	}
 }
+
+func TestMixedProxyPolicies(t *testing.T) {
+	for _, state := range []string{"maint", "ready"} {
+		for _, failed := range []string{"proxy-a", "proxy-b", "both"} {
+			t.Run(state+"/"+failed, func(t *testing.T) {
+				target := multipleProxyTarget(true) // Старый флаг не должен перекрыть явное false.
+				target.Proxies[0].Target.IgnoreErrors = new(true)
+				target.Proxies[1].Target.IgnoreErrors = new(false)
+				recorder := &proxyRecorder{failures: map[string]bool{}}
+				if failed == "proxy-a" || failed == "both" {
+					recorder.failures["proxy-a:"+state] = true
+				}
+				if failed == "proxy-b" || failed == "both" {
+					recorder.failures["proxy-b:"+state] = true
+				}
+				var warnings bytes.Buffer
+				err := targetProxyState(context.Background(), recorder, target, state, state == "maint", io.Discard, &warnings)
+				if (err != nil) != (failed != "proxy-a") {
+					t.Fatal(err, recorder.calls)
+				}
+				if failed != "proxy-b" && !strings.Contains(warnings.String(), "proxy-a") {
+					t.Fatal("missing optional proxy warning")
+				}
+				if !strings.Contains(strings.Join(recorder.calls, ","), "proxy-b:"+state) {
+					t.Fatal("required proxy was skipped")
+				}
+			})
+		}
+	}
+}
+
+func TestMixedReleaseFailureAndRecovery(t *testing.T) {
+	for _, failure := range []string{"proxy-a:maint", "proxy-a:ready", "proxy-b:ready"} {
+		t.Run(failure, func(t *testing.T) {
+			target := multipleProxyTarget(false)
+			target.Proxies[0].Target.IgnoreErrors = new(true)
+			target.Proxies[1].Target.IgnoreErrors = new(false)
+			recorder := &proxyRecorder{failures: map[string]bool{failure: true}}
+			status, err := deployReleaseTarget(context.Background(), recorder, target, "unused", false, io.Discard, io.Discard)
+			calls := strings.Join(recorder.calls, ",")
+			if failure == "proxy-b:ready" {
+				if err == nil || status != "failed" || !strings.HasSuffix(calls, "proxy-a:maint,proxy-b:maint") {
+					t.Fatal("required failure did not isolate all proxies", status, err, calls)
+				}
+			} else if err != nil || status != "success" || !strings.Contains(calls, "proxy-b:ready") {
+				t.Fatal("optional failure blocked deploy", status, err, calls)
+			}
+		})
+	}
+}

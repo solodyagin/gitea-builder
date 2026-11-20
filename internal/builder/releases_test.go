@@ -276,6 +276,10 @@ func TestRollbackAcceptsLegacyHAProxySnapshot(t *testing.T) {
 	if _, err := runner.loadSourceRelease(build, []storage.ResolvedTarget{target}); err != nil {
 		t.Fatal("legacy rollback refused", err)
 	}
+	target.Proxies[0].Target.IgnoreErrors = new(true)
+	if _, err := runner.loadSourceRelease(build, []storage.ResolvedTarget{target}); err != nil {
+		t.Fatal("policy change blocked rollback", err)
+	}
 	target.Proxies = append(target.Proxies, target.Proxies[0])
 	if _, err := runner.loadSourceRelease(build, []storage.ResolvedTarget{target}); err == nil {
 		t.Fatal("changed proxy list accepted")

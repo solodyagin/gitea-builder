@@ -10,7 +10,7 @@ import (
 	"gitea-builder/internal/storage"
 )
 
-// targetProxyState переключает все прокси; ошибки игнорируются только по настройке проекта.
+// targetProxyState переключает все прокси; ошибки обрабатываются по индивидуальной политике каждого.
 // Паузы отсчитываются от подтверждённого MAINT, восстановление не требует пауз.
 func targetProxyState(ctx context.Context, client RollingClient, target storage.ResolvedTarget, state string, drain bool, stdout, stderr io.Writer) error {
 	var failures error
@@ -25,7 +25,7 @@ func targetProxyState(ctx context.Context, client RollingClient, target storage.
 		}
 		if err != nil {
 			failure := fmt.Errorf("HAProxy %s:%d %s/%s %s: %w", proxy.Project.DeployHost, proxy.Project.DeployPort, proxy.Target.Backend, proxy.Target.Server, state, err)
-			if !target.Project.IgnoreHAProxyErrors {
+			if !proxy.Target.IgnoreErrorsEnabled(target.Project.IgnoreHAProxyErrors) {
 				failures = errors.Join(failures, failure)
 				// Для восстановления MAINT пытаемся обработать весь список.
 				if state == "ready" || drain {

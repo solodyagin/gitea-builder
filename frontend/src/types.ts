@@ -35,6 +35,7 @@ export interface DeployCommands {
 }
 
 export interface HAProxyTarget {
+	ignore_errors?: boolean;
 	server_id: number;
 	socket: string;
 	backend: string;

@@ -98,7 +98,7 @@ describe('deployment commands', () => {
 			{ global: { stubs: { HealthCheckEditor: true, AppIcon: true } } }
 		);
 		expect(state.targets[0]!.haproxy).toBeUndefined();
-		expect(state.targets[0]!.haproxy_targets).toEqual([legacy]);
+		expect(state.targets[0]!.haproxy_targets).toEqual([{ ...legacy, ignore_errors: false }]);
 		await wrapper.find('button[aria-expanded]').trigger('click');
 		await wrapper
 			.findAll('button')
@@ -106,6 +106,9 @@ describe('deployment commands', () => {
 			.trigger('click');
 		const sections = wrapper.findAll('.proxy-target');
 		expect(sections).toHaveLength(2);
+		const checkbox = sections[0]!.findAll('input[type="checkbox"]')[0]!;
+		await checkbox.setValue(true);
+		expect(state.targets[0]!.haproxy_targets!.map((proxy) => proxy.ignore_errors)).toEqual([true, false]);
 		await sections[1]!.findAll('input')[3]!.setValue('second');
 		expect(state.targets[0]!.haproxy_targets![1]!.server).toBe('second');
 		await sections[0]!

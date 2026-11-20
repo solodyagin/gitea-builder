@@ -48,6 +48,14 @@ func (target ResolvedTarget) HAProxies() []ResolvedHAProxy {
 	return nil
 }
 
+// IgnoreErrorsEnabled возвращает индивидуальную политику или прежнюю настройку проекта.
+func (target HAProxyTarget) IgnoreErrorsEnabled(projectDefault bool) bool {
+	if target.IgnoreErrors != nil {
+		return *target.IgnoreErrors
+	}
+	return projectDefault
+}
+
 // ResolveDeployTargets проверяет цели деплоя и фиксирует параметры SSH-серверов и HAProxy для сборки.
 func ResolveDeployTargets(db *gorm.DB, project Project) ([]ResolvedTarget, error) {
 	if len(project.DeployTargets) > 100 {

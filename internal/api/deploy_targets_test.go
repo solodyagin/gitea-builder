@@ -95,6 +95,8 @@ func TestMultipleHAProxiesAndIgnorePolicy(t *testing.T) {
 	for _, server := range servers[1:] {
 		target.HAProxyTargets = append(target.HAProxyTargets, storage.HAProxyTarget{ServerID: server.ID, Socket: "/run/haproxy/admin.sock", Backend: "apps", Server: "app"})
 	}
+	target.HAProxyTargets[0].IgnoreErrors = new(false)
+	target.HAProxyTargets[1].IgnoreErrors = new(true)
 	endpoint := fmt.Sprintf("/api/projects/%d", project.ID)
 	payload, _ := json.Marshal(map[string]any{"deploy_targets": []storage.DeployTarget{target}, "ignore_haproxy_errors": true})
 	response := req(handler, "PATCH", endpoint, admin, string(payload))
@@ -107,6 +109,15 @@ func TestMultipleHAProxiesAndIgnorePolicy(t *testing.T) {
 	resolved, err := storage.ResolveDeployTargets(api.DB, project)
 	if err != nil || len(resolved[0].Proxies) != 2 || !resolved[0].Project.IgnoreHAProxyErrors {
 		t.Fatal(err, resolved)
+	}
+	for index, proxy := range resolved[0].Proxies {
+		if proxy.Target.IgnoreErrors == nil || proxy.Target.IgnoreErrorsEnabled(true) != (index == 1) {
+			t.Fatal("individual policy lost", index)
+		}
+	}
+	invalidPolicy := strings.Replace(string(payload), `"ignore_errors":false`, `"ignore_errors":"false"`, 1)
+	if response := req(handler, "PATCH", endpoint, admin, invalidPolicy); response.Code != 400 {
+		t.Fatal("invalid policy accepted", response.Code)
 	}
 	for _, server := range servers[1:] {
 		if response := req(handler, "DELETE", fmt.Sprintf("/api/deploy-servers/%d", server.ID), admin, ""); response.Code != 409 {

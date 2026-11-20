@@ -55,6 +55,9 @@ func (docker *Docker) loadSourceRelease(build storage.Build, targets []storage.R
 		return &source, nil
 	}
 	destinations := releaseDestinations(targets)
+	for index := range destinations {
+		destinations[index].NormalizeHAProxies()
+	}
 	previous := append([]storage.ReleaseTarget(nil), source.Targets...)
 	for index := range previous {
 		previous[index].Status = "pending"

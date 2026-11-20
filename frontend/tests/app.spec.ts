@@ -225,12 +225,12 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 			await target.getByLabel('Backend', { exact: true }).fill('apps');
 			await target.getByLabel('Server', { exact: true }).fill(`myapp-${instance}`);
 		}
-		await form.getByText('Игнорировать ошибки HAProxy', { exact: true }).click();
 		const lastTarget = form.locator('.deploy-target').last();
 		await lastTarget.getByRole('button', { name: 'Добавить HAProxy', exact: true }).click();
 		const secondProxy = lastTarget.getByRole('region', { name: 'HAProxy 2', exact: true });
 		await secondProxy.getByLabel('Backend', { exact: true }).fill('other-apps');
 		await secondProxy.getByLabel('Server', { exact: true }).fill('other-instance');
+		await secondProxy.getByText('Игнорировать ошибки HAProxy', { exact: true }).click();
 		await secondProxy.screenshot({ path: 'test-results/rolling-deploy.png' });
 		await page.setViewportSize({ width: 390, height: 844 });
 		await secondProxy.getByLabel('Backend', { exact: true }).focus();
@@ -251,8 +251,13 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		await expect(card).toContainText('2 целей (последовательно)');
 		await card.getByRole('button', { name: 'Настроить' }).click();
 		await expect(form.locator('.deploy-target')).toHaveCount(2);
-		await expect(form.getByLabel('Игнорировать ошибки HAProxy', { exact: true })).toBeChecked();
 		await form.locator('.deploy-target').last().getByRole('button', { name: 'Развернуть цель 2', exact: true }).click();
+		await expect(
+			form.locator('.deploy-target').last().getByRole('region', { name: 'HAProxy 1', exact: true }).getByLabel('Игнорировать ошибки HAProxy', { exact: true })
+		).not.toBeChecked();
+		await expect(
+			form.locator('.deploy-target').last().getByRole('region', { name: 'HAProxy 2', exact: true }).getByLabel('Игнорировать ошибки HAProxy', { exact: true })
+		).toBeChecked();
 		await form.locator('.deploy-target').last().getByRole('button', { name: '↑ Выше' }).click();
 		await expect(form.locator('.deploy-target').first().getByLabel('Systemd-служба', { exact: true })).toHaveValue('myapp@3002.service');
 		await form.getByRole('button', { name: 'Сохранить проект' }).click();
@@ -263,6 +268,7 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		expect(project.deploy_targets[0].haproxy_targets[0].server_id).toBe(server.id);
 		expect(project.deploy_targets[0].haproxy_targets).toHaveLength(2);
 		expect(project.deploy_targets[0].haproxy_targets[1].backend).toBe('other-apps');
-		expect(project.ignore_haproxy_errors).toBe(true);
+		expect(project.ignore_haproxy_errors).toBe(false);
+		expect(project.deploy_targets[0].haproxy_targets.map((proxy: { ignore_errors: boolean }) => proxy.ignore_errors)).toEqual([false, true]);
 	});
 });

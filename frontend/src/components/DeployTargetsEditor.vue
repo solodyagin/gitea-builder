@@ -17,11 +17,15 @@
 	const targets = defineModel<DeployTarget[]>({ required: true });
 
 	// Прежняя одиночная настройка редактируется и сохраняется как список.
-	watch(() => targets.value.slice(), normalizeHAProxyTargets, { immediate: true });
+	watch(
+		() => targets.value.slice(),
+		(items) => normalizeHAProxyTargets(items),
+		{ immediate: true }
+	);
 
 	/** Добавляет независимые настройки нового прокси. */
 	function addProxy(target: DeployTarget) {
-		const proxy: HAProxyTarget = { server_id: target.server_id, socket: '/run/haproxy/admin.sock', backend: '', server: '', wait_seconds: 0 };
+		const proxy: HAProxyTarget = { server_id: target.server_id, socket: '/run/haproxy/admin.sock', backend: '', server: '', wait_seconds: 0, ignore_errors: false };
 		(target.haproxy_targets ??= []).push(proxy);
 	}
 
@@ -160,6 +164,10 @@
 							<ElFormItem label="Пауза после MAINT, секунд">
 								<ElInputNumber v-model="proxy.wait_seconds" :min="0" :max="300" />
 							</ElFormItem>
+							<ElFormItem>
+								<ElCheckbox v-model="proxy.ignore_errors">Игнорировать ошибки HAProxy</ElCheckbox>
+							</ElFormItem>
+							<p v-if="proxy.ignore_errors" class="muted">Ошибки этого прокси записываются как предупреждения и не прерывают деплой.</p>
 							<ElButton native-type="button" type="danger" text @click="target.haproxy_targets.splice(proxyIndex, 1)">Удалить HAProxy</ElButton>
 						</section>
 						<ElButton native-type="button" @click="addProxy(target)">Добавить HAProxy</ElButton>
