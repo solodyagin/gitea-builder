@@ -93,6 +93,7 @@
 					</div>
 				</div>
 				<div class="actions">
+					<ElButton v-if="auth.canManage(store.build.project)" @click="router.push(`/projects/${store.build.project.id}/edit`)"><AppIcon name="settings" /> Проект</ElButton>
 					<ElButton v-if="auth.canCancel(store.build)" @click="action('cancel')">
 						{{ store.build.status === 'running' ? 'Остановить' : 'Отменить задачу' }}
 					</ElButton>
