@@ -44,7 +44,7 @@ services:
       BUILDER_GONOPROXY: "${BUILDER_GONOPROXY:-}"
       BUILDER_GONOSUMDB: "${BUILDER_GONOSUMDB:-}"
       BUILDER_NETWORK: gitea-builder
-      BUILDER_IMAGE: ${BUILDER_IMAGE:-gitea-builder:2026-10-30.1}
+      BUILDER_IMAGE: ${BUILDER_IMAGE:-gitea-builder:2026-11-26.1}
       DATABASE_DRIVER: postgres
       DATABASE_DSN: "host=postgres user=builder dbname=builder sslmode=disable"
       DATABASE_PASSWORD_FILE: /secrets/postgres_password

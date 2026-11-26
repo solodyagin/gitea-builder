@@ -43,13 +43,13 @@ Compose использует PostgreSQL; порт БД наружу не опу�
 make builder-image
 ```
 
-Команда собирает `build/builder/Dockerfile` с тегом `gitea-builder:2026-10-30.1`.
-Внутри закреплены Go 1.27.3, Node.js 24.22.1 и pnpm 12.16.1; также установлены
+Команда собирает `build/builder/Dockerfile` с тегом `gitea-builder:2026-11-26.1`.
+Внутри закреплены Go 1.27.4, Node.js 24.22.1 и pnpm 12.23.0; также установлены
 npm, git, make, gcc/build-essential, bash, curl, xz-utils и сертификаты CA.
 Системные пакеты устанавливаются при ручной сборке образа. Сохраняйте готовый образ
 для воспроизводимости: повторная сборка Dockerfile может получить обновления ОС.
 Для обновления системных пакетов без изменения версий инструментов выполните
-`docker build --pull --no-cache -f build/builder/Dockerfile -t gitea-builder:2026-10-30.2 .`.
+`docker build --pull --no-cache -f build/builder/Dockerfile -t gitea-builder:2026-11-26.2 .`.
 Дополнительные глобальные npm-пакеты и Go-утилиты добавляйте в этот Dockerfile.
 Go-утилиты устанавливайте с `GOBIN=/usr/local/bin`: `/go` перекрывается томом задания.
 Инструменты должны работать без записи в корневую ФС и от произвольного UID:GID.
@@ -57,15 +57,15 @@ Go-утилиты устанавливайте с `GOBIN=/usr/local/bin`: `/go` 
 Для новой версии измените версии инструментов и соберите образ с новым тегом:
 
 ```sh
-make builder-image BUILDER_IMAGE=gitea-builder:2026-10-30.2
-BUILDER_IMAGE=gitea-builder:2026-10-30.2 go test -tags=e2e -run '^TestBuildToolchainDocker$' -v -timeout=10m ./internal/builder
+make builder-image BUILDER_IMAGE=gitea-builder:2026-11-26.2
+BUILDER_IMAGE=gitea-builder:2026-11-26.2 go test -tags=e2e -run '^TestBuildToolchainDocker$' -v -timeout=10m ./internal/builder
 ```
 
 Укажите этот тег в `builder.image` и перезапустите сервер. Переменная `BUILDER_IMAGE`
 имеет приоритет над конфигом. Для Compose её можно задать в `.env` или окружении:
 
 ```sh
-BUILDER_IMAGE=gitea-builder:2026-10-30.2 docker compose up -d server
+BUILDER_IMAGE=gitea-builder:2026-11-26.2 docker compose up -d server
 ```
 
 Используйте новый тег для каждого обновления, сохраняйте предыдущий образ.
@@ -80,7 +80,7 @@ BUILDER_IMAGE=gitea-builder:2026-10-30.2 docker compose up -d server
 Альтернатива без registry:
 
 ```sh
-docker save -o /tmp/builder-builder.tar gitea-builder:2026-10-30.1
+docker save -o /tmp/builder-builder.tar gitea-builder:2026-11-26.1
 # Перенесите архив на Docker-хост билдера и выполните там:
 docker load -i /tmp/builder-builder.tar
 ```

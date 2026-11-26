@@ -24,7 +24,7 @@ builder:
   go_no_proxy: "" # BUILDER_GONOPROXY overrides this
   go_no_sum_db: "" # BUILDER_GONOSUMDB overrides this
   git_ca_file: "" # PEM CA bundle for Git checkout; BUILDER_GIT_CA_FILE overrides this
-  image: gitea-builder:2026-10-30.1 # Ready local image; BUILDER_IMAGE overrides this
+  image: gitea-builder:2026-11-26.1 # Ready local image; BUILDER_IMAGE overrides this
   container_user: root # Also supports nobody or numeric UID:GID
   workdir: ./data/builds
   artifacts_dir: ./data/artifacts

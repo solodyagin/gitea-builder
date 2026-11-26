@@ -38,7 +38,7 @@ func TestLoadBuilderImage(t *testing.T) {
 	t.Setenv("JWT_SECRET", strings.Repeat("x", 32))
 	t.Setenv("DATABASE_PASSWORD_FILE", "")
 	for _, scenario := range []struct{ name, yaml, environment, want string }{
-		{"default", "{}", "", "gitea-builder:2026-10-30.1"},
+		{"default", "{}", "", "gitea-builder:2026-11-26.1"},
 		{"yaml", "builder:\n  image: local:one\n  enable_cache: false", "", "local:one"},
 		{"environment", "builder:\n  image: local:one", "local:two", "local:two"},
 	} {

@@ -80,7 +80,7 @@ func Load(path string) (*Config, error) {
 	configuration.Queue.MaxConcurrent = 2
 	configuration.Queue.TaskTimeout = 30 * time.Minute
 	configuration.Queue.DedupeStrategy = "replace"
-	configuration.Builder.Image = "gitea-builder:2026-10-30.1"
+	configuration.Builder.Image = "gitea-builder:2026-11-26.1"
 	configuration.Builder.DockerHost = "unix:///var/run/docker.sock"
 	configuration.Builder.ContainerUser = "root"
 	configuration.Builder.ArtifactsDir = "./data/artifacts"

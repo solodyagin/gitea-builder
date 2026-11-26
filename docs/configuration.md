@@ -22,7 +22,7 @@
 | `queue.dedupe_strategy` | `replace` | `replace`, `skip` или `parallel` |
 | `builder.docker_host` | `unix:///var/run/docker.sock` | Docker API |
 | `builder.network` | не задан | Сеть контейнеров клонирования и сборки |
-| `builder.image` | `gitea-builder:2026-10-30.1` | Готовый локальный образ инструментов; обновляется вручную, `BUILDER_IMAGE` имеет приоритет |
+| `builder.image` | `gitea-builder:2026-11-26.1` | Готовый локальный образ инструментов; обновляется вручную, `BUILDER_IMAGE` имеет приоритет |
 | `builder.container_user` | `root` | Пользователь контейнера, допустим UID:GID |
 | `builder.enable_cache` | `true` | Постоянный кэш Go/npm/pnpm отдельно для каждого проекта |
 | `builder.cache.max_bytes` | `10737418240` | Мягкий общий бюджет кэшей; `0` отключает ограничение объёма |

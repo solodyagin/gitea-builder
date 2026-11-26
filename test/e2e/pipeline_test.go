@@ -121,7 +121,7 @@ int main(int argc, char **argv) {
 	c.Builder.DockerHost = docker.DaemonHost()
 	c.Builder.Image = os.Getenv("BUILDER_IMAGE")
 	if c.Builder.Image == "" {
-		c.Builder.Image = "gitea-builder:2026-10-30.1"
+		c.Builder.Image = "gitea-builder:2026-11-26.1"
 	}
 	c.Builder.ContainerUser = "root"
 	c.Builder.Network = networkName

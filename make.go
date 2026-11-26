@@ -98,7 +98,7 @@ func run(arguments []string) error {
 	case "run":
 		return runCommands(toolCommand{name: goCommand, arguments: []string{"run", "./cmd/server"}})
 	case "builder-image":
-		return runCommands(toolCommand{name: "docker", arguments: []string{"build", "-f", "build/builder/Dockerfile", "-t", tool("BUILDER_IMAGE", "gitea-builder:2026-10-30.1"), "."}})
+		return runCommands(toolCommand{name: "docker", arguments: []string{"build", "-f", "build/builder/Dockerfile", "-t", tool("BUILDER_IMAGE", "gitea-builder:2026-11-26.1"), "."}})
 	case "docker":
 		return runCommands(toolCommand{name: "docker", arguments: []string{"build", "-f", "build/package/Dockerfile", "--build-arg", "VERSION=" + currentVersion(), "-t", "gitea-builder:local", "."}})
 	case "init":

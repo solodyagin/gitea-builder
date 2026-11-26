@@ -10,7 +10,7 @@ Self-hosted CI/CD для Gitea: Go API, персистентная очеред�
 
 ```sh
 mkdir -p secrets
-docker build -f build/builder/Dockerfile -t gitea-builder:2026-10-30.1 .
+docker build -f build/builder/Dockerfile -t gitea-builder:2026-11-26.1 .
 docker compose up --build -d
 # Показать сгенерированный пароль администратора:
 docker compose run --rm --no-deps --entrypoint cat secrets-init /secrets/admin_password
@@ -154,7 +154,7 @@ queue:
   task_timeout: 30m
 builder:
   docker_host: unix:///var/run/docker.sock
-  image: gitea-builder:2026-10-30.1
+  image: gitea-builder:2026-11-26.1
   container_user: root
   artifacts_dir: ./data/artifacts
   enable_cache: true # Постоянные кэши зависимостей отдельно для каждого проекта

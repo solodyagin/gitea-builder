@@ -43,7 +43,7 @@ func TestBuildToolchainDocker(t *testing.T) {
 	configuration := new(config.Config)
 	configuration.Builder.Image = os.Getenv("BUILDER_IMAGE")
 	if configuration.Builder.Image == "" {
-		configuration.Builder.Image = "gitea-builder:2026-10-30.1"
+		configuration.Builder.Image = "gitea-builder:2026-11-26.1"
 	}
 	configuration.Builder.EnableCache = true
 	// Готовые инструменты должны работать без доступа к registry и серверам загрузки.
@@ -67,7 +67,7 @@ func TestBuildToolchainDocker(t *testing.T) {
 			command := `test "$(go env GOPROXY)" = https://proxy.example.org,direct
 test "$(go env GONOPROXY)" = none
 test "$(go env GONOSUMDB)" = 'private.example.org/*'
-test "$(go env GOVERSION)" = go1.27.3
+test "$(go env GOVERSION)" = go1.27.4
 # Рабочий том Go должен вмещать больше прежнего лимита tmpfs в 1 GiB.
 dd if=/dev/zero of=/go/toolchain-large bs=1M count=1025 2>/dev/null
 rm /go/toolchain-large
@@ -95,7 +95,7 @@ rm /tmp/toolchain-fill
 trap - EXIT
 cd /tmp
 test "$(node --version)" = v24.22.1
-test "$(pnpm --version)" = 12.16.1
+test "$(pnpm --version)" = 12.23.0
 npm --version
 test "$(pnpm store path)" = /go/cache/pnpm/v11
 mkdir -p /src/node-test
