@@ -94,7 +94,7 @@ func run(arguments []string) error {
 			toolCommand{name: pnpmCommand, arguments: []string{"--dir", "frontend", "run", "lint"}},
 		)
 	case "migrate":
-		return runCommands(toolCommand{name: goCommand, arguments: []string{"run", "./cmd/acli", "--config=config.yaml", "migrate", "up"}})
+		return runCommands(toolCommand{name: goCommand, arguments: []string{"run", "./cmd/gb", "--config=config.yaml", "migrate", "up"}})
 	case "run":
 		return runCommands(toolCommand{name: goCommand, arguments: []string{"run", "./cmd/server"}})
 	case "builder-image":
@@ -177,7 +177,7 @@ func build(static bool, version string) error {
 		return fmt.Errorf("создание bin: %w", err)
 	}
 
-	for _, target := range []string{"server", "acli"} {
+	for _, target := range []string{"server", "gb"} {
 		arguments := []string{"build", "-trimpath"}
 		var linkerFlags []string
 		if target == "server" {

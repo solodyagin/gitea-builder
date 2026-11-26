@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix='gb-browser-') as tmp:
     receiver = None
     notification_config = ''
     notification_secret = secrets.token_hex(32)
-    if os.environ.get('ACLI_E2E_NOTIFICATIONS') == '1':
+    if os.environ.get('GB_E2E_NOTIFICATIONS') == '1':
         class NotificationReceiver(BaseHTTPRequestHandler):
             # Тестовый получатель подтверждает только корректно подписанные запросы, не выводя тело/заголовки.
             def do_POST(self):
@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory(prefix='gb-browser-') as tmp:
   channels:
     - name: browser-fixture
       url: http://127.0.0.1:{receiver.server_port}/hook
-      secret_env: ACLI_E2E_NOTIFICATION_SECRET
+      secret_env: GB_E2E_NOTIFICATION_SECRET
       allow_personal_projects: true
 '''
     config = Path(tmp) / 'config.yaml'
@@ -60,7 +60,7 @@ logging:
   dir: {tmp}/logs
 ''')
     config.write_text(config.read_text() + notification_config)
-    env = dict(os.environ, ACLI_E2E_NOTIFICATION_SECRET=notification_secret, SECRET_KEY=secrets.token_hex(32), JWT_SECRET=secrets.token_hex(32), ADMIN_PASSWORD='browser-test-password')
+    env = dict(os.environ, GB_E2E_NOTIFICATION_SECRET=notification_secret, SECRET_KEY=secrets.token_hex(32), JWT_SECRET=secrets.token_hex(32), ADMIN_PASSWORD='browser-test-password')
     for key in ['DATABASE_DSN', 'DATABASE_DRIVER', 'DATABASE_PASSWORD_FILE', 'ADMIN_PASSWORD_FILE']:
         env.pop(key, None)
     binary = Path(tmp) / 'server'

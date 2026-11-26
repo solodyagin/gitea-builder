@@ -13,16 +13,16 @@ root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='gb-smoke-') as tmp:
     config = Path(tmp) / 'config.yaml'
     config.write_text(f'server:\n  host: 127.0.0.1\n  port: 18081\ndatabase:\n  driver: sqlite\n  dsn: {tmp}/db.sqlite\nlogging:\n  dir: {tmp}/logs\nbuilder:\n  docker_host: unix:///nonexistent-gb-smoke.sock\n  artifacts_dir: {tmp}/artifacts\n')
-    env = dict(os.environ, SECRET_KEY=secrets.token_hex(32), JWT_SECRET=secrets.token_hex(32), ADMIN_PASSWORD=secrets.token_hex(24), XDG_CONFIG_HOME=tmp, ACLI_URL='http://127.0.0.1:18081')
-    for key in ['DATABASE_DRIVER', 'DATABASE_DSN', 'DATABASE_PASSWORD_FILE', 'ACLI_TOKEN']:
+    env = dict(os.environ, SECRET_KEY=secrets.token_hex(32), JWT_SECRET=secrets.token_hex(32), ADMIN_PASSWORD=secrets.token_hex(24), XDG_CONFIG_HOME=tmp, GB_URL='http://127.0.0.1:18081')
+    for key in ['DATABASE_DRIVER', 'DATABASE_DSN', 'DATABASE_PASSWORD_FILE', 'GB_TOKEN']:
         env.pop(key, None)
-    env['ACLI_PASSWORD'] = env['ADMIN_PASSWORD']
+    env['GB_PASSWORD'] = env['ADMIN_PASSWORD']
     with open(Path(tmp) / 'server.log', 'w') as log:
         server = subprocess.Popen([str(root / 'bin/server'), '--config', str(config)], cwd=root, env=env, stdout=log, stderr=log)
         try:
             for _ in range(100):
                 try:
-                    with urllib.request.urlopen(env['ACLI_URL'] + '/healthz', timeout=1) as response:
+                    with urllib.request.urlopen(env['GB_URL'] + '/healthz', timeout=1) as response:
                         assert response.status == 200
                     break
                 except OSError:
@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix='gb-smoke-') as tmp:
             else:
                 raise RuntimeError('server startup timed out')
             def cli(*args):
-                result = subprocess.run([str(root / 'bin/acli'), *args], cwd=root, env=env, text=True, capture_output=True, timeout=20)
+                result = subprocess.run([str(root / 'bin/gb'), *args], cwd=root, env=env, text=True, capture_output=True, timeout=20)
                 if result.returncode:
                     raise RuntimeError(f'CLI {args[0]} failed: {result.stderr}')
                 return result.stdout

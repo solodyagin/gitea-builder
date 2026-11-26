@@ -106,7 +106,7 @@ func TestBuildOverrides(t *testing.T) {
 				t.Fatal(err)
 			}
 			commands := string(output)
-			for _, expected := range []string{"linux/" + runtime.GOARCH + "/1", "-trimpath", "bin/server", "bin/acli", "./cmd/server", "./cmd/acli"} {
+			for _, expected := range []string{"linux/" + runtime.GOARCH + "/1", "-trimpath", "bin/server", "bin/gb", "./cmd/server", "./cmd/gb"} {
 				wantCount := 1
 				if expected == "-trimpath" || strings.HasPrefix(expected, "linux/") {
 					wantCount = 2
@@ -144,7 +144,7 @@ func TestCommands(t *testing.T) {
 		"custom-pnpm|original|0|--dir|frontend|install|--frozen-lockfile|",
 		"custom-pnpm|original|0|--dir|frontend|run|build|",
 		"custom-go|original|1|build|-trimpath|-ldflags|-X 'gitea-builder/internal/buildinfo.version=fixture-version'|-o|bin/server|./cmd/server|",
-		"custom-go|original|1|build|-trimpath|-o|bin/acli|./cmd/acli|",
+		"custom-go|original|1|build|-trimpath|-o|bin/gb|./cmd/gb|",
 	}
 	for _, scenario := range []struct {
 		command string
@@ -165,7 +165,7 @@ func TestCommands(t *testing.T) {
 		}},
 		{command: "check-docs", steps: []string{"custom-pnpm|original|0|--dir|frontend|run|check:docs|"}},
 		{command: "lint", steps: []string{"golangci-lint|original|0|run|", "custom-pnpm|original|0|--dir|frontend|run|lint|"}},
-		{command: "migrate", steps: []string{"custom-go|original|0|run|./cmd/acli|--config=config.yaml|migrate|up|"}},
+		{command: "migrate", steps: []string{"custom-go|original|0|run|./cmd/gb|--config=config.yaml|migrate|up|"}},
 		{command: "run", steps: []string{"custom-go|original|0|run|./cmd/server|"}},
 		{command: "builder-image", steps: []string{"docker|original|0|build|-f|build/builder/Dockerfile|-t|fixture-builder|.|"}},
 		{command: "docker", steps: []string{"docker|original|0|build|-f|build/package/Dockerfile|--build-arg|VERSION=fixture-version|-t|gitea-builder:local|.|"}},

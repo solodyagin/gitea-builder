@@ -10,9 +10,9 @@ import (
 
 func TestNotificationChannelsAndSecrets(t *testing.T) {
 	secret := strings.Repeat("signing-secret-", 3)
-	t.Setenv("ACLI_TEST_NOTIFICATION_SECRET", secret)
-	t.Setenv("ACLI_TEST_NOTIFICATION_SECRET_FILE", "")
-	valid := Notifications{Enabled: true, BuilderURL: "https://builder.example", Channels: []NotificationChannel{{Name: "operations", URL: "https://receiver.example/hook", SecretEnv: "ACLI_TEST_NOTIFICATION_SECRET"}}}
+	t.Setenv("GB_TEST_NOTIFICATION_SECRET", secret)
+	t.Setenv("GB_TEST_NOTIFICATION_SECRET_FILE", "")
+	valid := Notifications{Enabled: true, BuilderURL: "https://builder.example", Channels: []NotificationChannel{{Name: "operations", URL: "https://receiver.example/hook", SecretEnv: "GB_TEST_NOTIFICATION_SECRET"}}}
 	if err := valid.LoadSecrets(); err != nil || valid.Channels[0].Secret != secret {
 		t.Fatal("secret not loaded", err)
 	}
@@ -23,11 +23,11 @@ func TestNotificationChannelsAndSecrets(t *testing.T) {
 		t.Fatal("shared channel unavailable")
 	}
 	encoded, _ := json.Marshal(valid)
-	if strings.Contains(string(encoded), secret) || strings.Contains(string(encoded), "receiver.example") || strings.Contains(string(encoded), "ACLI_TEST_NOTIFICATION_SECRET") {
+	if strings.Contains(string(encoded), secret) || strings.Contains(string(encoded), "receiver.example") || strings.Contains(string(encoded), "GB_TEST_NOTIFICATION_SECRET") {
 		t.Fatal("channel secrets/address serialized")
 	}
 	for _, endpoint := range []string{"file:///tmp/file", "https://user:secret@receiver.example/hook", "https://receiver.example/hook?token=secret", "https://receiver.example/hook?", "https://receiver.example/#fragment", "https://receiver.example/../hook", "https://receiver.example/%2e%2e/hook", "https://receiver.example/with space"} {
-		settings := Notifications{Enabled: true, BuilderURL: valid.BuilderURL, Channels: []NotificationChannel{{Name: "operations", URL: endpoint, SecretEnv: "ACLI_TEST_NOTIFICATION_SECRET"}}}
+		settings := Notifications{Enabled: true, BuilderURL: valid.BuilderURL, Channels: []NotificationChannel{{Name: "operations", URL: endpoint, SecretEnv: "GB_TEST_NOTIFICATION_SECRET"}}}
 		if settings.LoadSecrets() == nil {
 			t.Fatalf("unsafe endpoint accepted: %s", endpoint)
 		}
@@ -41,20 +41,20 @@ func TestNotificationChannelsAndSecrets(t *testing.T) {
 	if missing.LoadSecrets() == nil {
 		t.Fatal("no channels accepted")
 	}
-	t.Setenv("ACLI_TEST_NOTIFICATION_SECRET", "")
+	t.Setenv("GB_TEST_NOTIFICATION_SECRET", "")
 	secretFile := filepath.Join(t.TempDir(), "secret")
 	if err := os.WriteFile(secretFile, []byte(secret+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("ACLI_TEST_NOTIFICATION_SECRET_FILE", secretFile)
+	t.Setenv("GB_TEST_NOTIFICATION_SECRET_FILE", secretFile)
 	if err := valid.LoadSecrets(); err != nil || valid.Channels[0].Secret != secret {
 		t.Fatal("file secret not loaded", err)
 	}
-	t.Setenv("ACLI_TEST_NOTIFICATION_SECRET_FILE", "/missing-file")
+	t.Setenv("GB_TEST_NOTIFICATION_SECRET_FILE", "/missing-file")
 	if valid.LoadSecrets() == nil {
 		t.Fatal("missing file accepted")
 	}
-	t.Setenv("ACLI_TEST_NOTIFICATION_SECRET", "short")
+	t.Setenv("GB_TEST_NOTIFICATION_SECRET", "short")
 	if valid.LoadSecrets() == nil {
 		t.Fatal("short secret accepted")
 	}
@@ -65,16 +65,16 @@ func TestNotificationChannelsAndSecrets(t *testing.T) {
 }
 
 func TestEmailNotificationConfiguration(t *testing.T) {
-	t.Setenv("ACLI_TEST_SMTP_PASSWORD", "private-smtp-password")
+	t.Setenv("GB_TEST_SMTP_PASSWORD", "private-smtp-password")
 	valid := func() Notifications {
-		return Notifications{Enabled: true, BuilderURL: "https://builder.example", SMTP: NotificationSMTP{Address: "smtp.example.com:587", From: "builder@example.com", Username: "builder", PasswordEnv: "ACLI_TEST_SMTP_PASSWORD"}, Channels: []NotificationChannel{{Name: "mail", Type: "email", To: []string{"recipient@example.com"}}}}
+		return Notifications{Enabled: true, BuilderURL: "https://builder.example", SMTP: NotificationSMTP{Address: "smtp.example.com:587", From: "builder@example.com", Username: "builder", PasswordEnv: "GB_TEST_SMTP_PASSWORD"}, Channels: []NotificationChannel{{Name: "mail", Type: "email", To: []string{"recipient@example.com"}}}}
 	}
 	settings := valid()
 	if err := settings.LoadSecrets(); err != nil || settings.SMTP.TLS != "starttls" || settings.SMTP.Password != "private-smtp-password" {
 		t.Fatal("SMTP settings not loaded", err)
 	}
 	encoded, _ := json.Marshal(settings)
-	for _, private := range []string{"smtp.example.com", "recipient@example.com", "private-smtp-password", "ACLI_TEST_SMTP_PASSWORD"} {
+	for _, private := range []string{"smtp.example.com", "recipient@example.com", "private-smtp-password", "GB_TEST_SMTP_PASSWORD"} {
 		if strings.Contains(string(encoded), private) {
 			t.Fatal("SMTP config serialized")
 		}
@@ -92,10 +92,10 @@ func TestEmailNotificationConfiguration(t *testing.T) {
 		"invalid port":       func(settings *Notifications) { settings.SMTP.Address = "smtp.example.com:99999" },
 		"bad TLS":            func(settings *Notifications) { settings.SMTP.TLS = "insecure" },
 		"plaintext AUTH":     func(settings *Notifications) { settings.SMTP.TLS = "none" },
-		"missing password":   func(settings *Notifications) { settings.SMTP.PasswordEnv = "ACLI_MISSING_SMTP_PASSWORD" },
+		"missing password":   func(settings *Notifications) { settings.SMTP.PasswordEnv = "GB_MISSING_SMTP_PASSWORD" },
 	}
-	t.Setenv("ACLI_MISSING_SMTP_PASSWORD", "")
-	t.Setenv("ACLI_MISSING_SMTP_PASSWORD_FILE", "")
+	t.Setenv("GB_MISSING_SMTP_PASSWORD", "")
+	t.Setenv("GB_MISSING_SMTP_PASSWORD_FILE", "")
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			settings := valid()
@@ -109,8 +109,8 @@ func TestEmailNotificationConfiguration(t *testing.T) {
 	if err := os.WriteFile(passwordFile, []byte("file-password\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("ACLI_TEST_SMTP_PASSWORD", "")
-	t.Setenv("ACLI_TEST_SMTP_PASSWORD_FILE", passwordFile)
+	t.Setenv("GB_TEST_SMTP_PASSWORD", "")
+	t.Setenv("GB_TEST_SMTP_PASSWORD_FILE", passwordFile)
 	settings = valid()
 	if err := settings.LoadSecrets(); err != nil || settings.SMTP.Password != "file-password" {
 		t.Fatal("SMTP file password not loaded", err)

@@ -12,7 +12,7 @@ export default defineConfig({
 	webServer: {
 		command: 'python3 ../scripts/e2e-server.py',
 		env: {
-			ACLI_E2E_NOTIFICATIONS: '1',
+			GB_E2E_NOTIFICATIONS: '1',
 		},
 		url: 'http://127.0.0.1:18080/healthz',
 		reuseExistingServer: false,

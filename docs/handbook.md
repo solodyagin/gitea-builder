@@ -1,6 +1,6 @@
 # Подробный справочник
 
-Self-hosted CI/CD для Gitea: Go API, персистентная очередь SQLite/PostgreSQL, Docker-сборки, SSH-деплой, Vue 3 интерфейс и CLI `acli`.
+Self-hosted CI/CD для Gitea: Go API, персистентная очередь SQLite/PostgreSQL, Docker-сборки, SSH-деплой, Vue 3 интерфейс и CLI `gb`.
 
 ## Быстрый запуск с Docker Compose
 
@@ -33,13 +33,13 @@ Gitea доступен на `http://localhost:3000`. Завершите нача
 ```sh
 make init                      # config.yaml, .env, secrets/; существующие не изменяет
 set -a; . ./.env; set +a
-make build                     # Vue SPA, bin/server и bin/acli
+make build                     # Vue SPA, bin/server и bin/gb
 ./bin/server --config=config.yaml
 # или:
-./bin/acli server --config=config.yaml --port=8080
+./bin/gb server --config=config.yaml --port=8080
 ```
 
-`ADMIN_PASSWORD` находится в `.env`. Без этой переменной сервер при первом запуске генерирует пароль и один раз выводит его в журнал. Если БД уже содержит пользователей, bootstrap не меняет их пароли. Миграции выполняются автоматически до запуска сервера; отдельно: `./bin/acli migrate up`.
+`ADMIN_PASSWORD` находится в `.env`. Без этой переменной сервер при первом запуске генерирует пароль и один раз выводит его в журнал. Если БД уже содержит пользователей, bootstrap не меняет их пароли. Миграции выполняются автоматически до запуска сервера; отдельно: `./bin/gb migrate up`.
 
 Для разработки:
 
@@ -194,29 +194,29 @@ SQLite работает в WAL с foreign keys. PostgreSQL использует 
 ## CLI
 
 ```sh
-./bin/acli login --username=admin                 # скрытый ввод пароля
-./bin/acli user create --username=reader          # локальная БД, role viewer
-./bin/acli user create --username=ops --role=developer
-./bin/acli user create --username=owner --admin
-./bin/acli project add --name=myapp \
+./bin/gb login --username=admin                 # скрытый ввод пароля
+./bin/gb user create --username=reader          # локальная БД, role viewer
+./bin/gb user create --username=ops --role=developer
+./bin/gb user create --username=owner --admin
+./bin/gb project add --name=myapp \
   --repo-url=https://gitea.example.org/team/myapp.git \
   --webhook-secret=long-random-webhook-secret \
   --target-branch=main --artifact-glob=myapp \
   --deploy-host=app.example.org --deploy-user=deploy \
   --deploy-path=/opt/myapp/bin --service=myapp.service
-./bin/acli build trigger --project=myapp --ref=main --priority=high
-./bin/acli build list --project=myapp --status=running --limit=20
-./bin/acli --json build list
-./bin/acli build cancel 42
-./bin/acli build logs 42
-./bin/acli build logs 42 build
-./bin/acli build watch 42
-./bin/acli queue list
-./bin/acli queue clear
-./bin/acli health
+./bin/gb build trigger --project=myapp --ref=main --priority=high
+./bin/gb build list --project=myapp --status=running --limit=20
+./bin/gb --json build list
+./bin/gb build cancel 42
+./bin/gb build logs 42
+./bin/gb build logs 42 build
+./bin/gb build watch 42
+./bin/gb queue list
+./bin/gb queue clear
+./bin/gb health
 ```
 
-`ACLI_URL` задаёт адрес сервера; `ACLI_TOKEN` — access token для скриптов. `ACLI_PASSWORD` может использоваться при login/user create. После login CLI сохраняет access/refresh в `$XDG_CONFIG_HOME/gitea-builder/session.json` (0600) и автоматически обновляет токен. В JSON-режиме отключены таблицы и цвета. `watch` возвращает ненулевой exit status при failed/cancelled. `user create` и `migrate` работают локально с конфигурацией/секретами, остальные команды используют API.
+`GB_URL` задаёт адрес сервера; `GB_TOKEN` — access token для скриптов. `GB_PASSWORD` может использоваться при login/user create. После login CLI сохраняет access/refresh в `$XDG_CONFIG_HOME/gitea-builder/session.json` (0600) и автоматически обновляет токен. В JSON-режиме отключены таблицы и цвета. `watch` возвращает ненулевой exit status при failed/cancelled. `user create` и `migrate` работают локально с конфигурацией/секретами, остальные команды используют API.
 
 ## API, авторизация и realtime
 
@@ -279,7 +279,7 @@ Playwright поднимает отдельный сервер/SQLite в temp-к�
 
 Используются подходящие проекту соглашения [Standard Go Project Layout](https://github.com/golang-standards/project-layout). Это набор рекомендаций сообщества, а не официальный стандарт Go; пустые каталоги и публичный `pkg/` не нужны.
 
-- `cmd/server`, `cmd/acli` — сервер и kong CLI.
+- `cmd/server`, `cmd/gb` — сервер и kong CLI.
 - `internal/queue`, `builder`, `deployer` — очередь, Docker SDK, SSH/SCP/SFTP.
 - `internal/api`, `auth`, `storage`, `config`, `log` — API и инфраструктура.
 - `internal/migrations/{sqlite,postgres}` — встроенные миграции golang-migrate.
@@ -383,7 +383,7 @@ Gitea Builder; при нескольких назначениях выбирае
 При смене прав сессии отзываются во время следующего входа; фонового опроса Zitadel нет.
 
 ```sh
-acli --url=https://builder.example.com login --zitadel
+gb --url=https://builder.example.com login --zitadel
 ```
 
 ### Журнал действий

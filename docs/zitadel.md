@@ -155,7 +155,7 @@ OIDC endpoints из сети сервера. Проверку сертифика
 CLI использует те же правила:
 
 ```sh
-acli --url=https://builder.example.com login --zitadel
+gb --url=https://builder.example.com login --zitadel
 ```
 
 Незавершённые попытки хранятся в памяти. После перезапуска, истечения кода или ошибки

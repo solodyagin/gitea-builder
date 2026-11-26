@@ -11,28 +11,27 @@ import (
 
 func TestCLIEnvironment(t *testing.T) {
 	for _, command := range [][]string{{"login"}, {"user", "create"}} {
-		for _, useCurrent := range []bool{false, true} {
-			name := command[0] + "/legacy-only"
-			if useCurrent {
-				name = command[0] + "/current-and-legacy"
+		for _, useEnvironment := range []bool{false, true} {
+			name := command[0] + "/defaults"
+			if useEnvironment {
+				name = command[0] + "/environment"
 			}
 			t.Run(name, func(t *testing.T) {
 				for _, suffix := range []string{"URL", "TOKEN", "PASSWORD"} {
-					t.Setenv("GB_"+suffix, "legacy-value")
-					t.Setenv("ACLI_"+suffix, "")
-					if err := os.Unsetenv("ACLI_" + suffix); err != nil {
+					t.Setenv("GB_"+suffix, "")
+					if err := os.Unsetenv("GB_" + suffix); err != nil {
 						t.Fatal(err)
 					}
 				}
 				wantURL, wantToken, wantPassword := "http://localhost:8080", "", ""
-				if useCurrent {
-					wantURL, wantToken, wantPassword = "https://builder.example", "current-token", "current-password"
-					t.Setenv("ACLI_URL", wantURL)
-					t.Setenv("ACLI_TOKEN", wantToken)
-					t.Setenv("ACLI_PASSWORD", wantPassword)
+				if useEnvironment {
+					wantURL, wantToken, wantPassword = "https://builder.example", "test-token", "test-password"
+					t.Setenv("GB_URL", wantURL)
+					t.Setenv("GB_TOKEN", wantToken)
+					t.Setenv("GB_PASSWORD", wantPassword)
 				}
 				options := cli
-				parser, err := kong.New(&options, kong.Name("acli"))
+				parser, err := kong.New(&options, kong.Name("gb"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -68,7 +67,7 @@ func TestSessionPath(t *testing.T) {
 	if _, err := os.UserConfigDir(); err == nil {
 		t.Fatal("expected unavailable user config directory")
 	}
-	if got := sessionPath(); got != ".acli-session.json" {
-		t.Fatalf("sessionPath() = %q, want .acli-session.json", got)
+	if got := sessionPath(); got != ".gb-session.json" {
+		t.Fatalf("sessionPath() = %q, want .gb-session.json", got)
 	}
 }

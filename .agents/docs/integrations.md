@@ -14,7 +14,7 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
   Установка `bin/server` как systemd-службы с `EnvironmentFile` описана в `docs/installation.md`.
 - `make builder-image` — вручную собрать образ инструментов; `BUILDER_IMAGE` задаёт тег.
   Тег по умолчанию — `gitea-builder:2026-10-30.1`; он согласован с конфигурацией, Compose и Docker-тестами.
-- `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,acli}`
+- `make build` — установить frontend-зависимости по lock-файлу, собрать SPA и `bin/{server,gb}`
   для Linux с текущей архитектурой и CGO через `go run -tags tools make.go build`.
   Прямой вызов скрипта также устанавливает frontend-зависимости и собирает SPA.
   Флаги `-s` / `--static` включают статическую линковку.

@@ -54,7 +54,7 @@ services:
       - ./secrets:/app/secrets:ro
       - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
-      test: ["CMD", "/app/acli", "health"]
+      test: ["CMD", "/app/gb", "health"]
       interval: 15s
       timeout: 5s
       retries: 5

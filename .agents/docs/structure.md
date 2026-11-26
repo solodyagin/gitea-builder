@@ -2,7 +2,7 @@
 
 ## Карта проекта
 
-- `cmd/server`, `cmd/acli` — точки входа сервера и CLI.
+- `cmd/server`, `cmd/gb` — точки входа сервера и CLI.
 - `internal/api`, `internal/auth` — HTTP API, аутентификация и проверка прав.
   Prometheus endpoint `/metrics` и его реестр находятся в `internal/api/metrics.go`;
   метки HTTP используют шаблоны маршрутов без URL/секретов. Описание: `docs/metrics.md`.
