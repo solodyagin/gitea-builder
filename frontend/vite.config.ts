@@ -1,8 +1,12 @@
 import { fileURLToPath, URL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vueDevTools from 'vite-plugin-vue-devtools';
+import { VitePWA } from 'vite-plugin-pwa';
 
 import Components from 'unplugin-vue-components/vite';
 import AutoImport from 'unplugin-auto-import/vite';
@@ -11,10 +15,45 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers';
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, process.cwd(), '');
+	let pwaOutput = '';
 
 	return {
 		build: { outDir: '../web/app', emptyOutDir: true },
 		plugins: [
+			{
+				name: 'pwa-integrity-path',
+				configResolved(config) {
+					pwaOutput = resolve(config.root, config.build.outDir);
+				},
+			},
+			VitePWA({
+				strategies: 'injectManifest',
+				registerType: 'prompt',
+				injectRegister: false,
+				manifest: false,
+				srcDir: 'public',
+				filename: 'sw.js',
+				injectManifest: {
+					globPatterns: ['**/*.{html,js,css,json,webmanifest,svg,png,ico,woff,woff2,ttf,yaml,yml,service}'],
+					maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+					manifestTransforms: [
+						async (entries) => {
+							const worker = await readFile(fileURLToPath(new URL('./public/sw.js', import.meta.url)));
+							const manifest = await Promise.all(
+								entries.map(async (entry) => {
+									const content = await readFile(resolve(pwaOutput, entry.url));
+									return {
+										...entry,
+										revision: createHash('sha256').update(content).update(worker).digest('hex'),
+										integrity: `sha256-${createHash('sha256').update(content).digest('base64')}`,
+									};
+								})
+							);
+							return { manifest: manifest.sort((a, b) => a.url.localeCompare(b.url)), warnings: [] };
+						},
+					],
+				},
+			}),
 			vue(),
 			vueDevTools(),
 			AutoImport({

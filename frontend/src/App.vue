@@ -15,6 +15,7 @@
 
 	// --- Components ---
 	import OfflineScreen from '@/components/OfflineScreen.vue';
+	import FrontendUpdate from '@/components/FrontendUpdate.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import WorkspaceTabs from '@/components/WorkspaceTabs.vue';
 	import NavigationPanel from '@/components/NavigationPanel.vue';
@@ -154,6 +155,11 @@
 		{ immediate: true }
 	);
 
+	/** Согласует снятие beforeunload со всеми встроенными страницами перед обновлением. */
+	async function prepareWorkspaceUpdate(allowed: boolean) {
+		return (await workspace.value?.prepareUpdate(allowed)) ?? true;
+	}
+
 	/** Завершает сессию и переводит пользователя на страницу входа. */
 	async function logout() {
 		if (loggingOut.value) return;
@@ -181,6 +187,11 @@
 
 <template>
 	<OfflineScreen />
+	<FrontendUpdate
+		:has-changes="() => hasUnsavedChanges() || !!workspace?.hasEmbeddedUnsavedChanges()"
+		:changes-revision="() => workspace?.unsavedRevision() ?? ''"
+		:prepare-frames="prepareWorkspaceUpdate"
+	/>
 	<RouterView v-if="route.path === '/login'" />
 	<div v-else-if="childMode" class="workspace-child">
 		<div v-if="route.meta.detached" class="workspace-window-toolbar">

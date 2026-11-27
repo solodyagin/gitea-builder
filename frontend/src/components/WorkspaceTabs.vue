@@ -32,7 +32,12 @@
 	const popups = new Map<string, Window>();
 	const dirty = reactive(new Set<string>());
 	const buildStatuses = reactive(new Map<string, BuildTabStatus>());
-	defineExpose({ hasUnsavedChanges: () => dirty.size > 0 });
+	defineExpose({
+		hasUnsavedChanges: () => dirty.size > 0,
+		hasEmbeddedUnsavedChanges: () => [...dirty].some((id) => !detached.has(id)),
+		unsavedRevision: () => JSON.stringify([[...frames.keys()], [...dirtyVersions].filter(([id]) => !detached.has(id))]),
+		prepareUpdate,
+	});
 	const dirtyVersions = new Map<string, number>();
 	const launches = reactive(new Map<string, { version: number; started: number }>());
 	const rendered = reactive(new Set<string>());
@@ -179,6 +184,39 @@
 		if (visible) return;
 		await nextTick();
 		tabButtons.get(menuTabId.value)?.focus({ preventScroll: true });
+	}
+
+	const updateReplies = new Map<string, { source: Window; finish: (ready: boolean) => void }>();
+	/** Подготавливает iframe через существующий мост, включая скрытые вкладки. */
+	async function prepareUpdate(allowed: boolean) {
+		if (!allowed) {
+			for (const pending of updateReplies.values()) pending.finish(false);
+			updateReplies.clear();
+			for (const frame of frames.values()) if (frame.contentWindow) sendCommand(frame.contentWindow, { type: 'update-reload', allowed: false, token: '' });
+			return true;
+		}
+		const answers = await Promise.all(
+			[...frames.values()].map(
+				(frame) =>
+					new Promise<boolean>((resolve) => {
+						const source = frame.contentWindow;
+						if (!source) {
+							resolve(false);
+							return;
+						}
+						const token = crypto.randomUUID();
+						const timer = setTimeout(() => finish(false), 5000);
+						function finish(ready: boolean) {
+							clearTimeout(timer);
+							updateReplies.delete(token);
+							resolve(ready);
+						}
+						updateReplies.set(token, { source, finish });
+						sendCommand(source, { type: 'update-reload', allowed: true, token });
+					})
+			)
+		);
+		return answers.every(Boolean);
 	}
 
 	/** Скрывает меню при переходе фокуса в содержимое iframe. */
@@ -394,6 +432,11 @@
 				if (detached.has(tab.id) ? popups.get(tab.id) !== source : frames.get(tab.id)?.contentWindow !== source) return;
 				buildStatuses.set(tab.id, request.status);
 				return;
+			case 'update-ready': {
+				const pending = updateReplies.get(request.token);
+				if (pending?.source === source) pending.finish(true);
+				return;
+			}
 			case 'ping':
 				return true;
 			case 'refresh':
@@ -567,6 +610,7 @@
 	});
 	onBeforeUnmount(() => {
 		disposed = true;
+		void prepareUpdate(false);
 		stripObserver?.disconnect();
 		clearInterval(poll);
 		stopRequests();

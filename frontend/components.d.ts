@@ -49,6 +49,7 @@ declare module 'vue' {
     ElTree: typeof import('element-plus/es')['ElTree']
     ElUpload: typeof import('element-plus/es')['ElUpload']
     EnvironmentsEditor: typeof import('./src/components/EnvironmentsEditor.vue')['default']
+    FrontendUpdate: typeof import('./src/components/FrontendUpdate.vue')['default']
     HealthCheckEditor: typeof import('./src/components/HealthCheckEditor.vue')['default']
     InfiniteScroll: typeof import('./src/components/InfiniteScroll.vue')['default']
     LogViewer: typeof import('./src/components/LogViewer.vue')['default']

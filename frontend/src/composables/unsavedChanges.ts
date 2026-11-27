@@ -1,6 +1,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { requestHost, workspaceHost } from '@/workspace/bridge';
 
+let updateReload = false;
+let revision = 0;
 const sources = new Set<() => boolean>();
 export const unsavedWarning = 'Несохранённые изменения будут потеряны. Продолжить?';
 
@@ -16,6 +18,7 @@ export function confirmDiscard() {
 
 /** Передаёт родителю только признак изменений, без значений формы. */
 function reportDirty() {
+	revision++;
 	if (workspaceHost()) void requestHost({ type: 'dirty', dirty: hasUnsavedChanges() }).catch(() => {});
 }
 
@@ -54,7 +57,7 @@ export function useUnsavedChanges(value: () => unknown, enabled: () => boolean =
 export function initializeUnsavedGuard() {
 	/** Запрашивает стандартное подтверждение браузера при уничтожении документа. */
 	function beforeUnload(event: BeforeUnloadEvent) {
-		if (!hasUnsavedChanges()) return;
+		if (updateReload || !hasUnsavedChanges()) return;
 		event.preventDefault();
 		event.returnValue = '';
 	}
@@ -65,4 +68,14 @@ export function initializeUnsavedGuard() {
 /** Снимает защиту только после подтверждения уничтожения документа или завершения сессии. */
 export function discardChanges() {
 	sources.clear();
+}
+
+/** Временно снимает beforeunload после согласования обновления, не изменяя формы. */
+export function allowUpdateReload(value: boolean) {
+	updateReload = value;
+}
+
+/** Позволяет заметить правки формы после подтверждения установки. */
+export function unsavedChangesRevision() {
+	return revision;
 }

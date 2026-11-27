@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 
-test('PWA uses only the offline page cache and recovers at the current URL', async ({ page, context }) => {
+test('PWA caches the frontend without API data and recovers at the current URL', async ({ page, context }) => {
 	await page.goto('/login');
 	await page.evaluate(async () => {
 		await navigator.serviceWorker.ready;
@@ -15,12 +15,14 @@ test('PWA uses only the offline page cache and recovers at the current URL', asy
 		const keys = (await caches.keys()).filter((key) => key.startsWith('builder-pwa-'));
 		return Promise.all(keys.flatMap((key) => caches.open(key).then(async (cache) => (await cache.keys()).map((request) => new URL(request.url).pathname))));
 	});
-	expect(cached.flat()).toEqual(['/offline.html']);
+	expect(cached.flat()).toContain('/index.html');
+	expect(cached.flat().some((path) => path.startsWith('/assets/') && path.endsWith('.js'))).toBe(true);
+	expect(cached.flat().some((path) => path.startsWith('/api/'))).toBe(false);
 	await context.setOffline(true);
 	await page.goto('/projects/42/edit');
 	await expect(page.getByRole('heading', { name: 'Нет подключения' })).toBeVisible();
 	await context.setOffline(false);
-	await page.getByRole('button', { name: 'Повторить' }).click();
+	await expect(page.getByRole('dialog')).toBeHidden();
 	await expect(page).toHaveURL(/\/login$/);
 	await expect(page.getByRole('heading', { name: 'Нет подключения' })).toHaveCount(0);
 });

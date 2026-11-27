@@ -13,6 +13,9 @@ describe('workspace protocol', () => {
 	it('rejects malformed operations and preserves canonical query/hash', () => {
 		expect(isWorkspaceRequest({ type: 'navigate', path: 1 })).toBe(false);
 		expect(isWorkspaceRequest({ type: 'dirty', dirty: 'true' })).toBe(false);
+		expect(isWorkspaceRequest({ type: 'update-ready', token: 123 })).toBe(false);
+		expect(isWorkspaceRequest({ type: 'update-ready', token: 'a'.repeat(101) })).toBe(false);
+		expect(isWorkspaceRequest({ type: 'update-ready', token: 'current-attempt' })).toBe(true);
 		expect(isWorkspaceRequest({ type: 'run', method: 'logout' })).toBe(false);
 		expect(isWorkspaceRequest({ type: 'navigate', path: '/projects' })).toBe(true);
 		expect(canonicalPath('/x/projects?owner=1#top')).toBe('/projects?owner=1#top');

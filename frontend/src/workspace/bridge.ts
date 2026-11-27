@@ -7,9 +7,14 @@ export type WorkspaceRequest =
 	| { type: 'ready'; path: string }
 	| { type: 'navigate' | 'saved'; path: string }
 	| { type: 'dirty'; dirty: boolean }
+	| { type: 'update-ready'; token: string }
 	| { type: 'project-title'; path: string; projectId: number; name: string }
 	| { type: 'build-status'; buildId: number; status: BuildTabStatus };
-export type WorkspaceCommand = { type: 'navigate'; path: string } | { type: 'release' | 'logout' | 'reload' | 'discard' | 'activate' } | { type: 'theme'; dark: boolean };
+export type WorkspaceCommand =
+	| { type: 'navigate'; path: string }
+	| { type: 'release' | 'logout' | 'reload' | 'discard' | 'activate' }
+	| { type: 'theme'; dark: boolean }
+	| { type: 'update-reload'; token: string; allowed: boolean };
 
 type Envelope = { channel: 'builder-workspace'; id: string; request: WorkspaceRequest };
 export type WorkspaceErrorCode = 'unauthorized' | 'unavailable' | 'unknown-window';
@@ -68,6 +73,8 @@ export function isWorkspaceRequest(value: unknown): value is WorkspaceRequest {
 			return (
 				'buildId' in value && Number.isSafeInteger(value.buildId) && Number(value.buildId) > 0 && 'status' in value && buildTabStatuses.some((status) => status === value.status)
 			);
+		case 'update-ready':
+			return 'token' in value && typeof value.token === 'string' && value.token.length <= 100;
 		case 'dirty':
 			return 'dirty' in value && typeof value.dirty === 'boolean';
 		default:
@@ -78,6 +85,8 @@ export function isWorkspaceRequest(value: unknown): value is WorkspaceRequest {
 /** Проверяет разрешённые команды родителя. */
 function isCommand(value: unknown): value is WorkspaceCommand {
 	if (!value || typeof value !== 'object' || !('type' in value)) return false;
+	if (value.type === 'update-reload')
+		return 'token' in value && typeof value.token === 'string' && value.token.length <= 100 && 'allowed' in value && typeof value.allowed === 'boolean';
 	if (['release', 'logout', 'reload', 'discard', 'activate'].includes(String(value.type))) return true;
 	if (value.type === 'navigate') return 'path' in value && typeof value.path === 'string' && value.path.startsWith('/') && !value.path.startsWith('//');
 	return value.type === 'theme' && 'dark' in value && typeof value.dark === 'boolean';

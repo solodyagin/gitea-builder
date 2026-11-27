@@ -1,10 +1,14 @@
+// --- External ---
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, ref } from 'vue';
-import { confirmDiscard, discardChanges, hasUnsavedChanges, useUnsavedChanges } from '@/composables/unsavedChanges';
+
+// --- Stores and composables ---
+import { allowUpdateReload, initializeUnsavedGuard, confirmDiscard, discardChanges, hasUnsavedChanges, useUnsavedChanges } from '@/composables/unsavedChanges';
 
 afterEach(() => {
 	discardChanges();
+	allowUpdateReload(false);
 	vi.restoreAllMocks();
 });
 
@@ -46,4 +50,32 @@ describe('unsaved forms', () => {
 		wrapper.unmount();
 		expect(hasUnsavedChanges()).toBe(false);
 	});
+});
+
+it('restores beforeunload protection when a coordinated update is cancelled', () => {
+	const form = ref('initial');
+	const wrapper = mount(
+		defineComponent({
+			setup() {
+				useUnsavedChanges(() => form.value);
+				return () => null;
+			},
+		})
+	);
+	const stop = initializeUnsavedGuard();
+	form.value = 'edited';
+	const unload = () => {
+		const event = new Event('beforeunload', { cancelable: true });
+		window.dispatchEvent(event);
+		return event.defaultPrevented;
+	};
+	expect(unload()).toBe(true);
+	allowUpdateReload(true);
+	expect(unload()).toBe(false);
+	expect(hasUnsavedChanges()).toBe(true);
+	allowUpdateReload(false);
+	expect(unload()).toBe(true);
+	expect(form.value).toBe('edited');
+	stop();
+	wrapper.unmount();
 });

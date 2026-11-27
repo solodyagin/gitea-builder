@@ -6,12 +6,11 @@ import 'element-plus/es/components/base/style/css';
 import 'element-plus/dist/index.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 
-import { registerPWA } from '@/pwa';
 import App from '@/App.vue';
 import router, { navigateLocally } from '@/router';
 import { endSession } from '@/api';
 import { canonicalPath, initializeWorkspaceBridge, releaseHost, requestHost, workspaceHost } from '@/workspace/bridge';
-import { discardChanges, initializeUnsavedGuard } from '@/composables/unsavedChanges';
+import { allowUpdateReload, discardChanges, initializeUnsavedGuard } from '@/composables/unsavedChanges';
 import { applyWorkspaceTheme, initializeTheme } from '@/composables/theme';
 import '@/assets/style.scss';
 
@@ -23,6 +22,10 @@ const stopBridge = initializeWorkspaceBridge((command) => {
 			break;
 		case 'activate':
 			window.dispatchEvent(new Event('builder:activate'));
+			break;
+		case 'update-reload':
+			allowUpdateReload(command.allowed);
+			if (command.allowed) void requestHost({ type: 'update-ready', token: command.token }).catch(() => allowUpdateReload(false));
 			break;
 		case 'reload':
 			location.reload();
@@ -68,4 +71,3 @@ void router.isReady().then(async () => {
 		}
 	}
 });
-registerPWA();
