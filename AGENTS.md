@@ -51,6 +51,11 @@ Vite собирает SPA в `web/app`; `web/app.empty` нужен для Go-с�
 ## Локальные скилы
 
 - [commit](.agents/skills/commit/SKILL.md) — подготовка сообщений и создание Git-коммитов по Conventional Commits.
+- [vue-best-practices](.agents/skills/vue-best-practices/SKILL.md) — разработка Vue-компонентов и composables, реактивность и типизированные контракты.
+- [vue-testing-best-practices](.agents/skills/vue-testing-best-practices/SKILL.md) — тестирование Vue через Vitest, Vue Test Utils и Playwright.
+- [vue-debug-guides](.agents/skills/vue-debug-guides/SKILL.md) — диагностика ошибок Vue, реактивности и асинхронных операций.
+
+Источник, версия и порядок обновления внешних скилов описаны в [памятке](.agents/skills/README.md).
 
 Читай соответствующий `SKILL.md` и только нужные разделы `references`.
 Локальные скилы не требуют доступа к исходному проекту или глобальному каталогу скилов.
