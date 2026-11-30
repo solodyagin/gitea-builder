@@ -198,17 +198,27 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 						t.Errorf("unexpected container image: %s", request.Image)
 					}
 					var branchValues []string
+					var nodeOptionsValues []string
 					for _, value := range request.Env {
 						if strings.HasPrefix(value, "GIT_BRANCH=") {
 							branchValues = append(branchValues, value)
+						}
+						if strings.HasPrefix(value, "NODE_OPTIONS=") {
+							nodeOptionsValues = append(nodeOptionsValues, value)
 						}
 					}
 					if request.Image == "sha256:prepared" {
 						if len(branchValues) != 1 || branchValues[0] != "GIT_BRANCH="+branch {
 							t.Errorf("unexpected build branch: %v, want %s", branchValues, branch)
 						}
+						if len(nodeOptionsValues) != 1 || nodeOptionsValues[0] != "NODE_OPTIONS=--max-old-space-size=1536" {
+							t.Errorf("unexpected Node.js heap options: %v", nodeOptionsValues)
+						}
 					} else if len(branchValues) != 0 {
 						t.Errorf("branch passed to clone container: %v", branchValues)
+					}
+					if request.Image != "sha256:prepared" && len(nodeOptionsValues) != 0 {
+						t.Errorf("Node.js options passed to clone container: %v", nodeOptionsValues)
 					}
 					for _, name := range []string{"GOPROXY=", "GONOPROXY=", "GONOSUMDB="} {
 						found := false

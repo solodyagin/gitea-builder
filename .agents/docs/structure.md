@@ -45,6 +45,8 @@
   при использовании кэша; API и билдер используют общий менеджер. Описание: `docs/installation.md`, `docs/usage.md`.
   Рабочий контейнер получает `GIT_BRANCH` из сохранённого `build.Ref`, независимо
   от текущих настроек проекта и наличия SHA; checkout остаётся в detached HEAD.
+  Для Node.js передаётся `NODE_OPTIONS=--max-old-space-size=1536` при лимите контейнера 2 ГиБ;
+  команда проекта может переопределить переменную. Описание: `docs/troubleshooting.md`.
   HTTP(S) Git credentials шифруются в проекте; `internal/builder/git.go` передаёт их
   через stdin в tmpfs клонирующего контейнера, с проверкой protocol/host/path.
   Секреты не передаются сборке; описание: `docs/private-repositories.md`.

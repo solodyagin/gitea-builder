@@ -130,6 +130,10 @@ func (docker *Docker) create(ctx context.Context, imageName, volumeName, user st
 	environment := []string{"HOME=/tmp", "GIT_TERMINAL_PROMPT=0"}
 	if buildEnvironment {
 		environment = append(environment, moduleEnvironment...)
+		// При лимите контейнера 2 ГиБ автоматического heap Node.js (~1 ГиБ)
+		// может не хватить Vue/Vite; оставляем запас для памяти вне heap.
+		// Команда проекта может переопределить NODE_OPTIONS.
+		environment = append(environment, "NODE_OPTIONS=--max-old-space-size=1536")
 		// Модули, кеш и рабочие файлы Go могут превышать 1 GiB; отдельный дисковый
 		// том не расходует tmpfs и не попадает в поиск артефактов в /src.
 		hostConfig.Mounts = append(hostConfig.Mounts, mount.Mount{Type: mount.TypeVolume, Source: volumeName + "-go", Target: "/go"})
