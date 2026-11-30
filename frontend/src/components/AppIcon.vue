@@ -4,6 +4,7 @@
 	import {
 		faThumbtack,
 		faServer,
+		faNetworkWired,
 		faCloud,
 		faSpinner,
 		faCircleStop,
@@ -51,6 +52,7 @@
 	const icons = {
 		pin: faThumbtack,
 		server: faServer,
+		network: faNetworkWired,
 		cloud: faCloud,
 		spinner: faSpinner,
 		stopping: faCircleStop,

@@ -1,10 +1,15 @@
+// --- External ---
 import { describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, reactive } from 'vue';
 import { ElInputNumber } from 'element-plus';
+
+// --- Types ---
+import type { DeployTarget } from '@/types';
+
+// --- Components ---
 import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 import DeployTargetsEditor from '@/components/DeployTargetsEditor.vue';
-import type { DeployTarget } from '@/types';
 
 vi.mock('element-plus/es/components/tree/style/css', () => ({}));
 vi.mock('element-plus/es/components/input/style/css', () => ({}));
@@ -23,6 +28,82 @@ function target(): DeployTarget {
 }
 
 describe('deployment commands', () => {
+	it('starts collapsed and preserves manual expansion when labels change and targets move', async () => {
+		const state = reactive({
+			targets: [
+				{ ...target(), haproxy_targets: [{ server_id: 2, socket: '/run/haproxy/admin.sock', backend: 'apps', server: 'one', wait_seconds: 0 }] },
+				{ ...target(), deploy_path: '/opt/second' },
+			],
+		});
+		const wrapper = mount(
+			defineComponent({
+				components: { DeployTargetsEditor },
+				setup: () => ({ state }),
+				template: '<DeployTargetsEditor v-model="state.targets" :servers="[]" />',
+			}),
+			{ global: { stubs: { HealthCheckEditor: true, AppIcon: true } } }
+		);
+		const first = () => wrapper.findAll('[role="treeitem"]')[0]!;
+		expect(first().attributes('aria-expanded')).toBe('false');
+		expect(wrapper.findAll('.el-tree-node__label').map((label) => label.text())).toHaveLength(2);
+		await first().trigger('keydown', { key: 'ArrowRight' });
+		expect(first().attributes('aria-expanded')).toBe('true');
+		state.targets[0]!.deploy_path = '/opt/renamed';
+		await wrapper.vm.$nextTick();
+		expect(first().attributes('aria-expanded')).toBe('true');
+		await wrapper
+			.findAll('button')
+			.find((button) => button.text() === 'Ниже')!
+			.trigger('click');
+		const moved = wrapper.findAll('[role="treeitem"]')[1]!;
+		expect(moved.attributes('aria-expanded')).toBe('true');
+		await moved.trigger('keydown', { key: 'ArrowLeft' });
+		expect(moved.attributes('aria-expanded')).toBe('false');
+		state.targets[1]!.deploy_path = '/opt/collapsed';
+		await wrapper.vm.$nextTick();
+		expect(wrapper.findAll('[role="treeitem"]')[1]!.attributes('aria-expanded')).toBe('false');
+		wrapper.unmount();
+	});
+
+	it('reveals added and cloned HAProxy nodes without expanding other branches', async () => {
+		const proxy = { server_id: 2, socket: '/run/haproxy/admin.sock', backend: 'apps', server: 'one', wait_seconds: 0 };
+		const state = reactive({
+			targets: [
+				{ ...target(), haproxy_targets: [{ ...proxy }] },
+				{ ...target(), haproxy_targets: [{ ...proxy }] },
+			],
+		});
+		const wrapper = mount(
+			defineComponent({
+				components: { DeployTargetsEditor },
+				setup: () => ({ state }),
+				template: '<DeployTargetsEditor v-model="state.targets" :servers="[]" />',
+			}),
+			{ global: { stubs: { HealthCheckEditor: true, AppIcon: true } } }
+		);
+		const click = async (name: string) => {
+			await wrapper
+				.findAll('button')
+				.find((button) => button.text() === name)!
+				.trigger('click');
+		};
+		await click('Добавить HAProxy');
+		expect(wrapper.findAll('[role="treeitem"]')[0]!.attributes('aria-expanded')).toBe('true');
+		expect(wrapper.findAll('[role="treeitem"]').at(-1)!.attributes('aria-expanded')).toBe('false');
+		expect(wrapper.get('section').attributes('aria-label')).toContain('HAProxy 2');
+		expect(wrapper.find('.is-current .el-tree-node__label').text()).toContain('HAProxy 2');
+		await wrapper.findAll('.el-tree-node__expand-icon:not(.is-leaf)')[0]!.trigger('click');
+		await wrapper.get('section input[placeholder="myapp"]').setValue('edited-while-collapsed');
+		await flushPromises();
+		expect(wrapper.findAll('[role="treeitem"]')[0]!.attributes('aria-expanded')).toBe('false');
+		await click('Клонировать HAProxy');
+		expect(wrapper.findAll('[role="treeitem"]')[0]!.attributes('aria-expanded')).toBe('true');
+		expect(wrapper.get('section').attributes('aria-label')).toContain('HAProxy 3');
+		expect(wrapper.find('.is-current .el-tree-node__label').text()).toContain('HAProxy 3');
+		expect(state.targets[0]!.haproxy_targets).toHaveLength(3);
+		wrapper.unmount();
+	});
+
 	it('clones the selected target after editing its label and switching from HAProxy', async () => {
 		const state = reactive({
 			targets: ['first', 'middle', 'last'].map((name) => ({
@@ -68,6 +149,7 @@ describe('deployment commands', () => {
 		await button('Выше').trigger('click');
 		expect(state.targets[1]?.deploy_path).toBe('/opt/first-copy');
 		await select('Цель 3');
+		await wrapper.findAll('.el-tree-node__expand-icon:not(.is-leaf)')[2]!.trigger('click');
 		await select('HAProxy 1 · middle');
 		expect(wrapper.findAll('button').some((button) => ['Выше', 'Ниже'].includes(button.text()))).toBe(false);
 		const backend = wrapper.find('section input[placeholder="myapp"]');
@@ -155,7 +237,8 @@ describe('deployment commands', () => {
 				.find((button) => button.text() === name)!
 				.trigger('click');
 		await click('Клонировать цель');
-		await wrapper.findAll('.el-tree-node__label')[3]!.trigger('click');
+		await wrapper.findAll('.el-tree-node__expand-icon:not(.is-leaf)')[1]!.trigger('click');
+		await wrapper.findAll('.el-tree-node__label')[2]!.trigger('click');
 		await click('Клонировать HAProxy');
 		await wrapper.get('section input[type="checkbox"]').setValue(true);
 		expect(state.targets[1]!.haproxy_targets!.map((proxy) => proxy.ignore_errors)).toEqual([false, true]);

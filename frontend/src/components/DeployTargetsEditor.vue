@@ -1,11 +1,12 @@
 <script setup lang="ts">
 	// --- External ---
-	import { computed, ref, toRaw, watch } from 'vue';
+	import { computed, nextTick, ref, toRaw, useTemplateRef, watch } from 'vue';
 
 	// --- Common ---
 	import { normalizeHAProxyTargets } from '@/deployTargets';
 
 	// --- Types ---
+	import type { TreeInstance } from 'element-plus';
 	import type { DeployTarget, DeployServer, HAProxyTarget } from '@/types';
 
 	// --- Components ---
@@ -39,6 +40,8 @@
 	}
 
 	const selected = ref<number>();
+	const expandedKeys = ref<number[]>([]);
+	const targetTree = useTemplateRef<TreeInstance>('targetTree');
 	const serverById = computed(() => new Map(props.servers.map((s) => [s.id, s])));
 	interface TreeItem {
 		id: number;
@@ -60,6 +63,31 @@
 			})),
 		}))
 	);
+	// Element Plus раскрывает родителя выбранного HAProxy при замене данных дерева.
+	// После обновления восстанавливаем явный выбор пользователя, включая свёрнутые ветви.
+	watch(
+		[tree, expandedKeys],
+		async (_value, _oldValue, onCleanup) => {
+			let cancelled = false;
+			onCleanup(() => {
+				cancelled = true;
+			});
+			await nextTick();
+			if (cancelled) return;
+			for (const item of tree.value) {
+				const node = targetTree.value?.getNode(item.id);
+				if (!node) continue;
+				if (expandedKeys.value.includes(item.id)) node.expand();
+				else node.collapse();
+			}
+		},
+		{ flush: 'post' }
+	);
+	/** Сохраняет раскрытие ветви при обновлении подписей и перестановке целей. */
+	function setExpanded(key: number, expanded: boolean) {
+		if (expandedKeys.value.includes(key) === expanded) return;
+		expandedKeys.value = expanded ? [...expandedKeys.value, key] : expandedKeys.value.filter((id) => id !== key);
+	}
 	const active = computed(() => tree.value.flatMap((n) => [n, ...(n.children ?? [])]).find((n) => n.id === selected.value) ?? tree.value[0]);
 	const target = computed(() => active.value?.target);
 	const proxy = computed(() => active.value?.proxy);
@@ -101,6 +129,7 @@
 		const child: HAProxyTarget = { server_id: item.server_id, socket: '/run/haproxy/admin.sock', backend: '', server: '', wait_seconds: 0, ignore_errors: false };
 		(item.haproxy_targets ??= []).push(child);
 		selected.value = targetKey(child);
+		setExpanded(targetKey(item), true);
 	}
 	function cloneNode(node: TreeItem) {
 		if (node.proxy && node.target.haproxy_targets) {
@@ -108,6 +137,7 @@
 			const copy = { ...node.proxy };
 			siblings.splice(siblings.indexOf(node.proxy) + 1, 0, copy);
 			selected.value = targetKey(copy);
+			setExpanded(targetKey(node.target), true);
 		} else {
 			const copy = structuredClone(toRaw(node.target));
 			targets.value.splice(targets.value.indexOf(node.target) + 1, 0, copy);
@@ -120,6 +150,7 @@
 			selected.value = targetKey(node.target);
 		} else {
 			const index = targets.value.indexOf(node.target);
+			setExpanded(node.id, false);
 			targets.value.splice(index, 1);
 			const next = targets.value[index] ?? targets.value[index - 1];
 			selected.value = next && targetKey(next);
@@ -146,18 +177,28 @@
 		<div v-else class="panels">
 			<nav aria-label="Цели SSH">
 				<ElTree
+					ref="targetTree"
 					@keydown.capture="handleTreeKey"
 					@focusin="handleTreeFocus"
 					:data="tree"
 					node-key="id"
-					default-expand-all
+					:default-expanded-keys="expandedKeys"
+					@node-expand="setExpanded($event.id, true)"
+					@node-collapse="setExpanded($event.id, false)"
 					highlight-current
 					:current-node-key="active.id"
 					:expand-on-click-node="false"
 					aria-label="Цели SSH"
 					@current-change="selectNode"
 					@node-click="selectNode"
-				/>
+				>
+					<template #default="{ data }">
+						<span class="el-tree-node__label target-node">
+							<AppIcon :name="data.proxy ? 'network' : 'server'" />
+							<span>{{ data.label }}</span>
+						</span>
+					</template>
+				</ElTree>
 				<div class="actions">
 					<ElTooltip content="Добавить HAProxy" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 						><ElButton @click="addProxy(active.target)"><AppIcon name="plus" /> Добавить HAProxy</ElButton></ElTooltip
@@ -274,6 +315,15 @@
 	nav :deep(.el-tree-node__label) {
 		white-space: normal;
 		overflow-wrap: anywhere;
+	}
+	.target-node {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		min-width: 0;
+	}
+	.target-node :deep(svg) {
+		flex-shrink: 0;
 	}
 	.actions,
 	.target-order {

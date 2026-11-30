@@ -252,6 +252,11 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 		const card = workspace(page).locator('.project-card').filter({ hasText: 'Rolling myapp' });
 		await expect(card).toContainText('2 целей (последовательно)');
 		await card.getByRole('button', { name: 'Настроить' }).click();
+		await form
+			.getByText(/^Цель 2 ·/)
+			.locator('xpath=ancestor::*[@role="treeitem"][1]')
+			.focus();
+		await page.keyboard.press('ArrowRight');
 		await form.getByText(/^HAProxy 1 .*myapp-3002$/).click();
 		await expect(form.getByLabel('Игнорировать ошибки HAProxy')).not.toBeChecked();
 		await form.getByText(/^HAProxy 2 .*other-instance$/).click();

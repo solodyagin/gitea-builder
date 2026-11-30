@@ -43,14 +43,15 @@ test('selected SSH targets clone independently, reorder and persist with HAProxy
 	const tree = editor.getByRole('tree');
 	const path = editor.getByLabel('Полный путь файла на сервере', { exact: true });
 	const service = editor.getByLabel('Systemd-служба', { exact: true });
+	await expect(tree.getByRole('treeitem')).toHaveCount(3);
+	await expect(tree.getByRole('treeitem').first()).toHaveAttribute('aria-expanded', 'false');
+	await expect(tree.locator('[data-icon="server"]')).toHaveCount(3);
 	await tree.getByText(/^Цель 3 ·/).click();
 	await expect(service).toHaveValue('last.service');
 	await tree
 		.getByText(/^Цель 3 ·/)
-		.locator('..')
-		.locator('..')
+		.locator('xpath=ancestor::*[@role="treeitem"][1]')
 		.focus();
-	await page.keyboard.press('ArrowUp');
 	await page.keyboard.press('ArrowUp');
 	await expect(service).toHaveValue('middle.service');
 	await tree.getByText(/^Цель 1 ·/).click();
@@ -66,23 +67,37 @@ test('selected SSH targets clone independently, reorder and persist with HAProxy
 	expect(unchangedProjects.items.find((item) => item.id === project.id)?.deploy_targets).toHaveLength(3);
 	await path.fill('/opt/first-copy');
 	await service.fill('first-copy.service');
-	await tree
-		.getByText(/^Цель 2 ·/)
-		.locator('..')
-		.locator('..')
-		.getByText(/^HAProxy 1 ·/)
-		.click();
+	const copyNode = tree.getByText(/^Цель 2 ·/).locator('xpath=ancestor::*[@role="treeitem"][1]');
+	await copyNode.focus();
+	await page.keyboard.press('ArrowRight');
+	await expect(copyNode).toHaveAttribute('aria-expanded', 'true');
+	await expect(copyNode.locator('[data-icon="network-wired"]')).toHaveCount(1);
+	await copyNode.getByText(/^HAProxy 1 ·/).click();
 	await editor.getByLabel('Backend', { exact: true }).fill('copy-backend');
 	await editor.getByLabel('Server', { exact: true }).fill('copy-server');
+	for (const theme of ['light', 'dark']) {
+		await content.locator('html').evaluate((root, value) => root.classList.toggle('dark', value === 'dark'), theme);
+		for (const width of [1280, 390]) {
+			await page.setViewportSize({ width, height: 844 });
+			await expect(editor.getByRole('tree')).toBeVisible();
+			expect(await content.locator('html').evaluate((root) => root.scrollWidth <= root.clientWidth)).toBe(true);
+			const navigation = editor.getByRole('navigation', { name: 'Цели SSH' });
+			await navigation.evaluate((node) => {
+				node.scrollIntoView({ block: 'start' });
+				window.scrollBy(0, -(document.querySelector('.page-header')?.getBoundingClientRect().height ?? 0) - 16);
+			});
+			await navigation.screenshot({ path: `test-results/ssh-target-tree-${theme}-${width}.png` });
+		}
+	}
+	await content.locator('html').evaluate((root) => root.classList.remove('dark'));
+	await page.setViewportSize({ width: 1280, height: 720 });
 	await tree.getByText(/^Цель 1 ·/).click();
 	await expect(path).toHaveValue('/opt/first');
 	await tree.getByText(/^Цель 4 ·/).click();
 	await tree
 		.getByText(/^Цель 4 ·/)
-		.locator('..')
-		.locator('..')
+		.locator('xpath=ancestor::*[@role="treeitem"][1]')
 		.focus();
-	await page.keyboard.press('ArrowUp');
 	await page.keyboard.press('ArrowUp');
 	await expect(service).toHaveValue('middle.service');
 	await editor.getByRole('button', { name: 'Клонировать цель', exact: true }).click();
@@ -111,12 +126,10 @@ test('selected SSH targets clone independently, reorder and persist with HAProxy
 	await tree.getByText(/^Цель 2 ·/).click();
 	await expect(service).toHaveValue('first-copy.service');
 	await expect(path).toHaveValue('/opt/first-copy');
-	await tree
-		.getByText(/^Цель 2 ·/)
-		.locator('..')
-		.locator('..')
-		.getByText(/^HAProxy 1 ·/)
-		.click();
+	const savedCopyNode = tree.getByText(/^Цель 2 ·/).locator('xpath=ancestor::*[@role="treeitem"][1]');
+	await savedCopyNode.focus();
+	await page.keyboard.press('ArrowRight');
+	await savedCopyNode.getByText(/^HAProxy 1 ·/).click();
 	await expect(editor.getByLabel('Backend', { exact: true })).toHaveValue('copy-backend');
 	await expect(editor.getByLabel('Server', { exact: true })).toHaveValue('copy-server');
 	await expect(editor.getByRole('button', { name: 'Выше', exact: true })).toHaveCount(0);

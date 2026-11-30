@@ -73,6 +73,8 @@ test('independent environment plans and health checks are saved through the real
 	expect(saved.environments.production.deploy_targets[0].haproxy_targets[0].ignore_errors).toBe(true);
 	await card.getByRole('button', { name: 'Настроить' }).click();
 	const production = form.getByRole('region', { name: 'Настройки production', exact: true });
+	await production.getByRole('treeitem').first().focus();
+	await page.keyboard.press('ArrowRight');
 	await production.getByText(/^HAProxy 1 ·/).click();
 	await expect(production.getByLabel('Игнорировать ошибки HAProxy')).toBeChecked();
 	await production.getByText(/^Цель 1 ·/).click();
