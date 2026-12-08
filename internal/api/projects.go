@@ -188,7 +188,10 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		}
 		delete(fields, "ssh_key")
 	}
-	// Настройка окружений заменяется целиком: неполный объект не должен незаметно сохранять старые назначения.
+	// Переданные цели и окружения заменяются целиком, без сохранения старых вложенных настроек.
+	if _, exists := fields["deploy_targets"]; exists {
+		project.DeployTargets = nil
+	}
 	if _, exists := fields["environments"]; exists {
 		project.Environments = nil
 	}

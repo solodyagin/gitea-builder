@@ -3,11 +3,80 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
 	"gitea-builder/internal/storage"
 )
+
+func TestProjectDeployTargetsReplacement(t *testing.T) {
+	for _, scenario := range []struct {
+		name       string
+		oldLegacy  bool
+		newLegacy  bool
+		newList    bool
+		omit       bool
+		statusCode int
+	}{
+		{name: "legacy to list", oldLegacy: true, newList: true, statusCode: 200},
+		{name: "remove legacy proxy", oldLegacy: true, statusCode: 200},
+		{name: "list to legacy", newLegacy: true, statusCode: 200},
+		{name: "remove proxy list", statusCode: 200},
+		{name: "omitted targets preserve legacy", oldLegacy: true, omit: true, statusCode: 200},
+		{name: "omitted targets preserve list", omit: true, statusCode: 200},
+		{name: "reject both formats", oldLegacy: true, newLegacy: true, newList: true, statusCode: 400},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			api, handler, project, admin := fixture(t)
+			server := storage.DeployServer{Name: "app", Kind: "ssh", Host: "app.example.org", Port: 22, User: "deploy"}
+			if err := api.DB.Create(&server).Error; err != nil {
+				t.Fatal(err)
+			}
+			proxy := storage.HAProxyTarget{ServerID: server.ID, Socket: "/run/haproxy/admin.sock", Backend: "apps", Server: "app"}
+			target := storage.DeployTarget{ServerID: server.ID, Artifact: "app", DeployPath: "/opt/app", ServiceName: "app"}
+			original := target
+			if scenario.oldLegacy {
+				original.HAProxy = &proxy
+			} else {
+				original.HAProxyTargets = []storage.HAProxyTarget{proxy}
+			}
+			project.DeployTargets = []storage.DeployTarget{original}
+			if err := api.DB.Save(&project).Error; err != nil {
+				t.Fatal(err)
+			}
+			if scenario.newLegacy {
+				target.HAProxy = &proxy
+			}
+			if scenario.newList {
+				target.HAProxyTargets = []storage.HAProxyTarget{proxy}
+			}
+			fields := map[string]any{"name": "updated"}
+			expected := []storage.DeployTarget{original}
+			if !scenario.omit {
+				fields["deploy_targets"] = []storage.DeployTarget{target}
+				if scenario.statusCode == 200 {
+					expected = []storage.DeployTarget{target}
+				}
+			}
+			payload, err := json.Marshal(fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			response := req(handler, "PATCH", fmt.Sprintf("/api/projects/%d", project.ID), admin, string(payload))
+			if response.Code != scenario.statusCode {
+				t.Fatal(response.Code, response.Body.String())
+			}
+			var saved storage.Project
+			if err := api.DB.First(&saved, project.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(saved.DeployTargets, expected) {
+				t.Fatalf("unexpected targets: got %+v, want %+v", saved.DeployTargets, expected)
+			}
+		})
+	}
+}
 
 func TestDeployTargetsPermissionsAndCatalogReferences(t *testing.T) {
 	a, h, p, admin := fixture(t)
