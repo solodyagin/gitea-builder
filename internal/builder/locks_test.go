@@ -37,6 +37,15 @@ func (fake *blockingDeployment) Upload(ctx context.Context, _ storage.Project, _
 	}
 }
 
+// lockTestTargets создаёт явно заданную цель с подключением для проверки блокировок.
+func lockTestTargets(project storage.Project) []storage.ResolvedTarget {
+	return []storage.ResolvedTarget{{Project: project, Target: storage.DeployTarget{Artifact: "app", DeployPath: project.DeployPath, ServiceName: project.ServiceName}}}
+}
+
+func (fake *blockingDeployment) UploadFile(ctx context.Context, project storage.Project, _, _ string, output io.Writer) error {
+	return fake.Upload(ctx, project, "", output)
+}
+
 func TestDifferentProjectsShareDestinationLockUntilDeploymentCompletes(t *testing.T) {
 	db := testutil.DB(t)
 	project := testutil.Project(t, db)
@@ -48,7 +57,7 @@ func TestDifferentProjectsShareDestinationLockUntilDeploymentCompletes(t *testin
 	project.DeployUser = "deploy"
 	project.DeployPath = "/opt/app"
 	project.ServiceName = "app.service"
-	target := releaseTargets(project, nil)
+	target := lockTestTargets(project)
 	build := storage.Build{ProjectID: project.ID, Ref: "main", CommitSHA: "a", Status: "running", Priority: "normal"}
 	db.Create(&build)
 	otherProject := project
@@ -105,7 +114,7 @@ func TestEnvironmentLockCoversChangedDestinations(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "app"), []byte("binary"), 0o755)
 	done := make(chan error, 1)
 	go func() {
-		done <- runner.deployRelease(context.Background(), first, project, releaseTargets(project, nil), dir, nil, io.Discard, io.Discard)
+		done <- runner.deployRelease(context.Background(), first, project, lockTestTargets(project), dir, nil, io.Discard, io.Discard)
 	}()
 	<-fake.entered
 	changed := project
@@ -113,7 +122,7 @@ func TestEnvironmentLockCoversChangedDestinations(t *testing.T) {
 	changed.ServiceName = "new-app"
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
-	err := runner.deployRelease(ctx, second, changed, releaseTargets(changed, nil), dir, nil, io.Discard, io.Discard)
+	err := runner.deployRelease(ctx, second, changed, lockTestTargets(changed), dir, nil, io.Discard, io.Discard)
 	close(fake.proceed)
 	firstErr := <-done
 	if !errors.Is(err, context.DeadlineExceeded) || firstErr != nil || fake.serviceCalls.Load() != 3 {

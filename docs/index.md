@@ -17,7 +17,7 @@ Gitea Builder принимает события Gitea, собирает прил
 
 - [Приватные Git-репозитории](private-repositories.md).
 - [Staging и production](environments.md), [релизы и откат](releases.md).
-- [Последовательный SSH-деплой и HAProxy](rolling-deploy.md).
+- [SSH-деплой и HAProxy](rolling-deploy.md).
 - [Хранение и очистка](storage.md), [метрики](metrics.md).
 - [Статусы commit в Gitea](gitea-statuses.md).
 - [Уведомления SMTP и webhook](notifications.md).

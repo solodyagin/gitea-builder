@@ -15,9 +15,6 @@ import (
 
 // releaseTargets фиксирует назначения без SSH-ключей и наследует общую HTTP-проверку проекта.
 func releaseTargets(project storage.Project, targets []storage.ResolvedTarget) []storage.ResolvedTarget {
-	if len(targets) == 0 && project.DeployHost != "" && project.S3Target == nil {
-		targets = []storage.ResolvedTarget{{Project: project, Target: storage.DeployTarget{PreStartCommand: project.PreStartCommand, RollbackCommand: project.RollbackCommand, CommandTimeoutSeconds: project.CommandTimeoutSeconds, DeployPath: project.DeployPath, ServiceName: project.ServiceName, Rootless: project.Rootless}}}
-	}
 	for index := range targets {
 		if targets[index].Target.HealthCheck == nil {
 			targets[index].Target.HealthCheck = project.HealthCheck

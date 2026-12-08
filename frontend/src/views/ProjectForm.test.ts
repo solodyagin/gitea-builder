@@ -11,7 +11,7 @@ import { hasUnsavedChanges } from '@/composables/unsavedChanges';
 // --- Components ---
 import ProjectForm from '@/views/ProjectForm.vue';
 import Projects from '@/views/Projects.vue';
-import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
+import DeployTargetsEditor from '@/components/DeployTargetsEditor.vue';
 import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
 import ProjectIconEditor from '@/components/ProjectIconEditor.vue';
 
@@ -80,7 +80,7 @@ describe('project routes and form', () => {
 		auth.isAdmin = true;
 		auth.canCreateProjects = true;
 		auth.canManage.mockReturnValue(true);
-		project = { id: 7, name: 'Project', repo_url: 'https://example.org/repo.git', deploy_server_id: 1, deploy_host: '', deploy_path: '/opt/app', service_name: 'app.service' };
+		project = { id: 7, name: 'Project', repo_url: 'https://example.org/repo.git', deploy_server_id: 2, deploy_path: 'site/' };
 		vi.mocked(http.get).mockImplementation(async (url) => ({ data: { items: url === '/projects' ? [project] : servers } }));
 		vi.mocked(http.patch).mockImplementation(async (_url, data) => {
 			project = { ...project, ...(data as Record<string, unknown>) };
@@ -157,34 +157,25 @@ describe('project routes and form', () => {
 		);
 	});
 
-	it('saves and reloads multiline deployment commands', async () => {
+	it('saves SSH commands only inside deployment targets', async () => {
 		await openProject();
-		const fields = wrapper.getComponent(DeployCommandsEditor).findAll('textarea');
-		await fields[0]!.setValue('./app prepare\nprintf ready');
-		await fields[1]!.setValue('./app undo');
+		const targets = [
+			{
+				server_id: 1,
+				artifact: 'app',
+				deploy_path: '/opt/app',
+				service_name: 'app.service',
+				rootless: false,
+				pre_start_command: './app prepare\nprintf ready',
+				rollback_command: './app undo',
+				command_timeout_seconds: 300,
+			},
+		];
+		wrapper.getComponent(DeployTargetsEditor).vm.$emit('update:modelValue', targets);
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
-		expect(http.patch).toHaveBeenCalledWith(
-			'/projects/7',
-			expect.objectContaining({ pre_start_command: './app prepare\nprintf ready', rollback_command: './app undo', command_timeout_seconds: 300 }),
-			expect.anything()
-		);
-		await openProject();
-		const reloaded = wrapper.getComponent(DeployCommandsEditor).findAll('textarea');
-		expect((reloaded[0]!.element as HTMLTextAreaElement).value).toBe('./app prepare\nprintf ready');
-		expect((reloaded[1]!.element as HTMLTextAreaElement).value).toBe('./app undo');
-	});
-
-	it('clears hidden SSH commands when saving an S3 destination', async () => {
-		project.pre_start_command = 'prepare';
-		project.rollback_command = 'undo';
-		project.auto_rollback = true;
-		await openProject();
-		await chooseServer(2);
-		expect(wrapper.findComponent(DeployCommandsEditor).exists()).toBe(false);
-		await wrapper.get('form').trigger('submit');
-		await flushPromises();
-		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ deploy_server_id: 2, pre_start_command: '', rollback_command: '' }), expect.anything());
+		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ deploy_targets: targets }), expect.anything());
+		expect(vi.mocked(http.patch).mock.calls[0]![1]).not.toHaveProperty('pre_start_command');
 	});
 
 	it('saves icons with the form and discards unsaved changes', async () => {
@@ -226,18 +217,18 @@ describe('project routes and form', () => {
 		expect(wrapper.getComponent(BuildCommandEditor).props('modelValue')).toBe(command);
 	});
 
-	it.each([1, 2])('detaches server %s and preserves project settings after saving and reopening', async (serverID) => {
+	it.each([2])('detaches server %s and preserves project settings after saving and reopening', async (serverID) => {
 		project.deploy_server_id = serverID;
 		await openProject();
-		expect(wrapper.findComponent(ElSelect).findAllComponents(ElOption)[0]!.props('label')).toBe('Без сервера');
+		expect(wrapper.findComponent(ElSelect).findAllComponents(ElOption)[0]!.props('label')).toBe('Без S3-деплоя');
 		await chooseServer(null);
 		expect(http.patch).not.toHaveBeenCalled();
-		expect(wrapper.text()).toContain('Пустой хост отключает деплой');
+		expect(wrapper.text()).not.toContain('Пустой хост отключает деплой');
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
 		expect(http.patch).toHaveBeenCalledWith(
 			'/projects/7',
-			expect.objectContaining({ deploy_server_id: null, deploy_host: '', deploy_path: '/opt/app', service_name: 'app.service' }),
+			expect.objectContaining({ deploy_server_id: null, deploy_path: 'site/' }),
 			expect.objectContaining({ signal: expect.any(AbortSignal) })
 		);
 		await openProject();
@@ -324,18 +315,18 @@ describe('project routes and form', () => {
 		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ deploy_server_id: 2 }), expect.objectContaining({ signal: expect.any(AbortSignal) }));
 	});
 
-	it('preserves manual SSH settings when detaching a catalog server', async () => {
+	it('drops single SSH fields and asks to configure targets when opening an old project', async () => {
+		project.deploy_server_id = 1;
 		project.deploy_host = 'manual.example.org';
 		project.deploy_user = 'manual-deploy';
 		await openProject();
-		await chooseServer(null);
+		expect(wrapper.text()).toContain('Одиночное SSH-подключение больше не поддерживается');
+		expect(hasUnsavedChanges()).toBe(false);
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
-		expect(http.patch).toHaveBeenCalledWith(
-			'/projects/7',
-			expect.objectContaining({ deploy_server_id: null, deploy_host: 'manual.example.org', deploy_user: 'manual-deploy' }),
-			expect.objectContaining({ signal: expect.any(AbortSignal) })
-		);
+		const payload = vi.mocked(http.patch).mock.calls[0]![1];
+		expect(payload).toEqual(expect.objectContaining({ deploy_server_id: null, deploy_targets: [] }));
+		for (const field of ['deploy_host', 'deploy_user', 'ssh_key', 'service_name', 'rootless', 'pre_start_command']) expect(payload).not.toHaveProperty(field);
 	});
 
 	it('discards an unsaved cleared selection when reopening the project', async () => {
@@ -345,7 +336,7 @@ describe('project routes and form', () => {
 		await flushPromises();
 		await openProject();
 		expect(http.patch).not.toHaveBeenCalled();
-		expect(wrapper.findComponent(ElSelect).props('modelValue')).toBe(1);
+		expect(wrapper.findComponent(ElSelect).props('modelValue')).toBe(2);
 	});
 
 	it('opens creation through both list buttons and saves with existing defaults', async () => {
@@ -364,6 +355,13 @@ describe('project routes and form', () => {
 				await flushPromises();
 			}
 		}
+		expect(wrapper.findAll('label').map((label) => label.text())).not.toContain('Хост');
+		expect(
+			wrapper
+				.findComponent(ElSelect)
+				.findAllComponents(ElOption)
+				.map((option) => option.props('value'))
+		).toEqual(['', 2]);
 		await wrapper.get('input[name="name"]').setValue('New project');
 		await wrapper.get('input[name="repo_url"]').setValue('https://example.org/new.git');
 		await wrapper.get('form').trigger('submit');

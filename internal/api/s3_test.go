@@ -53,7 +53,7 @@ func TestS3DestinationPermissionsAndSecrets(t *testing.T) {
 		}
 	}
 	projectEndpoint := fmt.Sprintf("/api/projects/%d", p.ID)
-	if w = req(h, "PATCH", projectEndpoint, admin, fmt.Sprintf(`{"deploy_server_id":%d,"deploy_path":"site/v1/","service_name":""}`, s.ID)); w.Code != 200 {
+	if w = req(h, "PATCH", projectEndpoint, admin, fmt.Sprintf(`{"deploy_server_id":%d,"deploy_path":"site/v1/"}`, s.ID)); w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
 	if req(h, "PATCH", projectEndpoint, admin, `{"deploy_path":"../escape"}`).Code != 400 {

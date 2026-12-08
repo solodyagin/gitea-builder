@@ -9,7 +9,7 @@ for (const scenario of [
 			route.fulfill({ json: { items: [{ id: 991, name: 'Layout project', repo_url: 'https://example.org/layout.git', owner_id: null }] } })
 		);
 		await page.route('**/api/projects/991', (route) => route.fulfill({ json: {} }));
-		await page.route('**/api/deploy-servers', (route) => route.fulfill({ json: { items: [] } }));
+		await page.route('**/api/deploy-servers', (route) => route.fulfill({ json: { items: [{ id: 1, kind: 'ssh', name: 'Layout SSH' }] } }));
 		await page.goto('/login');
 		await page.locator('input[autocomplete="username"]').fill('admin');
 		await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
@@ -64,9 +64,11 @@ for (const scenario of [
 		await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/layout.git');
 		await build.getByLabel('Артефакты (glob)').fill('output/*');
 		await build.getByRole('textbox', { name: 'Команда сборки', exact: true }).fill('make release');
-		await deployment.getByLabel('Хост', { exact: true }).fill('deploy.example.org');
-		await deployment.getByLabel('Пользователь', { exact: true }).fill('deploy');
-		await deployment.getByLabel('Путь', { exact: true }).fill('/opt/layout');
+		await deployment.getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
+		await deployment.locator('.el-select').click();
+		await content.getByRole('option', { name: 'Layout SSH', exact: true }).click();
+		await deployment.getByLabel('Артефакт (относительно /artifacts)').fill('app');
+		await deployment.getByLabel('Полный путь файла на сервере').fill('/opt/layout');
 		await deployment.getByLabel('Systemd-служба', { exact: true }).fill('layout.service');
 		await form.getByRole('button', { name: 'Настроить Go-модули', exact: true }).focus();
 		await page.keyboard.press('Tab');
@@ -78,9 +80,7 @@ for (const scenario of [
 			repo_url: 'https://example.org/layout.git',
 			artifact_glob: 'output/*',
 			build_command: 'make release',
-			deploy_host: 'deploy.example.org',
-			deploy_path: '/opt/layout',
-			service_name: 'layout.service',
+			deploy_targets: [expect.objectContaining({ server_id: 1, artifact: 'app', deploy_path: '/opt/layout', service_name: 'layout.service' })],
 		});
 		await expect(form).toBeHidden();
 	});

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/url"
 	"path"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -17,17 +16,6 @@ import (
 
 // ValidateProject проверяет параметры проекта и заполняет значения по умолчанию.
 func ValidateProject(project *storage.Project) error {
-	if project.Environments == nil && len(project.DeployTargets) == 0 {
-		if err := storage.ValidateDeployCommands(project.PreStartCommand, project.RollbackCommand, project.CommandTimeoutSeconds, project.AutoRollback); err != nil {
-			return err
-		}
-		if project.CommandTimeoutSeconds == 0 {
-			project.CommandTimeoutSeconds = 300
-		}
-		if project.S3Target != nil && (project.PreStartCommand != "" || project.RollbackCommand != "") {
-			return errors.New("deployment commands require SSH")
-		}
-	}
 	if err := config.ValidateGoModuleSettings(project.GoProxy, project.GoNoProxy, project.GoNoSumDB); err != nil {
 		return err
 	}
@@ -59,20 +47,7 @@ func ValidateProject(project *storage.Project) error {
 	if project.S3Target != nil {
 		return storage.ValidateS3Prefix(project.DeployPath)
 	}
-	if project.DeployPort == 0 {
-		project.DeployPort = 22
-	}
-	if project.DeployPort < 1 || project.DeployPort > 65535 {
-		return errors.New("invalid SSH port")
-	}
-	if project.DeployHost != "" {
-		if project.DeployUser == "" || !path.IsAbs(project.DeployPath) || path.Clean(project.DeployPath) == "/" || strings.Contains(project.DeployPath, "\x00") {
-			return errors.New("deploy user and absolute non-root path required")
-		}
-		if !regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$`).MatchString(project.ServiceName) {
-			return errors.New("invalid systemd service name")
-		}
-	}
+
 	return nil
 }
 
@@ -125,7 +100,7 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		fail(requestContext, 400, "invalid project")
 		return
 	}
-	allowed := map[string]bool{"id": true, "created_at": true, "owner_id": true, "deploy_server_id": true, "deploy_targets": true, "environments": true, "health_check": true, "auto_rollback": true, "ignore_haproxy_errors": true, "name": true, "icon": true, "repo_url": true, "webhook_secret": true, "target_branch": true, "deploy_host": true, "deploy_port": true, "deploy_user": true, "deploy_path": true, "service_name": true, "build_command": true, "pre_start_command": true, "rollback_command": true, "command_timeout_seconds": true, "go_proxy": true, "go_no_proxy": true, "go_no_sum_db": true, "artifact_glob": true, "git_username": true, "git_token": true, "clear_git_credentials": true, "ssh_key": true, "rootless": true}
+	allowed := map[string]bool{"id": true, "created_at": true, "owner_id": true, "deploy_server_id": true, "deploy_targets": true, "environments": true, "health_check": true, "auto_rollback": true, "ignore_haproxy_errors": true, "name": true, "icon": true, "repo_url": true, "webhook_secret": true, "target_branch": true, "deploy_path": true, "build_command": true, "go_proxy": true, "go_no_proxy": true, "go_no_sum_db": true, "artifact_glob": true, "git_username": true, "git_token": true, "clear_git_credentials": true}
 	for key := range fields {
 		if !allowed[key] {
 			fail(requestContext, 400, "unknown project field: "+key)
@@ -173,20 +148,13 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		fail(requestContext, 400, "invalid Git credentials")
 		return
 	}
-	secret, key := "", ""
+	secret := ""
 	if rawField, ok := fields["webhook_secret"]; ok {
 		if json.Unmarshal(rawField, &secret) != nil {
 			fail(requestContext, 400, "invalid secret")
 			return
 		}
 		delete(fields, "webhook_secret")
-	}
-	if rawField, ok := fields["ssh_key"]; ok {
-		if json.Unmarshal(rawField, &key) != nil {
-			fail(requestContext, 400, "invalid key")
-			return
-		}
-		delete(fields, "ssh_key")
 	}
 	// Переданные цели и окружения заменяются целиком, без сохранения старых вложенных настроек.
 	if _, exists := fields["deploy_targets"]; exists {
@@ -206,10 +174,6 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 			fail(requestContext, 400, "invalid owner")
 			return
 		}
-	}
-	if project.Environments == nil && user.Role != "admin" && len(project.DeployTargets) == 0 && project.DeployServerID == nil && project.DeployHost != "" && project.SSHKey == "" && key == "" {
-		fail(requestContext, 400, "personal deployments require a project SSH key")
-		return
 	}
 	if project.Environments != nil {
 		for _, environment := range []string{"staging", "production"} {
@@ -241,7 +205,6 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 		project.DeployHost = ""
 		project.DeployUser = ""
 		project.SSHKey = ""
-		key = ""
 	}
 	validationProject := project
 	if project.Environments == nil && project.DeployServerID != nil {
@@ -254,12 +217,11 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 			fail(requestContext, 403, "server is not available for personal projects")
 			return
 		}
-		if server.Kind == "s3" {
-			validationProject.S3Target = &server
+		if server.Kind != "s3" {
+			fail(requestContext, 400, "SSH deployments require deploy_targets")
+			return
 		}
-		validationProject.DeployHost = server.Host
-		validationProject.DeployPort = server.Port
-		validationProject.DeployUser = server.User
+		validationProject.S3Target = &server
 	}
 	if project.Environments != nil {
 		selected, err := storage.ProjectForEnvironment(project, "staging")
@@ -276,18 +238,17 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 	project.TargetBranch = validationProject.TargetBranch
 	project.BuildCommand = validationProject.BuildCommand
 	project.ArtifactGlob = validationProject.ArtifactGlob
-	if project.CommandTimeoutSeconds == 0 {
-		project.CommandTimeoutSeconds = 300
+	// SSH-реквизиты и команды задаются только в целях; deploy_path остаётся префиксом S3.
+	project.DeployHost, project.DeployUser, project.SSHKey = "", "", ""
+	project.DeployPort = 22
+	project.ServiceName, project.PreStartCommand, project.RollbackCommand = "", "", ""
+	project.CommandTimeoutSeconds = 300
+	project.Rootless = false
+	if project.Environments != nil {
+		project.DeployServerID = nil
 	}
-	if project.Environments == nil && project.DeployServerID == nil {
-		project.DeployPort = validationProject.DeployPort
-	} else if project.Environments == nil {
-		// Connection credentials come exclusively from the selected server.
-		project.DeployHost = ""
-		project.DeployPort = 22
-		project.DeployUser = ""
-		project.SSHKey = ""
-		key = ""
+	if validationProject.S3Target == nil {
+		project.DeployPath = ""
 	}
 	if gitInput.Clear && (gitInput.Token != "" || gitInput.Username != "") {
 		fail(requestContext, 400, "cannot replace and clear Git credentials together")
@@ -324,13 +285,6 @@ func (serverAPI *API) saveProject(requestContext *gin.Context) {
 	if create && project.WebhookSecret == "" {
 		fail(requestContext, 400, "webhook_secret required")
 		return
-	}
-	if key != "" {
-		project.SSHKey, err = storage.Encrypt(serverAPI.Config.SecretKey, key)
-		if err != nil {
-			dbError(requestContext, err)
-			return
-		}
 	}
 	if project.DeployTargets == nil {
 		project.DeployTargets = []storage.DeployTarget{}

@@ -143,20 +143,24 @@ test('administrator configures SSH and S3 destinations and selects them in proje
 	await form.getByLabel('Название', { exact: true }).fill('Server-backed project');
 	await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/app.git');
 	await form.getByRole('button', { name: 'Создать', exact: true }).click();
-	await form.locator('.el-select').click();
+	await form.getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
+	await form.locator('.target-editor .el-select').click();
 	await workspace(page)
 		.getByRole('option', { name: /Browser deploy/ })
 		.click();
 	await expect(form.getByText('Сервер приложения', { exact: true })).toBeVisible();
 	await expect(form.getByLabel('Хост', { exact: true })).toHaveCount(0);
-	await form.getByLabel('Путь', { exact: true }).fill('/opt/app');
+	await form.getByLabel('Артефакт (относительно /artifacts)').fill('app');
+	await form.getByLabel('Полный путь файла на сервере').fill('/opt/app');
 	await form.getByLabel('Systemd-служба', { exact: true }).fill('app.service');
 	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(form).toBeHidden();
 	const projects = await request.get('/api/projects', {
 		headers: { Authorization: `Bearer ${token}` },
 	});
-	expect((await projects.json()).items.find((p: { name: string }) => p.name === 'Server-backed project').deploy_server_id).toBe(server.id);
+	expect((await projects.json()).items.find((p: { name: string }) => p.name === 'Server-backed project').deploy_targets).toEqual([
+		expect.objectContaining({ server_id: server.id, artifact: 'app', deploy_path: '/opt/app', service_name: 'app.service' }),
+	]);
 	await page.getByRole('link', { name: 'Настройки', exact: true }).click();
 	await workspace(page).getByRole('button', { name: 'Добавить назначение' }).click();
 	await dialog.getByLabel('Название сервера', { exact: true }).fill('Browser S3');

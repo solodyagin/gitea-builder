@@ -64,7 +64,7 @@ func TestDeployServerCatalogAndProjectBinding(t *testing.T) {
 	if strings.Contains(req(h, "GET", "/api/deploy-servers", viewer, "").Body.String(), "Renamed") {
 		t.Fatal("private server catalog leak")
 	}
-	payload := fmt.Sprintf(`{"deploy_server_id":%d,"deploy_host":"attacker.example.org","deploy_user":"wrong","deploy_path":"/opt/app","service_name":"app.service"}`, s.ID)
+	payload := fmt.Sprintf(`{"deploy_targets":[{"server_id":%d,"artifact":"app","deploy_path":"/opt/app","service_name":"app.service"}]}`, s.ID)
 	w = req(h, "PATCH", fmt.Sprintf("/api/projects/%d", p.ID), admin, payload)
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())
@@ -73,16 +73,17 @@ func TestDeployServerCatalogAndProjectBinding(t *testing.T) {
 	if p.DeployHost != "" || p.SSHKey != "" {
 		t.Fatal("inline credentials not cleared")
 	}
-	if err := storage.ResolveDeployServer(a.DB, &p); err != nil {
+	resolved, err := storage.ResolveDeployTargets(a.DB, p)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if p.DeployHost != s.Host || p.DeployPort != 2222 || p.DeployUser != "deploy" || p.SSHKey != old {
+	if len(resolved) != 1 || resolved[0].Project.DeployHost != s.Host || resolved[0].Project.DeployPort != 2222 || resolved[0].Project.DeployUser != "deploy" || resolved[0].Project.SSHKey != old {
 		t.Fatal("selected server not resolved")
 	}
 	if req(h, "DELETE", endpoint, admin, "").Code != 409 {
 		t.Fatal("referenced server deleted")
 	}
-	private := fmt.Sprintf(`{"name":"personal","repo_url":"https://example.org/repo","webhook_secret":"0123456789012345","deploy_server_id":%d,"deploy_path":"/opt/app","service_name":"app.service"}`, s.ID)
+	private := fmt.Sprintf(`{"name":"personal","repo_url":"https://example.org/repo","webhook_secret":"0123456789012345","deploy_targets":[{"server_id":%d,"artifact":"app","deploy_path":"/opt/app","service_name":"app.service"}]}`, s.ID)
 	if req(h, "POST", "/api/projects", viewer, private).Code != 403 {
 		t.Fatal("restricted server attached to personal project")
 	}
@@ -104,7 +105,7 @@ func TestDeployServerCatalogAndProjectBinding(t *testing.T) {
 	if req(h, "DELETE", fmt.Sprintf("/api/projects/%d", personal.ID), viewer, "").Code != 204 {
 		t.Fatal("personal deletion")
 	}
-	if req(h, "PATCH", fmt.Sprintf("/api/projects/%d", p.ID), admin, `{"deploy_server_id":null}`).Code != 200 {
+	if req(h, "PATCH", fmt.Sprintf("/api/projects/%d", p.ID), admin, `{"deploy_targets":[]}`).Code != 200 {
 		t.Fatal("detach server")
 	}
 	if req(h, "DELETE", endpoint, admin, "").Code != 204 {

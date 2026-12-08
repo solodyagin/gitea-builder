@@ -21,7 +21,6 @@
 	// --- Components ---
 	import ServerOption from '@/components/ServerOption.vue';
 	import PageLayout from '@/components/PageLayout.vue';
-	import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import ProjectIconEditor from '@/components/ProjectIconEditor.vue';
 	import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
@@ -43,6 +42,7 @@
 	const iconLoading = ref(false);
 	const error = ref('');
 	const gitConfigured = ref(false);
+	const legacyDeployment = ref(false);
 	const clearingCache = ref(false);
 	const cacheError = ref('');
 	const cacheMessage = ref('');
@@ -61,22 +61,13 @@
 		icon: '',
 		repo_url: '',
 		target_branch: 'main',
-		deploy_host: '',
-		deploy_port: 22,
-		deploy_user: '',
 		deploy_path: '',
-		service_name: '',
-		pre_start_command: '',
-		rollback_command: '',
-		command_timeout_seconds: 300,
 		build_command: 'make clean && make all',
 		go_proxy: '',
 		go_no_proxy: '',
 		go_no_sum_db: '',
 		artifact_glob: '*',
-		rootless: false,
 		webhook_secret: '',
-		ssh_key: '',
 		git_username: '',
 		git_token: '',
 		clear_git_credentials: false,
@@ -155,9 +146,13 @@
 			form.value.deploy_server_id = value === '' ? null : value;
 		},
 	});
-	function serverLabel(s: DeployServer) {
-		return s.kind === 's3' ? `${s.name} (S3: ${s.s3_bucket})` : `${s.name} (${s.user}@${s.host}:${s.port})`;
+	/** Формирует подпись S3-назначения из имени сервера и bucket. */
+	function serverLabel(server: DeployServer) {
+		return `${server.name} (S3: ${server.s3_bucket})`;
 	}
+	const availableS3Servers = computed(() =>
+		servers.value.filter((server) => server.kind === 's3' && ((form.value.owner_id == null && auth.isAdmin) || server.allow_personal_projects))
+	);
 	const selectedServer = computed(() => servers.value.find((s) => s.id === form.value.deploy_server_id));
 	const isS3 = computed(() => selectedServer.value?.kind === 's3');
 	const availableSSHServers = computed(() =>
@@ -178,6 +173,7 @@
 		cacheMessage.value = '';
 		servers.value = [];
 		gitConfigured.value = false;
+		legacyDeployment.value = false;
 		error.value = '';
 		busy.value = false;
 		loading.value = true;
@@ -195,7 +191,13 @@
 				if (workspaceHost()) void requestHost({ type: 'project-title', path: route.fullPath, projectId: existingProject.id, name: existingProject.name }).catch(() => {});
 				const { git_credentials_configured, ...projectFields } = existingProject;
 				gitConfigured.value = !!git_credentials_configured;
-				form.value = JSON.parse(JSON.stringify({ ...defaults(), ...projectFields, deploy_targets: existingProject.deploy_targets || [] }));
+				form.value = JSON.parse(
+					JSON.stringify({
+						...defaults(),
+						...Object.fromEntries(Object.entries(projectFields).filter(([key]) => key in defaults())),
+						deploy_targets: existingProject.deploy_targets || [],
+					})
+				);
 				normalizeHAProxyTargets(form.value.deploy_targets, form.value.ignore_haproxy_errors);
 				if (form.value.environments) {
 					normalizeHAProxyTargets(form.value.environments.staging.deploy_targets, form.value.ignore_haproxy_errors);
@@ -207,6 +209,9 @@
 			const { data } = await http.get<{ items: DeployServer[] }>('/deploy-servers', { signal });
 			if (!signal.aborted) {
 				servers.value = data.items;
+				legacyDeployment.value =
+					!!project.value && !form.value.environments && !form.value.deploy_targets.length && !!(project.value.deploy_host || (form.value.deploy_server_id && !isS3.value));
+				if (legacyDeployment.value) form.value.deploy_server_id = null;
 				ready.value = true;
 			}
 		} catch (failure) {
@@ -248,10 +253,6 @@
 			const valid = await formRef.value.validate().catch(() => false);
 			if (!valid || signal.aborted || !authorized.value) return;
 			const { id, ...data } = form.value;
-			if (isS3.value && !data.environments && !data.deploy_targets.length) {
-				data.pre_start_command = '';
-				data.rollback_command = '';
-			}
 			if (id) await http.patch(`/projects/${id}`, data, { signal });
 			else await http.post('/projects', data, { signal });
 			if (signal.aborted) return;
@@ -325,7 +326,7 @@
 							>Общий проект (виден всем пользователям)</ElCheckbox
 						>
 					</ElFormItem>
-					<p v-if="!auth.isAdmin" class="muted">Личный проект доступен вам и администраторам. Для деплоя выберите разрешённый сервер или укажите собственный SSH-ключ.</p>
+					<p v-if="!auth.isAdmin" class="muted">Личный проект доступен вам и администраторам. Для деплоя выберите разрешённый сервер из каталога.</p>
 					<ElFormItem label="Название" prop="name">
 						<ElInput v-model="form.name" name="name" />
 					</ElFormItem>
@@ -405,6 +406,12 @@
 							>Подготовка SSH-сервера и настройка деплоя <AppIcon name="external"
 						/></RouterLink>
 					</p>
+					<ElAlert
+						v-if="legacyDeployment"
+						title="Одиночное SSH-подключение больше не поддерживается. Добавьте цель SSH и укажите артефакт и полный путь файла. Сохранение без целей отключит прежний SSH-деплой."
+						type="warning"
+						:closable="false"
+					/>
 					<EnvironmentsEditor v-model="form.environments" :servers="availableSSHServers" :initial-targets="form.deploy_targets" />
 					<template v-if="!form.environments">
 						<template v-if="!isS3 || form.deploy_targets.length">
@@ -419,17 +426,11 @@
 							обновляются, проблемная цель остаётся в MAINT, если восстановление не завершилось успешно.
 						</p>
 						<DeployTargetsEditor v-model="form.deploy_targets" :servers="availableSSHServers" />
-						<template v-if="!form.deploy_targets.length">
-							<ElFormItem label="Сервер для деплоя">
-								<ElSelect v-model="deployServerSelection" clearable :value-on-clear="null" placeholder="Без сервера из каталога">
-									<ElOption label="Без сервера" value="" />
-									<ElOption
-										v-for="s in servers.filter((s) => (form.owner_id == null && auth.isAdmin) || s.allow_personal_projects)"
-										:key="s.id"
-										:label="serverLabel(s)"
-										:value="s.id"
-										><ServerOption :server="s" :label="serverLabel(s)"
-									/></ElOption>
+						<template v-if="!form.deploy_targets.length && availableS3Servers.length">
+							<ElFormItem label="Сервер S3">
+								<ElSelect v-model="deployServerSelection" clearable :value-on-clear="null" placeholder="Без S3-деплоя">
+									<ElOption label="Без S3-деплоя" value="" />
+									<ElOption v-for="s in availableS3Servers" :key="s.id" :label="serverLabel(s)" :value="s.id"><ServerOption :server="s" :label="serverLabel(s)" /></ElOption>
 								</ElSelect>
 								<p v-if="selectedServer?.description" class="muted server-note">{{ selectedServer.description }}</p>
 							</ElFormItem>
@@ -437,46 +438,8 @@
 								Скопируйте результаты сборки в /artifacts. Все обычные файлы, подходящие под glob, будут загружены в bucket с указанным префиксом. Совпадающие ключи
 								перезаписываются, остальные объекты сохраняются. Шаги systemd не выполняются.
 							</p>
-							<p v-else-if="form.deploy_server_id" class="muted">Host, port, пользователь и ключ берутся из выбранного сервера. Ниже укажите путь и службу проекта.</p>
-							<p v-else class="muted">Можно указать SSH-подключение вручную. Пустой хост отключает деплой.</p>
-							<ElRow :gutter="16">
-								<ElCol :xs="24" :sm="12" v-if="!form.deploy_server_id">
-									<ElFormItem label="Хост">
-										<ElInput v-model="form.deploy_host" />
-									</ElFormItem>
-								</ElCol>
-								<ElCol :xs="24" :sm="12" v-if="!form.deploy_server_id">
-									<ElFormItem label="Порт">
-										<ElInputNumber v-model="form.deploy_port" :min="1" :max="65535" />
-									</ElFormItem>
-								</ElCol>
-							</ElRow>
-							<ElRow :gutter="16">
-								<ElCol :xs="24" :sm="12" v-if="!form.deploy_server_id">
-									<ElFormItem label="Пользователь">
-										<ElInput v-model="form.deploy_user" />
-									</ElFormItem>
-								</ElCol>
-								<ElCol :xs="24" :sm="12">
-									<ElFormItem :label="isS3 ? 'Префикс объектов (можно пустой)' : 'Путь'">
-										<ElInput v-model="form.deploy_path" :placeholder="isS3 ? 'releases/myapp/' : '/opt/myapp/bin'" />
-									</ElFormItem>
-								</ElCol>
-							</ElRow>
-							<ElFormItem v-if="!isS3" label="Systemd-служба">
-								<ElInput v-model="form.service_name" placeholder="myapp.service" />
-							</ElFormItem>
-							<DeployCommandsEditor
-								v-if="!isS3"
-								v-model:pre-start-command="form.pre_start_command"
-								v-model:rollback-command="form.rollback_command"
-								v-model:command-timeout-seconds="form.command_timeout_seconds"
-							/>
-							<ElFormItem v-if="!isS3">
-								<ElCheckbox v-model="form.rootless">Использовать systemctl --user</ElCheckbox>
-							</ElFormItem>
-							<ElFormItem v-if="!form.deploy_server_id" label="Приватный SSH-ключ (пусто — глобальный/текущий)">
-								<ElInput v-model="form.ssh_key" type="textarea" :rows="3" />
+							<ElFormItem v-if="isS3" label="Префикс объектов (можно пустой)">
+								<ElInput v-model="form.deploy_path" placeholder="releases/myapp/" />
 							</ElFormItem>
 						</template>
 					</template>

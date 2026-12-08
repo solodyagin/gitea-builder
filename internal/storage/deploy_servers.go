@@ -6,10 +6,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// ResolveDeployServer фиксирует настройки сервера в начале сборки,
-// чтобы редактирование каталога не меняло назначение текущего деплоя.
+// ResolveDeployServer фиксирует S3-назначение в начале сборки и запрещает одиночный SSH-деплой.
 func ResolveDeployServer(db *gorm.DB, project *Project) error {
 	if project.DeployServerID == nil {
+		if project.DeployHost != "" {
+			return errors.New("SSH deployments require deploy_targets")
+		}
 		return nil
 	}
 	var server DeployServer
@@ -24,10 +26,5 @@ func ResolveDeployServer(db *gorm.DB, project *Project) error {
 		project.DeployHost = ""
 		return nil
 	}
-	project.DeployHost = server.Host
-	project.DeployPort = server.Port
-	project.DeployUser = server.User
-	project.SSHKey = server.SSHKey
-	project.ServerHostKey = server.HostKey
-	return nil
+	return errors.New("SSH deployments require deploy_targets")
 }

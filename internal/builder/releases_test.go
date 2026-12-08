@@ -59,12 +59,12 @@ func (fake *releaseFake) BackupFiles(context.Context, storage.Project, string, s
 func TestReleaseRollbackSkipsDockerBuildAndVerifiesDestinations(t *testing.T) {
 	db := testutil.DB(t)
 	project := testutil.Project(t, db)
-	project.DeployHost = "app.internal"
-	project.DeployPath = "/opt/app"
-	project.DeployPort = 22
-	project.DeployUser = "deploy"
-	project.ServiceName = "app.service"
-	project.PreStartCommand, project.RollbackCommand, project.AutoRollback = "initial prepare", "undo", true
+	server := storage.DeployServer{Name: "app", Kind: "ssh", Host: "app.internal", Port: 22, User: "deploy"}
+	if err := db.Create(&server).Error; err != nil {
+		t.Fatal(err)
+	}
+	project.AutoRollback = true
+	project.DeployTargets = []storage.DeployTarget{{ServerID: server.ID, Artifact: "app", DeployPath: "/opt/app", ServiceName: "app.service", PreStartCommand: "initial prepare", RollbackCommand: "undo"}}
 	if err := db.Save(&project).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,11 @@ func TestReleaseRollbackSkipsDockerBuildAndVerifiesDestinations(t *testing.T) {
 	dir := runner.releaseArtifactDir(build, nil)
 	os.MkdirAll(dir, 0o700)
 	os.WriteFile(filepath.Join(dir, "app"), []byte("binary"), 0o755)
-	targets := releaseTargets(project, nil)
+	targets, err := storage.ResolveDeployTargets(db, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets = releaseTargets(project, targets)
 	if err := runner.deployRelease(context.Background(), build, project, targets, dir, nil, io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +118,7 @@ func TestReleaseRollbackSkipsDockerBuildAndVerifiesDestinations(t *testing.T) {
 	if err := db.First(&manifest, "build_id = ?", build.ID).Error; err != nil || !reflect.DeepEqual(manifest.Artifacts, release.Artifacts) {
 		t.Fatal("release did not use build manifest", manifest, err)
 	}
-	project.PreStartCommand = "current prepare"
+	project.DeployTargets[0].PreStartCommand = "current prepare"
 	rollback := storage.Build{ProjectID: project.ID, Project: project, Ref: "main", CommitSHA: build.CommitSHA, Status: "running", Priority: "normal", SourceReleaseID: &release.ID}
 	if err := db.Omit("Project").Create(&rollback).Error; err != nil {
 		t.Fatal(err)

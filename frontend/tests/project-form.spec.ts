@@ -1,4 +1,5 @@
 import { test, expect, workspace } from './fixtures';
+import { generateKeyPairSync } from 'node:crypto';
 
 test('project pages support direct URLs, refresh, cancellation and browser history', async ({ page, request }) => {
 	page.on('dialog', (dialog) => dialog.accept());
@@ -33,10 +34,25 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/routed.git');
 	await form.getByRole('button', { name: 'Создать', exact: true }).click();
 	await expect(form.getByLabel('Секрет вебхука', { exact: true })).toHaveValue(/^[a-f0-9]{64}$/);
+	await expect(form.getByLabel('Хост', { exact: true })).toHaveCount(0);
+	await expect(form.getByLabel('Сервер для деплоя', { exact: true })).toHaveCount(0);
 	await form.getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
+	await expect(form.locator('.target-editor .el-select__placeholder')).toHaveText('Выберите SSH-сервер');
 	await expect(form.getByLabel('Артефакт (относительно /artifacts)')).toHaveValue('myapp');
 	expect(saves).toBe(0);
 	await form.getByRole('button', { name: 'Удалить цель', exact: true }).click();
+	const confirmation = workspace(page).getByRole('dialog', { name: 'Удаление цели SSH', exact: true });
+	await expect(confirmation).toContainText('вместе со всеми её HAProxy');
+	await confirmation.getByRole('button', { name: 'Отмена', exact: true }).click();
+	await expect(form.getByLabel('Артефакт (относительно /artifacts)')).toHaveValue('myapp');
+	await form.getByRole('button', { name: 'Удалить цель', exact: true }).click();
+	await confirmation.press('Escape');
+	await expect(confirmation).toBeHidden();
+	await expect(form.getByLabel('Артефакт (относительно /artifacts)')).toHaveValue('myapp');
+	await form.getByRole('button', { name: 'Удалить цель', exact: true }).click();
+	await confirmation.getByRole('button', { name: 'Удалить', exact: true }).click();
+	await expect(form.getByLabel('Артефакт (относительно /artifacts)')).toHaveCount(0);
+	await expect(form.getByLabel('Хост', { exact: true })).toHaveCount(0);
 	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	await expect(page).toHaveURL(/\/projects$/);
 
@@ -131,12 +147,27 @@ test('deployment commands persist and remain usable in both themes and viewport 
 	await page.getByRole('button', { name: 'Войти' }).click();
 	await expect(page).toHaveURL(/builds/);
 	await page.goto('/projects/new');
+	const { privateKey } = generateKeyPairSync('ed25519');
+	const token = await page.evaluate(() => localStorage.getItem('gb_access'));
+	const serverResponse = await page.request.post('/api/deploy-servers', {
+		headers: { Authorization: `Bearer ${token}` },
+		data: { name: 'Commands SSH', host: 'deploy.example.org', port: 22, user: 'deploy', ssh_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() },
+	});
+	expect(serverResponse.ok()).toBe(true);
+	// Перезагрузка формы получает созданный сервер каталога до добавления цели.
+	await page.reload();
 	await workspace(page).getByLabel('Название', { exact: true }).fill('Deployment commands project');
 	await workspace(page).getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/commands.git');
 	await workspace(page).getByRole('button', { name: 'Создать', exact: true }).click();
-	await workspace(page).getByLabel('Хост', { exact: true }).fill('deploy.example.org');
-	await workspace(page).getByLabel('Пользователь', { exact: true }).fill('deploy');
-	await workspace(page).getByLabel('Путь', { exact: true }).fill('/opt/app');
+	await workspace(page).getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
+	const serverSelect = workspace(page).getByLabel('SSH-сервер', { exact: true });
+	await workspace(page).locator('.target-editor .el-select').first().click();
+	await workspace(page)
+		.locator(`[id="${await serverSelect.getAttribute('aria-controls')}"]`)
+		.getByRole('option', { name: 'Commands SSH', exact: true })
+		.click();
+	await workspace(page).getByLabel('Артефакт (относительно /artifacts)').fill('app');
+	await workspace(page).getByLabel('Полный путь файла на сервере').fill('/opt/app');
 	await workspace(page).getByLabel('Systemd-служба', { exact: true }).fill('app.service');
 	await workspace(page).getByText('Автоматически восстановить текущую цель SSH при ошибке', { exact: true }).click();
 	await expect(workspace(page).getByLabel('Автоматически восстановить текущую цель SSH при ошибке')).toBeChecked();

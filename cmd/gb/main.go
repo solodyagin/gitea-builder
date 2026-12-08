@@ -55,13 +55,10 @@ var cli struct {
 			Name          string `required:""`
 			RepoURL       string `required:""`
 			WebhookSecret string `required:""`
-			DeployHost    string
-			DeployUser    string
-			DeployPath    string
-			Service       string
 			TargetBranch  string `default:"main"`
 			BuildCommand  string `default:"make clean && make all"`
 			ArtifactGlob  string `default:"*"`
+			DeployTargets string `default:"[]" help:"SSH deployment targets as a JSON array"`
 		} `cmd:""`
 	} `cmd:""`
 	Build struct {
@@ -395,7 +392,11 @@ func run(command string) error {
 		return (&auth.Service{DB: db, Config: configuration}).CreateUser(options.Username, password, options.Role)
 	case "project add":
 		project := cli.Project.Add
-		return call("POST", "/projects", map[string]any{"name": project.Name, "repo_url": project.RepoURL, "webhook_secret": project.WebhookSecret, "target_branch": project.TargetBranch, "deploy_host": project.DeployHost, "deploy_user": project.DeployUser, "deploy_path": project.DeployPath, "service_name": project.Service, "build_command": project.BuildCommand, "artifact_glob": project.ArtifactGlob}, nil)
+		var targets []storage.DeployTarget
+		if err := json.Unmarshal([]byte(project.DeployTargets), &targets); err != nil {
+			return fmt.Errorf("invalid deployment targets: %w", err)
+		}
+		return call("POST", "/projects", map[string]any{"name": project.Name, "repo_url": project.RepoURL, "webhook_secret": project.WebhookSecret, "target_branch": project.TargetBranch, "deploy_targets": targets, "build_command": project.BuildCommand, "artifact_glob": project.ArtifactGlob}, nil)
 	case "build trigger":
 		options := cli.Build.Trigger
 		return call("POST", "/builds", map[string]string{"project": options.Project, "ref": options.Ref, "priority": options.Priority}, nil)
