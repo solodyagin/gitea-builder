@@ -56,7 +56,17 @@ describe('page layout', () => {
 		expect(observe).toHaveBeenCalledWith(wrapper.get('.page-layout-aside').element);
 	});
 
-	it('releases a tall sidebar after expansion while keeping its header pinned', async () => {
+	it('keeps a tall desktop sidebar pinned beside the content', async () => {
+		const wrapper = await render();
+		asideHeight = 1200;
+		resized();
+		await nextTick();
+		expect(wrapper.get('.page-layout-aside').classes()).toContain('sticky');
+		expect(wrapper.element.style.getPropertyValue('--page-scroll-offset')).toBe('100px');
+	});
+
+	it('releases a tall stacked sidebar after expansion while keeping its header pinned', async () => {
+		vi.stubGlobal('innerWidth', 390);
 		const wrapper = await render();
 		asideHeight = 600;
 		resized();

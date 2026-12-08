@@ -24,7 +24,7 @@ describe('confirmation dialogs', () => {
 		expect(view.text()).toContain('<b>Remove?</b>');
 		expect(view.find('b').exists()).toBe(false);
 		expect(view.get('button').find('svg').exists()).toBe(true);
-		if (action === 'close') view.getComponent({ name: 'ElDialog' }).vm.$emit('update:modelValue', false);
+		if (action === 'close') view.getComponent({ name: 'ElDialog' }).vm.$emit('close');
 		else await view.findAll('button')[action === 'confirm' ? 1 : 0]!.trigger('click');
 		await view.findAll('button')[0]!.trigger('click');
 		expect(view.emitted('settle')).toEqual([[action]]);

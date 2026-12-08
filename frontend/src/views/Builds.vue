@@ -196,11 +196,11 @@
 					/>
 				</div>
 			</ElConfigProvider>
+			<div class="section-heading">
+				<span>ИСТОРИЯ СБОРОК</span><span>Новые сверху <AppIcon name="down" /></span>
+			</div>
 		</template>
 		<ElAlert v-if="error" :title="error" type="error" />
-		<div class="section-heading">
-			<span>ИСТОРИЯ СБОРОК</span><span>Новые сверху <AppIcon name="down" /></span>
-		</div>
 		<div v-if="!store.items.length && !store.busy" class="empty">
 			<span class="empty-icon"><AppIcon name="external" /></span>
 			<h2>Здесь начнётся история сборок</h2>

@@ -4,6 +4,7 @@
 
 	// --- Common ---
 	import { normalizeHAProxyTargets } from '@/deployTargets';
+	import { confirmation } from '@/confirmation';
 
 	// --- Types ---
 	import type { TreeInstance } from 'element-plus';
@@ -40,6 +41,7 @@
 	}
 
 	const selected = ref<number>();
+	const confirmingRemoval = ref(false);
 	const expandedKeys = ref<number[]>([]);
 	const targetTree = useTemplateRef<TreeInstance>('targetTree');
 	const serverById = computed(() => new Map(props.servers.map((s) => [s.id, s])));
@@ -144,9 +146,28 @@
 			selected.value = targetKey(copy);
 		}
 	}
-	function removeNode(node: TreeItem) {
-		if (node.proxy && node.target.haproxy_targets) {
-			node.target.haproxy_targets.splice(node.target.haproxy_targets.indexOf(node.proxy), 1);
+	/** Удаляет выбранную цель вместе с HAProxy либо отдельный прокси только после подтверждения. */
+	async function removeNode(node: TreeItem) {
+		if (confirmingRemoval.value) return;
+		confirmingRemoval.value = true;
+		try {
+			await confirmation.confirm(
+				node.proxy ? 'Удалить выбранный HAProxy из цели SSH?' : 'Удалить выбранную цель SSH вместе со всеми её HAProxy?',
+				node.proxy ? 'Удаление HAProxy' : 'Удаление цели SSH',
+				{ type: 'warning', confirmButtonText: 'Удалить', cancelButtonText: 'Отмена' }
+			);
+		} catch (reason) {
+			if (reason === 'cancel' || reason === 'close') return;
+			throw reason;
+		} finally {
+			confirmingRemoval.value = false;
+		}
+		if (!targets.value.includes(node.target)) return;
+		if (node.proxy) {
+			if (!node.target.haproxy_targets) return;
+			const index = node.target.haproxy_targets.indexOf(node.proxy);
+			if (index < 0) return;
+			node.target.haproxy_targets.splice(index, 1);
 			selected.value = targetKey(node.target);
 		} else {
 			const index = targets.value.indexOf(node.target);
@@ -215,14 +236,16 @@
 						>
 					</div>
 					<ElTooltip :content="`Удалить ${proxy ? 'HAProxy' : 'цель'}`" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-						><ElButton type="danger" text @click="removeNode(active)"><AppIcon name="trash" /> Удалить {{ proxy ? 'HAProxy' : 'цель' }}</ElButton></ElTooltip
+						><ElButton type="danger" text :disabled="confirmingRemoval" @click="removeNode(active)"
+							><AppIcon name="trash" /> Удалить {{ proxy ? 'HAProxy' : 'цель' }}</ElButton
+						></ElTooltip
 					>
 				</div>
 			</nav>
 			<section :key="active.id" :aria-label="active.label">
 				<template v-if="proxy"
 					><ElFormItem label="SSH-сервер HAProxy">
-						<ElSelect v-model="proxy.server_id">
+						<ElSelect v-model="proxy.server_id" :empty-values="[0, '', null, undefined]" placeholder="Выберите SSH-сервер">
 							<ElOption v-for="s in servers" :key="s.id" :label="s.name" :value="s.id"><ServerOption :server="s" /></ElOption>
 						</ElSelect>
 						<p v-if="description" class="server-note muted">{{ description }}</p>
@@ -254,7 +277,7 @@
 					</p> </template
 				><template v-else-if="target"
 					><ElFormItem label="SSH-сервер">
-						<ElSelect v-model="target.server_id">
+						<ElSelect v-model="target.server_id" :empty-values="[0, '', null, undefined]" placeholder="Выберите SSH-сервер">
 							<ElOption v-for="s in servers" :key="s.id" :label="s.name" :value="s.id"><ServerOption :server="s" /></ElOption>
 						</ElSelect>
 						<p v-if="description" class="server-note muted">{{ description }}</p>

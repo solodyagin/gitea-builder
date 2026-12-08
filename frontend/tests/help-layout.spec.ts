@@ -11,8 +11,8 @@ for (const theme of ['light', 'dark']) {
 			localStorage.setItem('builder_theme', value);
 			window.dispatchEvent(new StorageEvent('storage', { key: 'builder_theme' }));
 		}, theme);
-		for (const width of [1440, 390]) {
-			await page.setViewportSize({ width, height: width === 1440 ? 2200 : 1400 });
+		for (const width of [1440, 1024, 390]) {
+			await page.setViewportSize({ width, height: width > 760 ? 900 : 1400 });
 			await page.goto('/help/usage');
 			const header = workspace(page).locator('.page-header');
 			const aside = workspace(page).locator('.page-layout-aside');
@@ -36,6 +36,7 @@ for (const theme of ['light', 'dark']) {
 				.poll(() => aside.evaluate((el) => Math.abs(el.getBoundingClientRect().top - document.querySelector('.page-header')!.getBoundingClientRect().bottom) < 1))
 				.toBe(true);
 			await expect(workspace(page).getByLabel('Поиск по справке')).toBeInViewport();
+
 			await page.screenshot({ path: testInfo.outputPath(`help-layout-${theme}-${width}.png`), animations: 'disabled' });
 			expect(await header.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 		}
@@ -59,6 +60,36 @@ for (const theme of ['light', 'dark']) {
 		await expect(workspace(page).locator('.help-article')).toContainText('STARTTLS');
 		await page.goBack();
 		await expect(workspace(page).locator('.help-article h1')).toHaveText('Подготовка сервера деплоя');
+	});
+
+	test(`long help navigation stays pinned and scrolls independently in ${theme} theme`, async ({ page }) => {
+		await page.goto('/login');
+		await page.locator('input[autocomplete="username"]').fill('admin');
+		await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
+		await page.getByRole('button', { name: 'Войти', exact: true }).click();
+		await expect(page).toHaveURL(/builds/);
+		await page.evaluate((value) => localStorage.setItem('builder_theme', value), theme);
+		for (const width of [1440, 1024]) {
+			await page.setViewportSize({ width, height: 900 });
+			await page.goto('/help/notifications#почтовые-каналы');
+			const content = workspace(page);
+			const aside = content.locator('.page-layout-aside');
+			await expect(aside).toHaveCSS('position', 'sticky');
+			await expect(aside).toHaveCSS('overflow-y', 'auto');
+			await expect
+				.poll(() => aside.evaluate((el) => Math.abs(el.getBoundingClientRect().top - document.querySelector('.page-header')!.getBoundingClientRect().bottom) < 1))
+				.toBe(true);
+			expect(await aside.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+			expect(await aside.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+			const articleScroll = await aside.evaluate(() => window.scrollY);
+			const lastLink = aside.getByRole('link').last();
+			await lastLink.focus();
+			await expect(lastLink).toBeInViewport();
+			await expect.poll(() => aside.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+			expect(await aside.evaluate(() => window.scrollY)).toBe(articleScroll);
+			await content.getByLabel('Поиск по справке').focus();
+			await expect(content.getByLabel('Поиск по справке')).toBeInViewport();
+		}
 	});
 }
 

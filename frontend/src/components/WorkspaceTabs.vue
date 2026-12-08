@@ -765,7 +765,7 @@
 		min-width: 0;
 		padding: 8px 8px 0;
 		background: var(--surface);
-		border-bottom: 1px solid var(--border);
+		box-shadow: inset 0 -1px var(--border);
 	}
 	.workspace-tabs-fixed,
 	.workspace-tabs-ordinary {
@@ -815,13 +815,13 @@
 		align-items: center;
 		flex-shrink: 0;
 		border: 1px solid var(--border);
-		border-bottom: 0;
 		border-radius: 7px 7px 0 0;
 		background: var(--surface);
 		padding-right: 4px;
 	}
 	.workspace-tab.active {
 		background: var(--bg);
+		border-bottom-color: var(--bg);
 		box-shadow: inset 0 3px var(--el-color-primary);
 	}
 	.workspace-tab.pinned {

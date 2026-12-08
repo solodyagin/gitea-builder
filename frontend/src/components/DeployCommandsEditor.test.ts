@@ -11,6 +11,8 @@ import type { DeployTarget } from '@/types';
 import DeployCommandsEditor from '@/components/DeployCommandsEditor.vue';
 import DeployTargetsEditor from '@/components/DeployTargetsEditor.vue';
 
+vi.mock('@/confirmation', () => ({ confirmation: { confirm: vi.fn<() => Promise<void>>().mockResolvedValue(undefined) } }));
+
 vi.mock('element-plus/es/components/tree/style/css', () => ({}));
 vi.mock('element-plus/es/components/input/style/css', () => ({}));
 vi.mock('element-plus/es/components/input-number/style/css', () => ({}));

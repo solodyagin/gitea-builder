@@ -33,6 +33,7 @@
 		width="min(480px, calc(100vw - 32px))"
 		append-to-body
 		@opened="confirmButton?.ref?.focus()"
+		@close="settle('close')"
 		@update:model-value="settle('close')"
 		@closed="emit('closed')"
 	>

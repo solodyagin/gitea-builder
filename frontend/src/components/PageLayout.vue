@@ -13,13 +13,13 @@
 	const scrollOffset = computed(() => headerOffset.value + (stacked.value && asideSticky.value ? asideHeight.value : 0));
 	let observer: ResizeObserver | undefined;
 
-	/** Оставляет под закреплёнными панелями минимум 160 пикселей для содержимого. */
+	/** Оставляет под панелями минимум 160 пикселей; боковая колонка прокручивается независимо от статьи. */
 	function measure() {
 		headerHeight.value = header.value?.getBoundingClientRect().height ?? 0;
 		asideHeight.value = aside.value?.getBoundingClientRect().height ?? 0;
 		stacked.value = window.innerWidth <= 760;
 		headerSticky.value = headerHeight.value + 160 <= window.innerHeight;
-		asideSticky.value = !!aside.value && headerOffset.value + asideHeight.value + 160 <= window.innerHeight;
+		asideSticky.value = !!aside.value && headerOffset.value + (stacked.value ? asideHeight.value : 0) + 160 <= window.innerHeight;
 	}
 
 	/** Следует появлению панелей, а изменение их содержимого отслеживает ResizeObserver. */
@@ -93,6 +93,13 @@
 	}
 	.page-layout-content {
 		min-width: 0;
+	}
+	@media (min-width: 761px) {
+		.page-layout-aside {
+			max-height: max(160px, calc(100dvh - var(--page-header-height) - 16px));
+			overflow-y: auto;
+			overscroll-behavior: contain;
+		}
 	}
 	@media (max-width: 1100px) {
 		.page-layout {

@@ -41,6 +41,8 @@ test('build header sticks when it fits, releases on short screens and keeps filt
 			await expect.poll(() => header.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
 			await expect(header.locator('.page-title')).toBeVisible();
 			await expect(header.locator('.summary-grid')).toBeVisible();
+			await expect(workspace(page).getByText('ИСТОРИЯ СБОРОК', { exact: true })).toBeInViewport();
+			await expect(workspace(page).getByText('Новые сверху', { exact: true })).toBeInViewport();
 			const from = header.getByRole('combobox', { name: 'С даты', exact: true });
 			await from.click();
 			await expect(workspace(page).locator('.el-picker-panel:visible')).toBeVisible();
@@ -60,4 +62,6 @@ test('build header sticks when it fits, releases on short screens and keeps filt
 	await expect(standaloneHeader).toHaveCSS('position', 'sticky');
 	await standaloneHeader.evaluate(() => window.scrollTo(0, 700));
 	await expect.poll(() => standaloneHeader.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
+	await expect(page.getByText('ИСТОРИЯ СБОРОК', { exact: true })).toBeInViewport();
+	await expect(page.getByText('Новые сверху', { exact: true })).toBeInViewport();
 });
