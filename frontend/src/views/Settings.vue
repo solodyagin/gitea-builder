@@ -13,6 +13,7 @@
 
 	// --- Components ---
 	import AppIcon from '@/components/AppIcon.vue';
+	import PersonalNotifications from '@/components/PersonalNotifications.vue';
 	import PageLayout from '@/components/PageLayout.vue';
 	import DeployServers from '@/components/DeployServers.vue';
 	import StorageSettings from '@/components/StorageSettings.vue';
@@ -84,11 +85,7 @@
 				<h2>Вход через Zitadel</h2>
 				<p class="muted">Пароль управляется вашим провайдером. Для перехода на локальный вход обратитесь к администратору Gitea Builder.</p>
 			</div>
-			<div class="settings-card">
-				<h2>Уведомления</h2>
-				<RouterLink class="help-context" to="/help/notifications">Настройка SMTP и webhook-уведомлений</RouterLink>
-				<p class="muted">Администратор задаёт SMTP и webhook-каналы в конфигурации сервера. Подписки на события находятся в разделе «Уведомления» каждого проекта.</p>
-			</div>
+			<PersonalNotifications />
 		</div>
 	</PageLayout>
 </template>

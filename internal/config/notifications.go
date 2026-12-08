@@ -44,11 +44,21 @@ type Notifications struct {
 
 // LoadSecrets проверяет каналы администратора и загружает ключи HMAC и SMTP-пароль только из окружения или secret-файлов.
 func (settings *Notifications) LoadSecrets() error {
+	for _, channel := range settings.Channels {
+		if channel.Type == "email" || len(channel.To) != 0 {
+			return fmt.Errorf("legacy email notification channels are unsupported: remove type: email and to, configure notifications.smtp and personal subscriptions")
+		}
+	}
 	if !settings.Enabled {
 		return nil
 	}
-	if !notificationURL(settings.BuilderURL) || len(settings.Channels) == 0 || len(settings.Channels) > 20 {
-		return fmt.Errorf("notifications requires builder_url and 1..20 channels")
+	if !notificationURL(settings.BuilderURL) || len(settings.Channels) > 20 || (len(settings.Channels) == 0 && settings.SMTP.Address == "") {
+		return fmt.Errorf("notifications requires builder_url and SMTP or 1..20 webhook channels")
+	}
+	if settings.SMTP.Address != "" {
+		if err := settings.SMTP.load(); err != nil {
+			return err
+		}
 	}
 	seen := map[string]bool{}
 	for index := range settings.Channels {
@@ -58,19 +68,6 @@ func (settings *Notifications) LoadSecrets() error {
 		}
 		seen[channel.Name] = true
 		switch channel.Type {
-		case "email":
-			if channel.URL != "" || channel.SecretEnv != "" || len(channel.To) == 0 || len(channel.To) > 50 {
-				return fmt.Errorf("invalid email notification channel configuration")
-			}
-			for _, recipient := range channel.To {
-				if !notificationMailbox(recipient) {
-					return fmt.Errorf("invalid notification recipient")
-				}
-			}
-			if err := settings.SMTP.load(); err != nil {
-				return err
-			}
-			continue
 		case "", "webhook":
 			if !notificationURL(channel.URL) || !notificationSecretEnv.MatchString(channel.SecretEnv) || len(channel.To) != 0 {
 				return fmt.Errorf("invalid webhook notification channel configuration")
@@ -111,7 +108,7 @@ func notificationURL(value string) bool {
 func (settings Notifications) Channel(name string, personal bool) (NotificationChannel, bool) {
 	if settings.Enabled {
 		for _, channel := range settings.Channels {
-			if channel.Name == name && (!personal || channel.AllowPersonalProjects) {
+			if (channel.Type == "" || channel.Type == "webhook") && channel.Name == name && (!personal || channel.AllowPersonalProjects) {
 				return channel, true
 			}
 		}
@@ -165,4 +162,9 @@ func (settings *NotificationSMTP) load() error {
 		return fmt.Errorf("notification SMTP password is empty")
 	}
 	return nil
+}
+
+// EmailEnabled показывает доступность персональной почты независимо от webhook-каналов.
+func (settings Notifications) EmailEnabled() bool {
+	return settings.Enabled && settings.SMTP.Address != ""
 }

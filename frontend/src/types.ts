@@ -242,3 +242,18 @@ export interface NotificationDelivery {
 	error_kind: string;
 	attempts: { id: number; number: number; status_code: number; error_kind: string; duration_ms: number; created_at: string }[];
 }
+
+export interface PersonalNotificationProfile {
+	email: string;
+	pending_email: string;
+	enabled: boolean;
+	subscribed: boolean;
+	events: string[];
+	environments: string[];
+}
+
+export interface PersonalNotificationSubscription {
+	mode: 'inherit' | 'custom' | 'off';
+	events: string[];
+	environments: string[];
+}

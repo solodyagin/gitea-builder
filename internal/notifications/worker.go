@@ -24,6 +24,7 @@ import (
 var validCommit = regexp.MustCompile(`^[a-fA-F0-9]{40}([a-fA-F0-9]{24})?$`)
 
 type Worker struct {
+	tokenKey      []byte
 	db            *gorm.DB
 	settings      config.Notifications
 	client        *http.Client
@@ -31,8 +32,12 @@ type Worker struct {
 }
 
 // New создаёт последовательный отправитель с собственным transport, тайм-аутом и запретом перенаправления подписанного запроса.
-func New(db *gorm.DB, settings config.Notifications) *Worker {
-	return &Worker{db: db, settings: settings, smtpTLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}, client: &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone(), Timeout: 5 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
+func New(db *gorm.DB, settings config.Notifications, keys ...[]byte) *Worker {
+	var key []byte
+	if len(keys) > 0 {
+		key = keys[0]
+	}
+	return &Worker{tokenKey: key, db: db, settings: settings, smtpTLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}, client: &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone(), Timeout: 5 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 // Run собирает завершения из журнала и доставляет outbox; остановка отменяет сетевые операции до закрытия БД.
@@ -116,6 +121,9 @@ func (worker *Worker) deliver(ctx context.Context) error {
 
 // channelFor повторно проверяет актуальное правило и владельца проекта; удалённый канал или новый адрес не получают старый payload.
 func (worker *Worker) channelFor(ctx context.Context, delivery storage.NotificationDelivery) (config.NotificationChannel, string, error) {
+	if delivery.Kind == "personal_email" {
+		return config.NotificationChannel{}, worker.personalReason(ctx, delivery), nil
+	}
 	var project storage.Project
 	if err := worker.db.WithContext(ctx).First(&project, delivery.ProjectID).Error; err != nil {
 		return config.NotificationChannel{}, "", err
@@ -142,8 +150,8 @@ func (worker *Worker) channelFor(ctx context.Context, delivery storage.Notificat
 
 // send отправляет сохранённый безопасный payload через выбранный транспорт; тело ответа и транспортная ошибка не сохраняются и не выводятся.
 func (worker *Worker) send(ctx context.Context, channel config.NotificationChannel, delivery storage.NotificationDelivery) (int, string) {
-	if channel.Type == "email" {
-		return worker.sendEmail(ctx, channel, delivery)
+	if delivery.Kind == "personal_email" {
+		return worker.sendPersonal(ctx, delivery)
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, channel.URL, strings.NewReader(delivery.Payload))
 	if err != nil {
@@ -167,4 +175,30 @@ func (worker *Worker) send(ctx context.Context, channel config.NotificationChann
 		return response.StatusCode, "http_error"
 	}
 	return response.StatusCode, ""
+}
+
+// personalReason отменяет ожидающее письмо при смене адреса, правил или потере доступа, не раскрывая причину наружу.
+func (worker *Worker) personalReason(ctx context.Context, delivery storage.NotificationDelivery) string {
+	if !worker.settings.EmailEnabled() {
+		return "subscription_unavailable"
+	}
+	db := worker.db.WithContext(ctx)
+	var profile storage.NotificationProfile
+	var user storage.User
+	var project storage.Project
+	var rule storage.NotificationSubscription
+	if db.First(&profile, "user_id = ?", delivery.RecipientID).Error != nil || db.First(&user, delivery.RecipientID).Error != nil || db.First(&project, delivery.ProjectID).Error != nil {
+		return "subscription_unavailable"
+	}
+	if db.Where("user_id = ? AND project_id = ?", user.ID, project.ID).Find(&rule).Error != nil {
+		return "subscription_unavailable"
+	}
+	var payload Payload
+	if json.Unmarshal([]byte(delivery.Payload), &payload) != nil {
+		return "invalid_payload"
+	}
+	if delivery.BuildEventID == nil || !Visible(user, project) || profile.EmailVersion != delivery.EmailVersion || PreferenceHash(profile, rule) != delivery.PreferenceHash || !Effective(profile, rule, *delivery.BuildEventID, payload) {
+		return "subscription_unavailable"
+	}
+	return ""
 }

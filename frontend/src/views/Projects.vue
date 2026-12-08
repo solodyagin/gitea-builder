@@ -114,12 +114,12 @@
 					<small>WEBHOOK URL</small><code>{{ origin }}/api/webhook/{{ p.id }}</code>
 					<p>Gitea → Settings → Webhooks → Gitea. Выберите POST, application/json и событие Push; укажите секрет проекта.</p>
 				</div>
-				<footer v-if="auth.canManage(p)">
+				<footer>
 					<ElTooltip content="Уведомления" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 						><ElButton @click="$router.push(`/projects/${p.id}/notifications`)"><AppIcon name="bell" /> Уведомления</ElButton></ElTooltip
-					><ElTooltip content="Настроить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElTooltip v-if="auth.canManage(p)" content="Настроить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 						><ElButton @click="$router.push(`/projects/${p.id}/edit`)"><AppIcon name="settings" /> Настроить</ElButton></ElTooltip
-					><ElTooltip content="Удалить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElTooltip v-if="auth.canManage(p)" content="Удалить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 						><ElButton type="danger" text @click="remove(p)"><AppIcon name="trash" /> Удалить</ElButton></ElTooltip
 					>
 				</footer>

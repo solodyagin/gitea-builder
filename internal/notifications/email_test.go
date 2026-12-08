@@ -78,15 +78,13 @@ func smtpFixture(t *testing.T, reject bool) (string, <-chan smtpReceipt) {
 func TestEmailOutboxAndMessage(t *testing.T) {
 	address, receipts := smtpFixture(t, false)
 	worker, project := setupWorker(t, nil)
-	channel := config.NotificationChannel{Name: "operations", Type: "email", To: []string{"first@example.com", "second@example.com"}, AllowPersonalProjects: true}
-	worker.settings.Channels = []config.NotificationChannel{channel}
+	profile := addPersonal(t, worker, "first@example.com")
 	worker.settings.SMTP = config.NotificationSMTP{Address: address, TLS: "none", From: "builder@example.com"}
-	addRule(t, worker.db, project, "", "build.failed")
 	addEvent(t, worker.db, project, "failed", "", false, false)
 	discover(t, worker)
 	deliver(t, worker)
 	receipt := <-receipts
-	for _, command := range []string{"MAIL FROM:<builder@example.com>", "RCPT TO:<first@example.com>", "RCPT TO:<second@example.com>", "DATA"} {
+	for _, command := range []string{"MAIL FROM:<builder@example.com>", "RCPT TO:<first@example.com>", "DATA"} {
 		if !strings.Contains(strings.Join(receipt.commands, "\n"), command) {
 			t.Fatal("missing SMTP command", command)
 		}
@@ -112,15 +110,10 @@ func TestEmailOutboxAndMessage(t *testing.T) {
 	if err := worker.db.Preload("Attempts").First(&delivery).Error; err != nil || delivery.Status != "delivered" || len(delivery.Attempts) != 1 || delivery.Attempts[0].StatusCode != 0 {
 		t.Fatal("email not delivered", err)
 	}
-	// Перестановка получателей сохраняет назначение, смена набора отменяет старую доставку.
-	reordered := channel
-	reordered.To = []string{"second@example.com", "first@example.com"}
-	if EndpointHash(channel) != EndpointHash(reordered) {
-		t.Fatal("recipient order changed endpoint")
-	}
+
 	addEvent(t, worker.db, project, "failed", "", false, false)
 	discover(t, worker)
-	worker.settings.Channels[0].To = []string{"other@example.com"}
+	worker.db.Model(&profile).Updates(map[string]any{"email": "other@example.com", "email_version": profile.EmailVersion + 1})
 	deliver(t, worker)
 	var cancelled int64
 	worker.db.Model(&storage.NotificationDelivery{}).Where("status = ?", "cancelled").Count(&cancelled)
@@ -134,16 +127,10 @@ func TestEmailRetryAndMandatoryTLS(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			address, receipts := smtpFixture(t, true)
 			worker, project := setupWorker(t, nil)
-			channel := config.NotificationChannel{Name: "operations", Type: "email", To: []string{"recipient@example.com"}, AllowPersonalProjects: true}
-			worker.settings.Channels = []config.NotificationChannel{channel}
+			addPersonal(t, worker, "recipient@example.com")
 			worker.settings.SMTP = config.NotificationSMTP{Address: address, TLS: mode, From: "builder@example.com"}
-			delivery, err := NewDelivery(Payload{ProjectID: project.ID, Event: "notification.test", Status: "test", OccurredAt: time.Now()}, channel)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := worker.db.Create(&delivery).Error; err != nil {
-				t.Fatal(err)
-			}
+			addEvent(t, worker.db, project, "failed", "", false, false)
+			discover(t, worker)
 			deliver(t, worker)
 			receipt := <-receipts
 			if mode != "none" && strings.Contains(strings.Join(receipt.commands, "\n"), "MAIL FROM") {

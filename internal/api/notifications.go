@@ -186,14 +186,14 @@ func (serverAPI *API) notificationDeliveries(requestContext *gin.Context) {
 	if !ok {
 		return
 	}
-	query := serverAPI.DB.WithContext(requestContext.Request.Context()).Where("project_id = ?", project.ID)
+	query := serverAPI.DB.WithContext(requestContext.Request.Context()).Where("project_id = ? AND kind <> ?", project.ID, "personal_email")
 	if cursor := requestContext.Query("cursor"); cursor != "" {
 		if !notificationCursorPattern.MatchString(cursor) {
 			fail(requestContext, 400, "invalid cursor")
 			return
 		}
 		var anchor storage.NotificationDelivery
-		if err := serverAPI.DB.WithContext(requestContext.Request.Context()).Select("id", "created_at").Where("project_id = ? AND id = ?", project.ID, cursor).First(&anchor).Error; err != nil {
+		if err := serverAPI.DB.WithContext(requestContext.Request.Context()).Select("id", "created_at").Where("project_id = ? AND id = ? AND kind <> ?", project.ID, cursor, "personal_email").First(&anchor).Error; err != nil {
 			dbError(requestContext, err)
 			return
 		}

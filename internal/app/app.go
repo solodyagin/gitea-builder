@@ -101,7 +101,7 @@ func Run(path string, port int) error {
 	notificationDone := make(chan struct{})
 	go func() {
 		defer close(notificationDone)
-		notifications.New(db, configuration.Notifications).Run(notificationContext)
+		notifications.New(db, configuration.Notifications, configuration.SecretKey).Run(notificationContext)
 	}()
 	defer func() { stopNotifications(); <-notificationDone }()
 	maintenanceContext, stopMaintenance := context.WithCancel(context.Background())

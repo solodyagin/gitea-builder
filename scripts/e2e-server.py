@@ -5,6 +5,8 @@ import hashlib
 import hmac
 import json
 import threading
+import socketserver
+import sqlite3
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import secrets
@@ -15,12 +17,75 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='gb-browser-') as tmp:
     receiver = None
+    smtp_server = None
+    mailbox = []
+    mailbox_lock = threading.Lock()
     notification_config = ''
     notification_secret = secrets.token_hex(32)
     if os.environ.get('GB_E2E_NOTIFICATIONS') == '1':
+        class SMTPReceiver(socketserver.StreamRequestHandler):
+            # Изолированный SMTP принимает только тестовые письма и никогда не пишет токены в stdout.
+            def handle(self):
+                self.connection.settimeout(10)
+                self.wfile.write(b'220 fixture ESMTP\r\n')
+                recipients = []
+                while True:
+                    line = self.rfile.readline()
+                    if not line:
+                        break
+                    command = line.decode().strip()
+                    if command.startswith(('EHLO', 'HELO')):
+                        self.wfile.write(b'250 fixture\r\n')
+                    elif command.startswith('RCPT TO:'):
+                        recipients.append(command[len('RCPT TO:'):].strip('<>'))
+                        self.wfile.write(b'250 OK\r\n')
+                    elif command == 'DATA':
+                        self.wfile.write(b'354 Send data\r\n')
+                        data = []
+                        while True:
+                            chunk = self.rfile.readline()
+                            if chunk in (b'.\r\n', b''):
+                                break
+                            data.append(chunk)
+                        with mailbox_lock:
+                            mailbox.append({'recipients': recipients[:], 'message': b''.join(data).decode()})
+                        self.wfile.write(b'250 OK\r\n')
+                    elif command == 'QUIT':
+                        self.wfile.write(b'221 Bye\r\n')
+                        break
+                    else:
+                        self.wfile.write(b'250 OK\r\n')
+
+        smtp_server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), SMTPReceiver)
+        smtp_server.daemon_threads = True
+        threading.Thread(target=smtp_server.serve_forever, daemon=True).start()
+
         class NotificationReceiver(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path != '/mail':
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                with mailbox_lock:
+                    body = json.dumps(mailbox).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write(body)
+
             # Тестовый получатель подтверждает только корректно подписанные запросы, не выводя тело/заголовки.
             def do_POST(self):
+                if self.path == '/complete-build':
+                    # Записываем результат только в временную БД тестового сервера, чтобы проверить реальный outbox без Docker-сборки.
+                    project_id = int(json.loads(self.rfile.read(int(self.headers['Content-Length'])))['project_id'])
+                    with sqlite3.connect(Path(tmp) / 'builder.db') as database:
+                        database.execute('PRAGMA foreign_keys=ON')
+                        build = database.execute("INSERT INTO builds(project_id,commit_sha,ref,status,priority,finished_at) VALUES(?,?,'main','failed','normal',CURRENT_TIMESTAMP)", (project_id, 'a' * 40))
+                        database.execute("INSERT INTO build_events(build_id,event_type,created_at) VALUES(?,'failed',CURRENT_TIMESTAMP)", (build.lastrowid,))
+                    self.send_response(204)
+                    self.end_headers()
+                    return
                 body = self.rfile.read(int(self.headers.get('Content-Length', '0')))
                 timestamp = self.headers.get('X-GB-Timestamp', '')
                 expected = 'sha256=' + hmac.new(notification_secret.encode(), timestamp.encode() + b'.' + body, hashlib.sha256).hexdigest()
@@ -35,11 +100,15 @@ with tempfile.TemporaryDirectory(prefix='gb-browser-') as tmp:
             def log_message(self, *_):
                 pass
 
-        receiver = ThreadingHTTPServer(('127.0.0.1', 0), NotificationReceiver)
+        receiver = ThreadingHTTPServer(('127.0.0.1', 18081), NotificationReceiver)
         threading.Thread(target=receiver.serve_forever, daemon=True).start()
         notification_config = f'''notifications:
   enabled: true
   builder_url: http://127.0.0.1:18080
+  smtp:
+    address: 127.0.0.1:{smtp_server.server_address[1]}
+    tls: none
+    from: builder@example.com
   channels:
     - name: browser-fixture
       url: http://127.0.0.1:{receiver.server_port}/hook
@@ -77,3 +146,7 @@ logging:
         if receiver is not None:
             receiver.shutdown()
             receiver.server_close()
+
+        if smtp_server is not None:
+            smtp_server.shutdown()
+            smtp_server.server_close()

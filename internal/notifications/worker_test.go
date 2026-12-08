@@ -214,12 +214,12 @@ func TestPendingDeliveryRespectsRuleAndChannelChanges(t *testing.T) {
 	if calls != 0 {
 		t.Fatal("old notification sent to new URL")
 	}
-	// Неизвестный канал даёт явный результат, а не теряет событие молча.
+	// Осиротевшие правила сохраняются для истории, но не создают новые доставки.
 	worker.settings.Channels = nil
 	addEvent(t, worker.db, project, "failed", "", false, false)
 	discover(t, worker)
 	var cancelled int64
-	if err := worker.db.Model(&storage.NotificationDelivery{}).Where("status = ?", "cancelled").Count(&cancelled).Error; err != nil || cancelled != 3 {
+	if err := worker.db.Model(&storage.NotificationDelivery{}).Where("status = ?", "cancelled").Count(&cancelled).Error; err != nil || cancelled != 2 {
 		t.Fatal("unavailable channel not recorded", err)
 	}
 }

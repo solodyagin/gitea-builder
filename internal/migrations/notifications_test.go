@@ -59,7 +59,7 @@ func TestNotificationsUpgradeAndDownPreserveHistory(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	delivery := storage.NotificationDelivery{ID: "delivery", ProjectID: project.ID, RuleID: &rule.ID, BuildEventID: &event.ID, BuildID: &build.ID, Channel: "operations", Event: "build.failed", Status: "pending", NextAttemptAt: now, CreatedAt: now, Payload: "{}"}
-	if err := db.Create(&delivery).Error; err != nil {
+	if err := db.Omit("Kind", "RecipientID", "EmailVersion", "PreferenceHash").Create(&delivery).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&storage.NotificationAttempt{DeliveryID: delivery.ID, Number: 1, StatusCode: 503, CreatedAt: now}).Error; err != nil {
@@ -88,7 +88,7 @@ func TestNotificationsUpgradeAndDownPreserveHistory(t *testing.T) {
 	if err := migrator.Steps(1); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&delivery).Error; err != nil {
+	if err := db.Omit("Kind", "RecipientID", "EmailVersion", "PreferenceHash").Create(&delivery).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&storage.NotificationAttempt{DeliveryID: delivery.ID, Number: 1, StatusCode: 503, CreatedAt: now}).Error; err != nil {

@@ -90,7 +90,7 @@
 	function sessionEnded() {
 		discardChanges();
 		auth.user = null;
-		void router.replace('/login');
+		if (!route.meta?.public) void router.replace('/login');
 	}
 	/** Следует завершению сессии из другого документа того же origin. */
 	function storageChanged(event: StorageEvent) {
@@ -192,7 +192,7 @@
 		:changes-revision="() => workspace?.unsavedRevision() ?? ''"
 		:prepare-frames="prepareWorkspaceUpdate"
 	/>
-	<RouterView v-if="route.path === '/login'" />
+	<RouterView v-if="route.path === '/login' || route.meta?.public" />
 	<div v-else-if="childMode" class="workspace-child">
 		<div v-if="route.meta.detached" class="workspace-window-toolbar">
 			<ElTooltip v-if="managed" content="Вернуть во вкладки" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"

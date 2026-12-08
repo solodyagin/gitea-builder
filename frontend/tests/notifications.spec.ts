@@ -67,9 +67,9 @@ test('project manager saves webhook subscriptions and verifies signed delivery t
 	const viewerPage = await context.newPage();
 	await viewerPage.goto('/projects');
 	await expect(workspace(viewerPage).getByRole('heading', { name: 'Проекты', exact: true })).toBeVisible();
-	await expect(workspace(viewerPage).getByRole('button', { name: 'Уведомления', exact: true })).toHaveCount(0);
-	await viewerPage.goto(`/projects/${project.id}/notifications`);
-	await expect(workspace(viewerPage).getByText('project management not permitted', { exact: true })).toBeVisible();
+	await expect(workspace(viewerPage).getByRole('button', { name: 'Уведомления', exact: true })).not.toHaveCount(0);
+	await workspace(viewerPage).locator('.project-card').filter({ hasText: 'Webhook notifications' }).getByRole('button', { name: 'Уведомления', exact: true }).click();
+	await expect(workspace(viewerPage).getByRole('heading', { name: 'Мои письма', exact: true })).toBeVisible();
 	await expect(workspace(viewerPage).getByRole('button', { name: 'Сохранить правила', exact: true })).toHaveCount(0);
 	await context.close();
 

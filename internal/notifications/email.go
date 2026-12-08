@@ -23,6 +23,11 @@ func (worker *Worker) sendEmail(ctx context.Context, channel config.Notification
 	if err != nil {
 		return 0, "invalid_payload"
 	}
+	return worker.sendSMTP(ctx, channel.To, message)
+}
+
+// sendSMTP отправляет письмо одному проверенному набору получателей без сохранения ответа сервера.
+func (worker *Worker) sendSMTP(ctx context.Context, recipients []string, message []byte) (int, string) {
 	settings := worker.settings.SMTP
 	host, _, err := net.SplitHostPort(settings.Address)
 	if err != nil {
@@ -72,7 +77,7 @@ func (worker *Worker) sendEmail(ctx context.Context, channel config.Notification
 	if err := client.Mail(settings.From); err != nil {
 		return 0, "smtp_error"
 	}
-	for _, recipient := range channel.To {
+	for _, recipient := range recipients {
 		if err := client.Rcpt(recipient); err != nil {
 			return 0, "smtp_error"
 		}
@@ -93,7 +98,7 @@ func (worker *Worker) sendEmail(ctx context.Context, channel config.Notification
 }
 
 // emailMessage формирует текстовое MIME-письмо без логов, имён проектов и адресов других получателей.
-func emailMessage(from string, delivery storage.NotificationDelivery) ([]byte, error) {
+func emailMessage(from string, delivery storage.NotificationDelivery, unsubscribe ...string) ([]byte, error) {
 	var payload Payload
 	if err := json.Unmarshal([]byte(delivery.Payload), &payload); err != nil {
 		return nil, err
@@ -119,6 +124,9 @@ func emailMessage(from string, delivery storage.NotificationDelivery) ([]byte, e
 	if payload.BuildURL != "" {
 		body += "Build URL: " + payload.BuildURL + "\n"
 	}
+	if len(unsubscribe) > 0 {
+		body += "Unsubscribe / Отписаться: " + unsubscribe[0] + "\n"
+	}
 	writer := quotedprintable.NewWriter(&message)
 	if _, err := writer.Write([]byte(body)); err != nil {
 		return nil, err
@@ -127,4 +135,46 @@ func emailMessage(from string, delivery storage.NotificationDelivery) ([]byte, e
 		return nil, err
 	}
 	return message.Bytes(), nil
+}
+
+// SendVerification отправляет ссылку подтверждения; токен находится во фрагменте и не попадает в HTTP-журнал.
+func (worker *Worker) SendVerification(ctx context.Context, email, token string) error {
+	if !worker.settings.EmailEnabled() {
+		return fmt.Errorf("personal email unavailable")
+	}
+	var message bytes.Buffer
+	fmt.Fprintf(&message, "From: %s\r\nTo: undisclosed-recipients:;\r\nSubject: [Gitea Builder] Confirm email\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", worker.settings.SMTP.From)
+	writer := quotedprintable.NewWriter(&message)
+	link := strings.TrimRight(worker.settings.BuilderURL, "/") + "/email/confirm#token=" + token
+	if _, err := writer.Write([]byte("Подтвердите email для уведомлений Gitea Builder. Ссылка действует 24 часа.\n" + link + "\nЕсли вы не запрашивали письмо, проигнорируйте его.\n")); err != nil {
+		return err
+	}
+	if err := writer.Close(); err != nil {
+		return err
+	}
+	_, reason := worker.sendSMTP(ctx, []string{email}, message.Bytes())
+	if reason != "" {
+		return fmt.Errorf("email delivery unavailable")
+	}
+	return nil
+}
+
+// sendPersonal разрешает адрес непосредственно перед SMTP и добавляет ссылку с правом только на отписку.
+func (worker *Worker) sendPersonal(ctx context.Context, delivery storage.NotificationDelivery) (int, string) {
+	var profile storage.NotificationProfile
+	if err := worker.db.WithContext(ctx).First(&profile, "user_id = ?", delivery.RecipientID).Error; err != nil {
+		return 0, "subscription_unavailable"
+	}
+	if profile.EmailVersion != delivery.EmailVersion {
+		return 0, "subscription_unavailable"
+	}
+	token, err := UnsubscribeToken(worker.tokenKey, delivery.RecipientID, delivery.ProjectID, delivery.EmailVersion)
+	if err != nil {
+		return 0, "configuration_error"
+	}
+	message, err := emailMessage(worker.settings.SMTP.From, delivery, strings.TrimRight(worker.settings.BuilderURL, "/")+"/email/unsubscribe#token="+token)
+	if err != nil {
+		return 0, "invalid_payload"
+	}
+	return worker.sendSMTP(ctx, []string{profile.Email}, message)
 }

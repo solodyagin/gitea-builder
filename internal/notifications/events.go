@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -48,12 +47,7 @@ func Matches(subscriptions, events []string) bool {
 // EndpointHash привязывает отложенную доставку к адресу канала, не сохраняя адреса получателей или ключ подписи.
 func EndpointHash(channel config.NotificationChannel) string {
 	endpoint := channel.URL
-	if channel.Type == "email" {
-		recipients := append([]string(nil), channel.To...)
-		sort.Strings(recipients)
-		encoded, _ := json.Marshal(recipients)
-		endpoint = "email:" + string(encoded)
-	}
+
 	hash := sha256.Sum256([]byte(endpoint))
 	return hex.EncodeToString(hash[:])
 }
@@ -139,17 +133,56 @@ func (worker *Worker) capture(transaction *gorm.DB, event storage.BuildEvent) er
 			continue
 		}
 		channel, available := worker.settings.Channel(rule.Channel, build.Project.OwnerID != nil)
+		if !available {
+			continue
+		}
 		channel.Name = rule.Channel
 		delivery, err := NewDelivery(payload, channel)
 		if err != nil {
 			return err
 		}
 		delivery.RuleID, delivery.BuildEventID = &rule.ID, &event.ID
-		if !available {
-			now := time.Now().UTC()
-			delivery.Status, delivery.ErrorKind, delivery.FinishedAt = "cancelled", "channel_unavailable", &now
-		}
 		if err := transaction.Clauses(clause.OnConflict{DoNothing: true}).Omit("Attempts").Create(&delivery).Error; err != nil {
+			return err
+		}
+	}
+	return worker.capturePersonal(transaction, event, payload, build.Project)
+}
+
+// capturePersonal создаёт одну доставку пользователю на результат независимо от числа совпавших событий.
+func (worker *Worker) capturePersonal(tx *gorm.DB, event storage.BuildEvent, payload Payload, project storage.Project) error {
+	if !worker.settings.EmailEnabled() {
+		return nil
+	}
+	var profiles []storage.NotificationProfile
+	if err := tx.Where("enabled = ? AND email <> ''", true).Find(&profiles).Error; err != nil {
+		return err
+	}
+	for _, profile := range profiles {
+		var user storage.User
+		var rule storage.NotificationSubscription
+		if err := tx.First(&user, profile.UserID).Error; err != nil {
+			if err == gorm.ErrRecordNotFound {
+				continue
+			}
+			return err
+		}
+		if !Visible(user, project) {
+			continue
+		}
+		if err := tx.Where("user_id = ? AND project_id = ?", user.ID, project.ID).Find(&rule).Error; err != nil {
+			return err
+		}
+		if !Effective(profile, rule, event.ID, payload) {
+			continue
+		}
+		delivery, err := NewDelivery(payload, config.NotificationChannel{Name: "personal-email"})
+		if err != nil {
+			return err
+		}
+		delivery.Kind, delivery.RecipientID, delivery.EmailVersion, delivery.PreferenceHash = "personal_email", user.ID, profile.EmailVersion, PreferenceHash(profile, rule)
+		delivery.BuildEventID = &event.ID
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Omit("Attempts").Create(&delivery).Error; err != nil {
 			return err
 		}
 	}

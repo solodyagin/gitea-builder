@@ -17,6 +17,11 @@
 	const actions: Record<string, string> = {
 		'notification.update': 'Настройка уведомлений',
 		'notification.test': 'Тестовое уведомление',
+		'notification.personal.update': 'Личные настройки писем',
+		'notification.email.request': 'Запрос подтверждения email',
+		'notification.email.confirm': 'Подтверждение email',
+		'notification.subscription.update': 'Личная подписка проекта',
+		'notification.unsubscribe': 'Отписка от писем',
 		'project.create': 'Создание проекта',
 		'project.update': 'Изменение проекта',
 		'project.delete': 'Удаление проекта',

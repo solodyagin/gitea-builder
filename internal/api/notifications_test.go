@@ -192,30 +192,14 @@ func TestNotificationHistoryCursorDoesNotSkipEqualTimestamps(t *testing.T) {
 	}
 }
 
-func TestEmailChannelUsesConfiguredRecipientsAndHidesSMTP(t *testing.T) {
+func TestLegacyEmailChannelUnavailableInAPI(t *testing.T) {
 	api, handler, project, admin := fixture(t)
-	api.Config.Notifications = config.Notifications{Enabled: true, BuilderURL: "https://builder.example", SMTP: config.NotificationSMTP{Address: "smtp.private.example:587", From: "builder@private.example", Username: "smtp-user", Password: "smtp-secret"}, Channels: []config.NotificationChannel{{Name: "mail", Type: "email", To: []string{"recipient@private.example"}}}}
+	api.Config.Notifications = config.Notifications{Enabled: true, Channels: []config.NotificationChannel{{Name: "mail", Type: "email", To: []string{"recipient@example.com"}}}}
 	path := fmt.Sprintf("/api/projects/%d/notifications", project.ID)
-	if response := req(handler, "PUT", path, admin, `{"rules":[{"channel":"mail","enabled":true,"events":["build.failed"]}]}`); response.Code != 204 {
-		t.Fatal("email rule rejected", response.Code)
+	if response := req(handler, "PUT", path, admin, `{"rules":[{"channel":"mail","enabled":true,"events":["build.failed"]}]}`); response.Code != 400 {
+		t.Fatal("legacy email rule accepted", response.Code)
 	}
-	response := req(handler, "POST", path+"/test", admin, `{"channel":"mail","to":["attacker@example.com"],"smtp":{"address":"attacker.example:25"}}`)
-	if response.Code != 202 {
-		t.Fatal("email test rejected", response.Code)
-	}
-	var delivery storage.NotificationDelivery
-	if err := api.DB.First(&delivery).Error; err != nil || delivery.EndpointHash != notifications.EndpointHash(api.Config.Notifications.Channels[0]) {
-		t.Fatal("email destination overridden", err)
-	}
-	for _, suffix := range []string{"", "/deliveries"} {
-		response := req(handler, "GET", path+suffix, admin, "")
-		if response.Code != 200 {
-			t.Fatal(response.Code)
-		}
-		for _, private := range []string{"private.example", "smtp-user", "smtp-secret", "attacker.example", "endpoint_hash", "payload"} {
-			if strings.Contains(response.Body.String(), private) {
-				t.Fatal("email configuration leaked")
-			}
-		}
+	if response := req(handler, "POST", path+"/test", admin, `{"channel":"mail"}`); response.Code != 400 {
+		t.Fatal("legacy email test accepted", response.Code)
 	}
 }

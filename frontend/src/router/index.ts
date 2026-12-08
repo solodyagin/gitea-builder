@@ -22,6 +22,7 @@ const router = createRouter({
 	routes: [
 		{ path: '/', redirect: '/builds' },
 		{ path: '/login', component: () => import('@/views/Login.vue') },
+		{ path: '/email/:action(confirm|unsubscribe)', component: () => import('@/views/EmailAction.vue'), meta: { public: true } },
 		...pages,
 		...pages.map((page) => ({ ...page, path: `/x${page.path}`, meta: { ...page.meta, detached: true } })),
 		{ path: '/:pathMatch(.*)*', redirect: '/builds' },
@@ -41,7 +42,7 @@ export async function navigateLocally(path: string) {
 
 // Pinia устанавливается до роутера; получаем store при навигации и проверяем авторизацию и роль.
 router.beforeEach(async (to, from) => {
-	if (to.path === '/login') return;
+	if (to.path === '/login' || to.meta.public) return;
 	const host = workspaceHost();
 	if (!host && from.meta.detached && !to.meta.detached) return `/x${to.fullPath}`;
 	const path = canonicalPath(to.fullPath);

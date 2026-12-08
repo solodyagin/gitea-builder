@@ -15,6 +15,11 @@ import (
 type auditOperation struct{ action, resource string }
 
 var auditOperations = map[string]auditOperation{
+	"PUT /api/me/notifications":                 {"notification.personal.update", "user"},
+	"POST /api/me/email":                        {"notification.email.request", "user"},
+	"PUT /api/projects/:id/email-subscription":  {"notification.subscription.update", "project"},
+	"POST /api/email/confirm":                   {"notification.email.confirm", "user"},
+	"POST /api/email/unsubscribe":               {"notification.unsubscribe", "user"},
 	"POST /api/deploy-servers/test":             {"deploy_server.test", "deploy_server"},
 	"POST /api/deploy-servers/:id/test":         {"deploy_server.test", "deploy_server"},
 	"DELETE /api/projects/:id/cache":            {"project.cache.clear", "project"},
@@ -55,7 +60,7 @@ func (serverAPI *API) auditActions() gin.HandlerFunc {
 			resourceID := uint(identifier)
 			record.ResourceID = &resourceID
 		}
-		if operation.resource == "user" && operation.action == "user.password" {
+		if operation.resource == "user" && (operation.action == "user.password" || strings.HasPrefix(operation.action, "notification.personal.") || operation.action == "notification.email.request") {
 			record.ResourceID = &actor.ID
 		}
 		// Записываем сбой до внешнего gin.Recovery и передаём panic дальше, не сохраняя его содержимое.
@@ -220,4 +225,13 @@ func (serverAPI *API) auditEvents(requestContext *gin.Context) {
 	}
 	requestContext.Header("Cache-Control", "no-store")
 	requestContext.JSON(200, gin.H{"items": records, "next_cursor": next})
+}
+
+// publicEmailAudit записывает публичное действие без токена, адреса и личности владельца ссылки.
+func (serverAPI *API) publicEmailAudit() gin.HandlerFunc {
+	return func(requestContext *gin.Context) {
+		requestContext.Next()
+		operation := auditOperations[requestContext.Request.Method+" "+requestContext.FullPath()]
+		serverAPI.recordAuditEvent(requestContext, storage.AuditEvent{ActorType: "user", Action: operation.action, ResourceType: operation.resource}, requestContext.Writer.Status())
+	}
 }
