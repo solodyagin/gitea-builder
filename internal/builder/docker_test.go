@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -539,5 +540,52 @@ func TestPreparedImage(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCollectArtifactsPersistsManifestForEveryDeployment(t *testing.T) {
+	for _, executableOnly := range []bool{false, true} {
+		t.Run(fmt.Sprint(executableOnly), func(t *testing.T) {
+			db := testutil.DB(t)
+			project := testutil.Project(t, db)
+			build := storage.Build{ProjectID: project.ID, Ref: "main", Status: "running", Priority: "normal"}
+			if err := db.Create(&build).Error; err != nil {
+				t.Fatal(err)
+			}
+			runner := &Docker{DB: db}
+			mode := int64(0o644)
+			if executableOnly {
+				mode = 0o755
+			}
+			dir := t.TempDir()
+			data := archive("artifacts/nested/app", mode, tar.TypeReg, "binary")
+			if err := runner.collectArtifacts(context.Background(), build.ID, bytes.NewReader(data), dir, "*", executableOnly); err != nil {
+				t.Fatal(err)
+			}
+			var manifest storage.BuildArtifactManifest
+			if err := db.First(&manifest, "build_id = ?", build.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if len(manifest.Artifacts) != 1 || manifest.Artifacts[0].Path != "nested/app" || manifest.Artifacts[0].Size != 6 || manifest.Artifacts[0].SHA256 != fmt.Sprintf("%x", sha256.Sum256([]byte("binary"))) {
+				t.Fatal(manifest)
+			}
+		})
+	}
+}
+
+func TestFailedCollectionDoesNotPersistManifest(t *testing.T) {
+	db := testutil.DB(t)
+	project := testutil.Project(t, db)
+	build := storage.Build{ProjectID: project.ID, Ref: "main", Status: "running", Priority: "normal"}
+	if err := db.Create(&build).Error; err != nil {
+		t.Fatal(err)
+	}
+	runner := &Docker{DB: db}
+	if err := runner.collectArtifacts(context.Background(), build.ID, bytes.NewReader(archive("artifacts/link", 0o755, tar.TypeSymlink, "")), t.TempDir(), "*", true); err == nil {
+		t.Fatal("invalid collection accepted")
+	}
+	var count int64
+	if err := db.Model(&storage.BuildArtifactManifest{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatal(count, err)
 	}
 }

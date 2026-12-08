@@ -154,6 +154,12 @@ export interface AuthEvent {
 	created_at: string;
 }
 
+export interface Artifact {
+	path: string;
+	size: number;
+	sha256: string;
+}
+
 export interface Release {
 	environment?: string;
 	pinned?: boolean;
@@ -167,7 +173,7 @@ export interface Release {
 	status: string;
 	created_at: string;
 	finished_at: string | null;
-	artifacts: { path: string; sha256: string; size: number }[];
+	artifacts: Artifact[];
 	targets: { host: string; deploy_path: string; service_name: string; status: string }[];
 }
 

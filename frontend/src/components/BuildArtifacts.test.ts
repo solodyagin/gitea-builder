@@ -28,8 +28,8 @@ describe('build artifact downloads', () => {
 		vi.mocked(http.get).mockResolvedValue({
 			data: {
 				items: [
-					{ path: 'nested/данные.txt', size: 5 },
-					{ path: 'empty', size: 0 },
+					{ path: 'nested/данные.txt', size: 5, sha256: 'a'.repeat(64) },
+					{ path: 'empty', size: 0, sha256: 'b'.repeat(64) },
 				],
 			},
 		});
@@ -49,9 +49,10 @@ describe('build artifact downloads', () => {
 		expect(rows).toHaveLength(2);
 		expect(rows[0]!.text()).toContain('nested/данные.txt');
 		expect(rows[0]!.text()).toContain('5 Б');
+		expect(rows[0]!.text()).toContain('a'.repeat(64));
 		expect(rows[1]!.text()).toContain('empty');
 		expect(rows[1]!.text()).toContain('0 Б');
-		expect(view.findAll('th').map((header) => header.text())).toEqual(['Файл', 'Размер', '']);
+		expect(view.findAll('th').map((header) => header.text())).toEqual(['Файл', 'Размер', 'SHA-256', '']);
 		expect(rows[0]!.find('.artifact-file svg[data-icon="file"]').exists()).toBe(true);
 		expect(rows[0]!.find('button svg[data-icon="download"]').exists()).toBe(true);
 		expect(view.get('button').find('svg[data-icon="download"]').exists()).toBe(true);

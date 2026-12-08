@@ -78,14 +78,24 @@ func (docker *Docker) deployRelease(ctx context.Context, build storage.Build, pr
 	}
 	defer unlock()
 	fmt.Fprintln(stdout, "Deployment destinations acquired")
-	artifacts, err := storage.ArtifactManifest(dir)
-	if err != nil {
-		return err
-	}
+	artifactBuildID := build.ID
 	if source != nil {
+		artifactBuildID = source.ArtifactBuildID
 		if err := storage.VerifyArtifacts(dir, source.Artifacts); err != nil {
 			return err
 		}
+	}
+	artifacts, err := storage.BuildArtifacts(ctx, docker.DB, artifactBuildID, func() ([]storage.Artifact, error) {
+		if source != nil {
+			return source.Artifacts, nil
+		}
+		return storage.ArtifactManifestContext(ctx, dir)
+	})
+	if err != nil {
+		return err
+	}
+	if source != nil && !reflect.DeepEqual(artifacts, source.Artifacts) {
+		return errors.New("source release does not match build manifest")
 	}
 	if err := storage.ValidateReleaseArtifacts(artifacts, targets); err != nil {
 		return err
@@ -93,10 +103,6 @@ func (docker *Docker) deployRelease(ctx context.Context, build storage.Build, pr
 	var current storage.Build
 	if err := docker.DB.First(&current, build.ID).Error; err != nil {
 		return err
-	}
-	artifactBuildID := build.ID
-	if source != nil {
-		artifactBuildID = source.ArtifactBuildID
 	}
 	release := storage.Release{Environment: build.Environment, ProjectID: build.ProjectID, BuildID: build.ID, ArtifactBuildID: artifactBuildID, SourceReleaseID: build.SourceReleaseID, CommitSHA: current.CommitSHA, Status: "deploying", Artifacts: artifacts, Targets: releaseDestinations(targets)}
 	if err := docker.DB.Create(&release).Error; err != nil {

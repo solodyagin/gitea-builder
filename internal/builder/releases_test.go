@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -109,6 +110,10 @@ func TestReleaseRollbackSkipsDockerBuildAndVerifiesDestinations(t *testing.T) {
 	if release.Status != "success" || release.Targets[0].Status != "success" || len(release.Artifacts) != 1 {
 		t.Fatal(release)
 	}
+	var manifest storage.BuildArtifactManifest
+	if err := db.First(&manifest, "build_id = ?", build.ID).Error; err != nil || !reflect.DeepEqual(manifest.Artifacts, release.Artifacts) {
+		t.Fatal("release did not use build manifest", manifest, err)
+	}
 	project.PreStartCommand = "current prepare"
 	rollback := storage.Build{ProjectID: project.ID, Project: project, Ref: "main", CommitSHA: build.CommitSHA, Status: "running", Priority: "normal", SourceReleaseID: &release.ID}
 	if err := db.Omit("Project").Create(&rollback).Error; err != nil {
@@ -129,6 +134,10 @@ func TestReleaseRollbackSkipsDockerBuildAndVerifiesDestinations(t *testing.T) {
 	}
 	if deployed.ArtifactBuildID != build.ID || deployed.SourceReleaseID == nil || *deployed.SourceReleaseID != release.ID {
 		t.Fatal(deployed)
+	}
+	var manifestCount int64
+	if err := db.Model(&storage.BuildArtifactManifest{}).Count(&manifestCount).Error; err != nil || manifestCount != 1 {
+		t.Fatal("rollback duplicated source manifest", manifestCount, err)
 	}
 	var skipped int64
 	db.Model(&storage.Step{}).Where("build_id = ? AND status = ?", rollback.ID, "skipped").Count(&skipped)

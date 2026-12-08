@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -49,10 +50,17 @@ func TestArtifactDownloads(t *testing.T) {
 	base := fmt.Sprintf("/api/builds/%d/artifacts", build.ID)
 	response := req(handler, "GET", base, token, "")
 	var listing struct {
-		Items []buildArtifact `json:"items"`
+		Items []storage.Artifact `json:"items"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &listing); err != nil || response.Code != 200 || len(listing.Items) != 3 {
 		t.Fatal(response.Code, response.Body.String(), err)
+	}
+	expectedHashes := map[string]string{"app": "binary\x00data", "nested/данные.txt": "hello", "empty": ""}
+	for _, item := range listing.Items {
+		contents, exists := expectedHashes[item.Path]
+		if !exists || item.SHA256 != fmt.Sprintf("%x", sha256.Sum256([]byte(contents))) {
+			t.Fatalf("unexpected artifact checksum: %+v", item)
+		}
 	}
 	for name, expected := range map[string]string{"app": "binary\x00data", "nested/данные.txt": "hello", "empty": ""} {
 		response = req(handler, "GET", base+"/download?path="+url.QueryEscape(name), token, "")
@@ -165,6 +173,11 @@ func TestArtifactSources(t *testing.T) {
 		}
 		base := fmt.Sprintf("/api/builds/%d/artifacts", build.ID)
 		if response := req(handler, "GET", base+"/download?path=app", token, ""); response.Code != 200 || response.Body.String() != "binary\x00data" {
+			t.Fatal(response.Code, response.Body.String())
+		}
+		response := req(handler, "GET", base, token, "")
+		expected := fmt.Sprintf("%x", sha256.Sum256([]byte("binary\x00data")))
+		if response.Code != 200 || !strings.Contains(response.Body.String(), expected) {
 			t.Fatal(response.Code, response.Body.String())
 		}
 		api.DB.Model(&source).Update("artifacts_expired_at", time.Now())
@@ -384,5 +397,33 @@ func TestArtifactLimitsAndRootLinks(t *testing.T) {
 	}
 	if result := req(handler, "GET", base+"/archive", token, ""); result.Code != 409 {
 		t.Fatal(result.Code)
+	}
+}
+
+func TestArtifactListUsesPersistedBaseline(t *testing.T) {
+	api, handler, build, token, dir := artifactFixture(t)
+	base := fmt.Sprintf("/api/builds/%d/artifacts", build.ID)
+	first := req(handler, "GET", base, token, "")
+	if first.Code != 200 {
+		t.Fatal(first.Code, first.Body.String())
+	}
+	var manifest storage.BuildArtifactManifest
+	if err := api.DB.First(&manifest, "build_id = ?", build.ID).Error; err != nil || len(manifest.Artifacts) != 3 {
+		t.Fatal(manifest, err)
+	}
+	// Повторный запрос возвращает исходные суммы даже после замены содержимого файла того же размера.
+	if err := os.WriteFile(filepath.Join(dir, "app"), []byte("changed!!!!"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	repeated := req(handler, "GET", base, token, "")
+	if repeated.Code != 200 || repeated.Body.String() != first.Body.String() {
+		t.Fatal(repeated.Code, repeated.Body.String())
+	}
+	if err := storage.VerifyArtifacts(dir, manifest.Artifacts); err == nil {
+		t.Fatal("integrity check reused cached checksums")
+	}
+	api.DB.Model(&build).Update("artifacts_expired_at", time.Now())
+	if response := req(handler, "GET", base, token, ""); response.Code != 410 {
+		t.Fatal("cached manifest bypassed expiration", response.Code)
 	}
 }

@@ -313,6 +313,17 @@ func extractArtifacts(reader io.Reader, dir, glob string, executableOnly bool) e
 	return nil
 }
 
+// collectArtifacts сохраняет единый манифест после извлечения файлов для SSH, S3 и сборок без деплоя.
+func (docker *Docker) collectArtifacts(ctx context.Context, buildID uint, reader io.Reader, dir, glob string, executableOnly bool) error {
+	if err := extractArtifacts(reader, dir, glob, executableOnly); err != nil {
+		return err
+	}
+	_, err := storage.BuildArtifacts(ctx, docker.DB, buildID, func() ([]storage.Artifact, error) {
+		return storage.ArtifactManifestContext(ctx, dir)
+	})
+	return err
+}
+
 // Run выполняет шаги сборки и деплоя, сохраняя статусы и освобождая Docker-ресурсы.
 func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 	volumeName := "gb-" + itoa(build.ID) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -476,7 +487,7 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 					return operationErr
 				}
 				defer response.Content.Close()
-				return extractArtifacts(response.Content, artifactDir, project.ArtifactGlob, project.S3Target == nil)
+				return docker.collectArtifacts(ctx, build.ID, response.Content, artifactDir, project.ArtifactGlob, project.S3Target == nil)
 			case "stop_service", "start_service", "healthcheck":
 				if len(targets) > 0 {
 					stepLog.Line("stdout", "Service lifecycle and HAProxy checks run sequentially in deploy")

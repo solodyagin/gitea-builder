@@ -16,6 +16,7 @@
 
 	// --- Components ---
 	import AppIcon from '@/components/AppIcon.vue';
+	import ReleaseArtifacts from '@/components/ReleaseArtifacts.vue';
 
 	// Composables
 	const router = useRouter();
@@ -149,14 +150,7 @@
 					{{ target.host }}:{{ target.deploy_path }} · {{ target.service_name }} — {{ labels[target.status] || target.status }}
 				</li>
 			</ul>
-			<details>
-				<summary>Артефакты и SHA-256</summary>
-				<ul>
-					<li v-for="artifact in release.artifacts" :key="artifact.path">
-						{{ artifact.path }} · {{ artifact.size }} байт · <code>{{ artifact.sha256 }}</code>
-					</li>
-				</ul>
-			</details>
+			<ReleaseArtifacts :release="release" />
 			<ElTooltip
 				v-if="auth.canManage(project) && release.status === 'success' && !release.artifacts_expired_at"
 				:content="release.pinned ? 'Снять закрепление' : 'Закрепить релиз'"

@@ -3,12 +3,21 @@
 	import axios from 'axios';
 	import { http, errorText } from '@/api';
 	import { terminal } from '@/types';
+	import type { Artifact } from '@/types';
+	import { useArtifactDownload } from '@/composables/artifactDownload';
 	import AppIcon from '@/components/AppIcon.vue';
 
 	const props = defineProps<{ buildId: number; status: string; expiredAt?: string | null }>();
-	const items = ref<{ path: string; size: number }[]>([]);
+	const items = ref<Artifact[]>([]);
 	const loading = ref(false);
-	const downloading = ref(false);
+	const {
+		downloading,
+		error: downloadError,
+		download,
+	} = useArtifactDownload(
+		() => props.buildId,
+		() => [props.buildId, props.status, props.expiredAt]
+	);
 	const error = ref('');
 	const unavailable = ref('');
 	let generation = 0;
@@ -30,7 +39,6 @@
 	async function load() {
 		const current = ++generation;
 		controller?.abort();
-		downloading.value = false;
 		items.value = [];
 		error.value = '';
 		unavailable.value = '';
@@ -45,7 +53,8 @@
 		}
 		loading.value = true;
 		try {
-			const { data } = await http.get(`/builds/${props.buildId}/artifacts`);
+			controller = new AbortController();
+			const { data } = await http.get<{ items: Artifact[] }>(`/builds/${props.buildId}/artifacts`, { signal: controller.signal });
 			if (current === generation) items.value = data.items;
 		} catch (cause) {
 			if (current !== generation) return;
@@ -54,47 +63,6 @@
 			else error.value = errorText(cause);
 		} finally {
 			if (current === generation) loading.value = false;
-		}
-	}
-
-	/** Скачивает файл или ZIP с авторизацией, освобождая URL и декодируя ошибки из Blob. */
-	async function download(path?: string) {
-		if (downloading.value) return;
-		const current = generation;
-		const buildId = props.buildId;
-		controller = new AbortController();
-		downloading.value = true;
-		error.value = '';
-		try {
-			const { data } = await http.get(`/builds/${buildId}/artifacts/${path === undefined ? 'archive' : 'download'}`, {
-				params: path === undefined ? undefined : { path },
-				responseType: 'blob',
-				signal: controller.signal,
-			});
-			if (current !== generation) return;
-			const url = URL.createObjectURL(data);
-			try {
-				const anchor = document.createElement('a');
-				anchor.href = url;
-				anchor.download = path?.split('/').at(-1) ?? `build-${buildId}-artifacts.zip`;
-				document.body.append(anchor);
-				anchor.click();
-				anchor.remove();
-			} finally {
-				URL.revokeObjectURL(url);
-			}
-		} catch (cause) {
-			let message = errorText(cause);
-			if (axios.isAxiosError(cause) && cause.response?.data instanceof Blob) {
-				try {
-					message = JSON.parse(await cause.response.data.text()).error || message;
-				} catch {
-					/* Невалидный JSON сохраняет исходное сообщение HTTP-клиента. */
-				}
-			}
-			if (current === generation && !axios.isCancel(cause)) error.value = message;
-		} finally {
-			if (current === generation) downloading.value = false;
 		}
 	}
 
@@ -110,7 +78,7 @@
 		<h2>Артефакты</h2>
 		<p v-if="loading" class="muted">Загрузка артефактов…</p>
 		<p v-else-if="unavailable" class="muted">{{ unavailable }}</p>
-		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
+		<ElAlert v-if="error || downloadError" :title="error || downloadError" type="error" :closable="false" />
 		<template v-if="items.length">
 			<ElTooltip content="Скачать всё ZIP" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 				><ElButton :loading="downloading" :disabled="downloading" @click="download()"><AppIcon name="download" /> Скачать всё ZIP</ElButton></ElTooltip
@@ -126,6 +94,11 @@
 				<ElTableColumn label="Размер" width="140">
 					<template #default="{ row }"
 						><span class="artifact-size">{{ formatSize(row.size) }}</span></template
+					>
+				</ElTableColumn>
+				<ElTableColumn label="SHA-256" min-width="200">
+					<template #default="{ row }"
+						><code class="artifact-checksum">{{ row.sha256 }}</code></template
 					>
 				</ElTableColumn>
 				<ElTableColumn label="" width="80" align="right">
@@ -149,6 +122,10 @@
 
 		.artifacts-table {
 			margin-top: 1rem;
+		}
+
+		.artifact-checksum {
+			overflow-wrap: anywhere;
 		}
 
 		.artifact-size {

@@ -286,7 +286,14 @@ func (serverAPI *API) buildArtifacts(requestContext *gin.Context) {
 			return
 		}
 		if !download {
-			requestContext.JSON(200, gin.H{"items": items})
+			manifest, err := storage.BuildArtifacts(requestContext.Request.Context(), serverAPI.DB, sourceID, func() ([]storage.Artifact, error) {
+				return storage.ArtifactManifestAt(requestContext.Request.Context(), root)
+			})
+			if err != nil {
+				artifactError(requestContext, err)
+				return
+			}
+			requestContext.JSON(200, gin.H{"items": manifest})
 			return
 		}
 		temporary, err = prepareArtifactDownload(requestContext.Request.Context(), root, items, filename, archive)

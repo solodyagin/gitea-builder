@@ -58,6 +58,7 @@ declare module 'vue' {
     PageLayout: typeof import('./src/components/PageLayout.vue')['default']
     ProjectIcon: typeof import('./src/components/ProjectIcon.vue')['default']
     ProjectIconEditor: typeof import('./src/components/ProjectIconEditor.vue')['default']
+    ReleaseArtifacts: typeof import('./src/components/ReleaseArtifacts.vue')['default']
     ReleaseHistory: typeof import('./src/components/ReleaseHistory.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
