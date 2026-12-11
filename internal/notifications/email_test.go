@@ -195,89 +195,184 @@ func TestEmailTLSAndAuthentication(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(certificateServer.Certificate())
 	for _, mode := range []string{"starttls", "tls"} {
-		for _, trusted := range []bool{true, false} {
-			t.Run(fmt.Sprintf("%s/trusted=%t", mode, trusted), func(t *testing.T) {
-				listener, err := net.Listen("tcp", "127.0.0.1:0")
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer listener.Close()
-				received := make(chan smtpReceipt, 1)
-				go func() {
-					connection, err := listener.Accept()
+		for _, scenario := range []struct {
+			name, mechanisms, expectedAuth    string
+			untrusted, reject, extraChallenge bool
+		}{
+			{name: "plain", mechanisms: "PLAIN", expectedAuth: "PLAIN"},
+			{name: "login", mechanisms: "LOGIN", expectedAuth: "LOGIN"},
+			{name: "prefer_plain", mechanisms: "LOGIN PLAIN", expectedAuth: "PLAIN"},
+			{name: "unsupported", mechanisms: "CRAM-MD5"},
+			{name: "no_auth"},
+			{name: "rejected_plain", mechanisms: "PLAIN LOGIN", expectedAuth: "PLAIN", reject: true},
+			{name: "rejected_login", mechanisms: "LOGIN", expectedAuth: "LOGIN", reject: true},
+			{name: "extra_challenge", mechanisms: "LOGIN", expectedAuth: "LOGIN", extraChallenge: true},
+			{name: "untrusted_plain", mechanisms: "PLAIN", untrusted: true},
+			{name: "untrusted_login", mechanisms: "LOGIN", untrusted: true},
+		} {
+			for _, verification := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/verification=%t", mode, scenario.name, verification), func(t *testing.T) {
+					listener, err := net.Listen("tcp", "127.0.0.1:0")
 					if err != nil {
-						return
+						t.Fatal(err)
 					}
-					defer connection.Close()
-					_ = connection.SetDeadline(time.Now().Add(3 * time.Second))
-					secure := false
-					serverTLS := certificateServer.TLS.Clone()
-					if mode == "tls" {
-						secured := tls.Server(connection, serverTLS)
-						if err := secured.Handshake(); err != nil {
-							received <- smtpReceipt{}
-							return
-						}
-						connection = secured
-						secure = true
-					}
-					reader := textproto.NewReader(bufio.NewReader(connection))
-					_, _ = io.WriteString(connection, "220 fixture ESMTP\r\n")
-					receipt := smtpReceipt{}
-					defer func() { received <- receipt }()
-					for {
-						line, err := reader.ReadLine()
+					defer listener.Close()
+					received := make(chan smtpReceipt, 1)
+					go func() {
+						receipt := smtpReceipt{}
+						defer func() { received <- receipt }()
+						connection, err := listener.Accept()
 						if err != nil {
 							return
 						}
-						receipt.commands = append(receipt.commands, line)
-						switch {
-						case strings.HasPrefix(line, "EHLO"):
-							_, _ = io.WriteString(connection, "250-fixture\r\n250-STARTTLS\r\n250 AUTH PLAIN\r\n")
-						case line == "STARTTLS":
-							_, _ = io.WriteString(connection, "220 begin TLS\r\n")
+						defer connection.Close()
+						_ = connection.SetDeadline(time.Now().Add(3 * time.Second))
+						secure := false
+						serverTLS := certificateServer.TLS.Clone()
+						if mode == "tls" {
 							secured := tls.Server(connection, serverTLS)
 							if err := secured.Handshake(); err != nil {
 								return
 							}
 							connection = secured
-							reader = textproto.NewReader(bufio.NewReader(connection))
 							secure = true
-						case strings.HasPrefix(line, "AUTH PLAIN "):
-							expected := base64.StdEncoding.EncodeToString([]byte("\x00builder\x00smtp-password"))
-							if !secure || strings.TrimPrefix(line, "AUTH PLAIN ") != expected {
-								t.Error("invalid or unprotected SMTP authentication")
+						}
+						reader := textproto.NewReader(bufio.NewReader(connection))
+						_, _ = io.WriteString(connection, "220 fixture ESMTP\r\n")
+						loginStep := 0
+						authenticated := false
+						for {
+							line, err := reader.ReadLine()
+							if err != nil {
 								return
 							}
-							_, _ = io.WriteString(connection, "235 authenticated\r\n")
-						case line == "DATA":
-							_, _ = io.WriteString(connection, "354 send message\r\n")
-							data, _ := reader.ReadDotBytes()
-							receipt.message = string(data)
-							_, _ = io.WriteString(connection, "250 accepted\r\n")
-						case line == "QUIT":
-							_, _ = io.WriteString(connection, "221 bye\r\n")
-							return
-						default:
-							_, _ = io.WriteString(connection, "250 OK\r\n")
+							receipt.commands = append(receipt.commands, line)
+							switch {
+							case strings.HasPrefix(line, "EHLO"):
+								// До STARTTLS объявляем другой набор, чтобы проверить повторное чтение AUTH.
+								mechanisms := "CRAM-MD5"
+								if secure {
+									mechanisms = scenario.mechanisms
+								}
+								extensions := "250-fixture\r\n250-STARTTLS\r\n"
+								if mechanisms != "" {
+									extensions += "250-AUTH " + mechanisms + "\r\n"
+								}
+								_, _ = io.WriteString(connection, extensions+"250 OK\r\n")
+							case line == "STARTTLS":
+								_, _ = io.WriteString(connection, "220 begin TLS\r\n")
+								secured := tls.Server(connection, serverTLS)
+								if err := secured.Handshake(); err != nil {
+									return
+								}
+								connection = secured
+								reader = textproto.NewReader(bufio.NewReader(connection))
+								secure = true
+							case line == "*":
+								loginStep = 0
+								_, _ = io.WriteString(connection, "501 cancelled\r\n")
+							case loginStep > 0:
+								expected := "builder"
+								if loginStep == 2 {
+									expected = "smtp-password"
+								}
+								if !secure || line != base64.StdEncoding.EncodeToString([]byte(expected)) {
+									t.Error("invalid or unprotected LOGIN credentials")
+									return
+								}
+								if loginStep == 1 {
+									loginStep++
+									_, _ = io.WriteString(connection, "334 UGFzc3dvcmQ6\r\n")
+								} else {
+									loginStep = 0
+									switch {
+									case scenario.reject:
+										_, _ = io.WriteString(connection, "535 fixture-private-response\r\n")
+									case scenario.extraChallenge:
+										_, _ = io.WriteString(connection, "334 RXh0cmE6\r\n")
+									default:
+										authenticated = true
+										_, _ = io.WriteString(connection, "235 authenticated\r\n")
+									}
+								}
+							case line == "AUTH LOGIN":
+								if !secure {
+									t.Error("LOGIN without TLS")
+									return
+								}
+								loginStep = 1
+								_, _ = io.WriteString(connection, "334 VXNlcm5hbWU6\r\n")
+							case strings.HasPrefix(line, "AUTH PLAIN "):
+								expected := base64.StdEncoding.EncodeToString([]byte("\x00builder\x00smtp-password"))
+								if !secure || strings.TrimPrefix(line, "AUTH PLAIN ") != expected {
+									t.Error("invalid or unprotected PLAIN authentication")
+									return
+								}
+								if scenario.reject {
+									_, _ = io.WriteString(connection, "535 fixture-private-response\r\n")
+								} else {
+									authenticated = true
+									_, _ = io.WriteString(connection, "235 authenticated\r\n")
+								}
+							case line == "DATA":
+								if !authenticated {
+									t.Error("message sent without authentication")
+									return
+								}
+								_, _ = io.WriteString(connection, "354 send message\r\n")
+								data, _ := reader.ReadDotBytes()
+								receipt.message = string(data)
+								_, _ = io.WriteString(connection, "250 accepted\r\n")
+							case line == "QUIT":
+								_, _ = io.WriteString(connection, "221 bye\r\n")
+								return
+							default:
+								_, _ = io.WriteString(connection, "250 OK\r\n")
+							}
+						}
+					}()
+					worker := New(nil, config.Notifications{Enabled: true, BuilderURL: "https://builder.example", SMTP: config.NotificationSMTP{Address: listener.Addr().String(), TLS: mode, From: "builder@example.com", Username: "builder", Password: "smtp-password"}})
+					defer worker.client.CloseIdleConnections()
+					if !scenario.untrusted {
+						worker.smtpTLSConfig.RootCAs = roots
+					}
+					failed := false
+					if verification {
+						err := worker.SendVerification(context.Background(), "recipient@example.com", "test-token")
+						failed = err != nil
+						if err != nil && err.Error() != "email delivery unavailable" {
+							t.Fatal("unsafe verification error", err)
+						}
+					} else {
+						_, kind := worker.sendEmail(context.Background(), config.NotificationChannel{To: []string{"recipient@example.com"}}, storage.NotificationDelivery{Payload: `{"event":"notification.test"}`})
+						failed = kind != ""
+						if failed && kind != "smtp_error" {
+							t.Fatal("unexpected transport category", kind)
 						}
 					}
-				}()
-				worker := New(nil, config.Notifications{SMTP: config.NotificationSMTP{Address: listener.Addr().String(), TLS: mode, From: "builder@example.com", Username: "builder", Password: "smtp-password"}})
-				defer worker.client.CloseIdleConnections()
-				if trusted {
-					worker.smtpTLSConfig.RootCAs = roots
-				}
-				_, kind := worker.sendEmail(context.Background(), config.NotificationChannel{To: []string{"recipient@example.com"}}, storage.NotificationDelivery{Payload: `{"event":"notification.test"}`})
-				receipt := <-received
-				if trusted {
-					if kind != "" || receipt.message == "" || !strings.Contains(strings.Join(receipt.commands, "\n"), "AUTH PLAIN ") {
-						t.Fatal("secure authenticated delivery failed", kind)
+					receipt := <-received
+					wantFailure := scenario.untrusted || scenario.reject || scenario.extraChallenge || scenario.expectedAuth == ""
+					if failed != wantFailure || (receipt.message == "") != wantFailure {
+						t.Fatal("unexpected delivery result", failed)
 					}
-				} else if kind != "smtp_error" || receipt.message != "" || strings.Contains(strings.Join(receipt.commands, "\n"), "AUTH PLAIN ") {
-					t.Fatal("untrusted certificate accepted or credentials exposed", kind)
-				}
-			})
+					authCount := 0
+					for _, command := range receipt.commands {
+						if strings.HasPrefix(command, "AUTH ") {
+							authCount++
+							if !strings.HasPrefix(command, "AUTH "+scenario.expectedAuth) {
+								t.Fatal("wrong authentication mechanism")
+							}
+						}
+					}
+					wantAuthCount := 1
+					if scenario.untrusted || scenario.expectedAuth == "" {
+						wantAuthCount = 0
+					}
+					if authCount != wantAuthCount {
+						t.Fatal("unexpected authentication attempts", authCount)
+					}
+				})
+			}
 		}
 	}
 }

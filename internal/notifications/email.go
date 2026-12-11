@@ -70,7 +70,7 @@ func (worker *Worker) sendSMTP(ctx context.Context, recipients []string, message
 		if settings.TLS == "none" {
 			return 0, "configuration_error"
 		}
-		if err := client.Auth(smtp.PlainAuth("", settings.Username, settings.Password, host)); err != nil {
+		if err := client.Auth(&smtpPasswordAuth{host: host, username: settings.Username, password: settings.Password}); err != nil {
 			return 0, "smtp_error"
 		}
 	}
