@@ -286,10 +286,12 @@ describe('project routes and form', () => {
 
 	it('discards Git drafts and applies replacement or removal only to the project form', async () => {
 		project.git_credentials_configured = true;
+		project.allow_git_credentials_in_build = true;
 		await openProject();
 		await clickButton('Изменить Git credentials');
 		await wrapper.get('input[autocomplete="new-password"]').setValue('discarded');
 		await clickButton('Отмена');
+		expect((wrapper.get('input[name="allow_git_credentials_in_build"]').element as HTMLInputElement).checked).toBe(true);
 		await clickButton('Изменить Git credentials');
 		expect((wrapper.get('input[autocomplete="new-password"]').element as HTMLInputElement).value).toBe('');
 		await wrapper.get('input[autocomplete="off"]').setValue('replacement');
@@ -303,7 +305,26 @@ describe('project routes and form', () => {
 		await clickButton('Применить');
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
-		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ clear_git_credentials: true, git_username: '', git_token: '' }), expect.anything());
+		expect(http.patch).toHaveBeenCalledWith(
+			'/projects/7',
+			expect.objectContaining({ clear_git_credentials: true, git_username: '', git_token: '', allow_git_credentials_in_build: false }),
+			expect.anything()
+		);
+	});
+
+	it('keeps build authorization opt-in and saves it without returning Git secrets', async () => {
+		await openProject();
+		const authorization = wrapper.get('input[name="allow_git_credentials_in_build"]');
+		expect((authorization.element as HTMLInputElement).checked).toBe(false);
+		expect((authorization.element as HTMLInputElement).disabled).toBe(true);
+		expect(wrapper.text()).toContain('Команды сборки смогут прочитать токен');
+		await wrapper.get('input[name="git_username"]').setValue('build-user');
+		await wrapper.get('input[name="git_token"]').setValue('build-token');
+		expect((authorization.element as HTMLInputElement).disabled).toBe(false);
+		await authorization.setValue(true);
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ allow_git_credentials_in_build: true }), expect.anything());
 	});
 
 	it('saves another server selected after clearing', async () => {

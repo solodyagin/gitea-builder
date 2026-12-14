@@ -69,6 +69,7 @@ export interface Project extends DeployCommands {
 	icon: string;
 	environments?: Environments | null;
 	git_credentials_configured?: boolean;
+	allow_git_credentials_in_build?: boolean;
 	health_check?: HealthCheck | null;
 	auto_rollback?: boolean;
 	ignore_haproxy_errors?: boolean;

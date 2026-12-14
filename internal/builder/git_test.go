@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cgi"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -106,9 +108,15 @@ func TestCheckoutDoesNotExposeCredentialErrors(t *testing.T) {
 	if err := docker.checkout(ctx, "container", "git fetch", project, stepLog); !errors.Is(err, context.Canceled) {
 		t.Fatal("checkout lost cancellation", err)
 	}
+	if err := docker.installGitCredentials(ctx, "container", project); !errors.Is(err, context.Canceled) {
+		t.Fatal("credential installation lost cancellation", err)
+	}
 	project.GitCredentials = "invalid-ciphertext"
 	if err := docker.checkout(context.Background(), "container", "git fetch", project, stepLog); err == nil || strings.Contains(err.Error(), token) {
 		t.Fatal("invalid credentials accepted or disclosed")
+	}
+	if err := docker.installGitCredentials(context.Background(), "container", project); err == nil || strings.Contains(err.Error(), token) {
+		t.Fatal("invalid build credentials accepted or disclosed")
 	}
 }
 
@@ -248,17 +256,34 @@ func TestGitCAArchive(t *testing.T) {
 }
 
 func TestGitCheckoutWithCustomCA(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
 		t.Skip("git unavailable")
 	}
 	directory := t.TempDir()
 	repository := filepath.Join(directory, "repository.git")
-	for _, arguments := range [][]string{{"init", "--bare", repository}, {"-C", repository, "update-server-info"}} {
+	for _, arguments := range [][]string{{"init", "--bare", repository}, {"-C", repository, "config", "http.receivepack", "true"}} {
 		if output, err := exec.Command("git", arguments...).CombinedOutput(); err != nil {
 			t.Fatalf("prepare repository: %s: %v", output, err)
 		}
 	}
-	server := httptest.NewTLSServer(http.FileServer(http.Dir(directory)))
+	backend := &cgi.Handler{
+		Path: gitPath,
+		Args: []string{"http-backend"},
+		Env:  []string{"GIT_PROJECT_ROOT=" + directory, "GIT_HTTP_EXPORT_ALL=1"},
+	}
+	var requireAuth atomic.Bool
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if requireAuth.Load() {
+			username, token, _ := request.BasicAuth()
+			if username != "push-user" || token != "push-test-token" {
+				writer.Header().Set("WWW-Authenticate", `Basic realm="Git"`)
+				writer.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+		}
+		backend.ServeHTTP(writer, request)
+	}))
 	defer server.Close()
 	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
 	if err := os.WriteFile(filepath.Join(directory, "gb-git-ca.pem"), certificate, 0o600); err != nil {
@@ -276,9 +301,74 @@ func TestGitCheckoutWithCustomCA(t *testing.T) {
 	if err := exec.Command("/bin/sh", "-ec", command).Run(); err == nil {
 		t.Fatal("untrusted server accepted")
 	}
-	prefix := strings.ReplaceAll(gitTLSCommand, "/tmp/", directory+"/")
+	prefix := strings.ReplaceAll(gitCABundleCommand+"; "+gitTLSCommand, "/tmp/", directory+"/")
 	if output, err := exec.Command("/bin/sh", "-ec", prefix+command).CombinedOutput(); err != nil {
 		t.Fatalf("custom CA checkout failed: %s: %v", output, err)
+	}
+	// Push запускается отдельным процессом с окружением рабочего контейнера.
+	// Сертификаты сервера не устанавливаются в системное хранилище клиента.
+	source := t.TempDir()
+	for _, arguments := range [][]string{
+		{"init", source},
+		{"-C", source, "-c", "user.name=Builder", "-c", "user.email=builder@example.org", "commit", "--allow-empty", "-m", "release"},
+		{"-C", source, "tag", "v1"},
+	} {
+		if output, err := exec.Command("git", arguments...).CombinedOutput(); err != nil {
+			t.Fatalf("prepare release: %s: %v", output, err)
+		}
+	}
+	pushArgs := []string{"-C", source, "push", server.URL + "/repository.git", "--tags"}
+	if err := exec.Command("git", pushArgs...).Run(); err == nil {
+		t.Fatal("push accepted an untrusted server")
+	}
+	push := exec.Command("git", pushArgs...)
+	push.Env = append(os.Environ(), strings.ReplaceAll(gitCAEnvironment, "/tmp/", directory+"/"))
+	if output, err := push.CombinedOutput(); err != nil {
+		t.Fatalf("custom CA push failed: %s: %v", output, err)
+	}
+	requireAuth.Store(true)
+	// Без helper даже доверенный сервер не получает авторизацию.
+	unauthorized := exec.Command("git", pushArgs...)
+	unauthorized.Env = append(push.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=/bin/false")
+	if err := unauthorized.Run(); err == nil {
+		t.Fatal("push without credentials accepted")
+	}
+	credentials := storage.GitCredentials{RepositoryURL: server.URL + "/repository.git", Username: "push-user", Token: "push-test-token"}
+	archive, err := gitCredentialArchive(credentials)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extract := exec.Command("tar", "-x", "-f", "-", "-C", directory)
+	extract.Stdin = bytes.NewReader(archive)
+	if output, err := extract.CombinedOutput(); err != nil {
+		t.Fatalf("install helper: %s: %v", output, err)
+	}
+	helper := strings.ReplaceAll(gitCredentialHelper, "/tmp/gb-git", deployer.Quote(filepath.Join(directory, "gb-git")))
+	if err := os.WriteFile(filepath.Join(directory, "gb-git", "helper"), []byte(helper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	environment := append(push.Environ(), "GIT_TERMINAL_PROMPT=0")
+	for _, variable := range gitCredentialEnvironment() {
+		environment = append(environment, strings.ReplaceAll(variable, "/tmp/gb-git", filepath.Join(directory, "gb-git")))
+	}
+	if output, err := exec.Command("git", "-C", source, "tag", "v2").CombinedOutput(); err != nil {
+		t.Fatalf("new release tag: %s: %v", output, err)
+	}
+	authorized := exec.Command("git", pushArgs...)
+	authorized.Env = environment
+	if output, err := authorized.CombinedOutput(); err != nil {
+		t.Fatalf("authorized push with CA failed: %s: %v", output, err)
+	}
+	mismatch := exec.Command("git", "-C", source, "push", server.URL+"/other.git", "--tags")
+	mismatch.Env = environment
+	if err := mismatch.Run(); err == nil {
+		t.Fatal("helper authorized a different repository")
+	}
+	if output, err := exec.Command("git", "-C", repository, "rev-parse", "refs/tags/v2").CombinedOutput(); err != nil {
+		t.Fatalf("authenticated release tag was not pushed: %s: %v", output, err)
+	}
+	if output, err := exec.Command("git", "-C", repository, "rev-parse", "refs/tags/v1").CombinedOutput(); err != nil {
+		t.Fatalf("release tag was not pushed: %s: %v", output, err)
 	}
 	wrongHost := strings.Replace(server.URL, "127.0.0.1", "localhost", 1)
 	if err := exec.Command("/bin/sh", "-ec", prefix+"git ls-remote "+deployer.Quote(wrongHost+"/repository.git")).Run(); err == nil {

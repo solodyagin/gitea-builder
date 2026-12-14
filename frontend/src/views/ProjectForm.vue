@@ -68,6 +68,7 @@
 		go_no_sum_db: '',
 		artifact_glob: '*',
 		webhook_secret: '',
+		allow_git_credentials_in_build: false,
 		git_username: '',
 		git_token: '',
 		clear_git_credentials: false,
@@ -105,6 +106,7 @@
 	/** Переносит Git credentials в форму; отправка выполняется при сохранении проекта. */
 	function applyGit() {
 		Object.assign(form.value, gitDraft.value);
+		if (gitDraft.value.clear_git_credentials) form.value.allow_git_credentials_in_build = false;
 		gitDialog.value = false;
 	}
 
@@ -351,16 +353,26 @@
 						<ElRow :gutter="16">
 							<ElCol :xs="24" :sm="12">
 								<ElFormItem label="Git username">
-									<ElInput v-model="form.git_username" autocomplete="off" :disabled="form.clear_git_credentials" />
+									<ElInput v-model="form.git_username" name="git_username" autocomplete="off" :disabled="form.clear_git_credentials" />
 								</ElFormItem>
 							</ElCol>
 							<ElCol :xs="24" :sm="12">
 								<ElFormItem label="Git token / пароль">
-									<ElInput v-model="form.git_token" type="password" show-password autocomplete="new-password" :disabled="form.clear_git_credentials" />
+									<ElInput v-model="form.git_token" name="git_token" type="password" show-password autocomplete="new-password" :disabled="form.clear_git_credentials" />
 								</ElFormItem>
 							</ElCol>
 						</ElRow>
 					</template>
+					<ElFormItem>
+						<ElCheckbox
+							v-model="form.allow_git_credentials_in_build"
+							name="allow_git_credentials_in_build"
+							:disabled="form.clear_git_credentials || !(gitConfigured || (form.git_username && form.git_token))"
+							aria-describedby="git-build-credentials-note"
+							>Разрешить Git-авторизацию в сборке</ElCheckbox
+						>
+					</ElFormItem>
+					<p id="git-build-credentials-note" class="muted">Команды сборки смогут прочитать токен. Для git push нужен токен с правом записи.</p>
 					<ElFormItem label="Целевая ветка">
 						<ElInput v-model="form.target_branch" />
 					</ElFormItem>

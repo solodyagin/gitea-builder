@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net/http"
@@ -120,18 +121,28 @@ func TestDockerMessages(t *testing.T) {
 }
 
 func TestPipelineWithDockerAPI(t *testing.T) {
-	for _, scenario := range []string{"success", "failure", "s3", "private", "private-failure", "missing-image", "branch-with-sha", "branch-without-sha", "cache", "cache-unavailable", "cache-mount-failure", "cache-build-failure"} {
+	for _, scenario := range []string{"success", "failure", "s3", "private", "private-failure", "missing-image", "branch-with-sha", "branch-without-sha", "cache", "cache-unavailable", "cache-mount-failure", "cache-build-failure", "ca", "ca-nonroot", "ca-install-failure", "private-ca", "private-build", "private-build-nonroot", "private-build-install-failure", "private-build-ca"} {
 		failExec := scenario == "failure" || scenario == "private-failure" || scenario == "cache-build-failure"
 		private := strings.HasPrefix(scenario, "private")
 		useS3 := scenario == "s3"
+		buildCredentials := strings.HasPrefix(scenario, "private-build")
+		useCA := scenario == "ca" || strings.HasPrefix(scenario, "ca-") || strings.HasSuffix(scenario, "-ca")
 		t.Run(scenario, func(t *testing.T) {
 			branch := "main"
 			if strings.HasPrefix(scenario, "branch-") {
 				branch = "feature/my-app"
 			}
+			var certificate []byte
+			if useCA {
+				tlsServer := httptest.NewTLSServer(http.NotFoundHandler())
+				certificate = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsServer.Certificate().Raw})
+				tlsServer.Close()
+			}
+			var caInstalled atomic.Int32
 			var removed atomic.Int32
 			var goVolumeRemoved atomic.Bool
 			var credentialsInstalled atomic.Bool
+			var credentialInstallCount atomic.Int32
 			var cacheMounts atomic.Int32
 			var persistentRemoved atomic.Bool
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -169,6 +180,7 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 				case strings.HasSuffix(p, "/containers/create"):
 					var request struct {
 						Image      string
+						User       string
 						Env        []string
 						HostConfig struct {
 							NanoCPUs int64
@@ -197,6 +209,33 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					}
 					if request.Image != "alpine/git:2.47.2" && request.Image != "sha256:prepared" {
 						t.Errorf("unexpected container image: %s", request.Image)
+					}
+					credentialEnvironment := false
+					for _, value := range request.Env {
+						if strings.Contains(value, "private-test-token") || strings.Contains(value, "private-test-user") {
+							t.Error("credentials leaked into container environment")
+						}
+						if value == "GIT_CONFIG_COUNT=4" {
+							credentialEnvironment = true
+						}
+					}
+					if credentialEnvironment != (buildCredentials && request.Image == "sha256:prepared") {
+						t.Errorf("unexpected credential helper environment in %s", request.Image)
+					}
+					caEnvironment := false
+					for _, value := range request.Env {
+						if strings.HasPrefix(value, "GIT_SSL_CAINFO=") {
+							if value != gitCAEnvironment {
+								t.Errorf("unexpected Git CA environment: %s", value)
+							}
+							caEnvironment = true
+						}
+					}
+					if caEnvironment != (useCA && request.Image == "sha256:prepared") {
+						t.Errorf("unexpected Git CA environment for %s: %v", request.Image, request.Env)
+					}
+					if (scenario == "ca-nonroot" || scenario == "private-build-nonroot") && request.Image == "sha256:prepared" && request.User != "1001:1001" {
+						t.Errorf("unexpected build user: %s", request.User)
 					}
 					var branchValues []string
 					var nodeOptionsValues []string
@@ -238,6 +277,20 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					if strings.Contains(string(body), "private-test-token") || strings.Contains(string(body), "private-test-user") {
 						t.Error("credentials leaked in exec command")
 					}
+					if strings.Contains(string(body), "make clean") && buildCredentials {
+						if credentialInstallCount.Load() != 2 || scenario == "private-build-install-failure" {
+							t.Error("build started without installed credentials")
+						}
+					}
+					if strings.Contains(string(body), "make clean") && useCA {
+						if caInstalled.Load() != 2 || scenario == "ca-install-failure" {
+							t.Error("build started without successfully installing CA in both containers")
+						}
+					}
+					if strings.Contains(string(body), "tar -x -f - -C /tmp") && strings.Contains(string(body), "gb-git-ca-bundle.pem") {
+						fmt.Fprint(w, `{"Id":"exec-install-ca"}`)
+						return
+					}
 					if scenario == "cache-build-failure" && strings.Contains(string(body), "make clean") {
 						fmt.Fprint(w, `{"Id":"exec-build"}`)
 						return
@@ -278,10 +331,21 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 								t.Error("credential files readable by other users")
 							}
 						}
+						// Дожидаемся EOF stdin, прежде чем закрывать attach-соединение.
+						// Иначе mock может прервать успешный CloseWrite клиента.
+						io.Copy(io.Discard, rw)
+						if strings.Contains(p, "exec-install-ca") {
+							if len(found) != 1 || found["gb-git-ca.pem"] != string(certificate)+"\n" {
+								t.Error("CA archive does not contain only supplied certificates")
+							}
+							caInstalled.Add(1)
+							return
+						}
 						if found["gb-git/username"] != "private-test-user\n" || found["gb-git/token"] != "private-test-token\n" || found["gb-git/helper"] != gitCredentialHelper {
 							t.Error("credential files incomplete")
 						}
 						credentialsInstalled.Store(true)
+						credentialInstallCount.Add(1)
 						return
 					}
 					msg := []byte("test output\n")
@@ -298,6 +362,12 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					code := 0
 					if failExec && !strings.Contains(p, "exec-install") && (scenario != "cache-build-failure" || strings.Contains(p, "exec-build")) {
 						code = 7
+					}
+					if scenario == "ca-install-failure" && strings.Contains(p, "exec-install-ca") && caInstalled.Load() == 2 {
+						code = 1
+					}
+					if scenario == "private-build-install-failure" && strings.Contains(p, "exec-install") && credentialInstallCount.Load() == 2 {
+						code = 1
 					}
 					fmt.Fprintf(w, `{"ExitCode":%d,"Running":false}`, code)
 				case strings.HasSuffix(p, "/archive"):
@@ -343,8 +413,18 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 			c.Builder.GoNoProxy = "none"
 			c.Builder.GoNoSumDB = "private.example.org/*"
 			c.Builder.ContainerUser = "root"
+			if scenario == "ca-nonroot" || scenario == "private-build-nonroot" {
+				c.Builder.ContainerUser = "1001:1001"
+			}
+			if useCA {
+				c.Builder.GitCAFile = filepath.Join(t.TempDir(), "ca.pem")
+				if err := os.WriteFile(c.Builder.GitCAFile, certificate, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			c.Builder.ArtifactsDir = t.TempDir()
 			c.Logging.Dir = t.TempDir()
+			b.Project.AllowGitCredentialsInBuild = buildCredentials
 			if private {
 				c.SecretKey = bytes.Repeat([]byte{1}, 32)
 				b.Project.GitCredentials, _ = storage.SealGitCredentials(c.SecretKey, b.Project.RepoURL, "private-test-user", "private-test-token")
@@ -378,7 +458,7 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 				t.Fatal(e)
 			}
 			err := d.Run(context.Background(), b)
-			if failExec || scenario == "missing-image" {
+			if failExec || scenario == "missing-image" || scenario == "ca-install-failure" || scenario == "private-build-install-failure" {
 				if err == nil {
 					t.Fatal("expected command failure")
 				}
@@ -401,7 +481,19 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					t.Fatal(n)
 				}
 			}
-			if scenario == "missing-image" {
+			if private {
+				wantInstalls := int32(1)
+				if buildCredentials {
+					wantInstalls = 2
+				}
+				if credentialInstallCount.Load() != wantInstalls {
+					t.Fatalf("credential installations = %d, want %d", credentialInstallCount.Load(), wantInstalls)
+				}
+			}
+			if useCA && caInstalled.Load() != 2 {
+				t.Fatalf("CA installed in %d containers, want 2", caInstalled.Load())
+			}
+			if scenario == "missing-image" || scenario == "ca-install-failure" || scenario == "private-build-install-failure" {
 				var step storage.Step
 				db.Where("build_id = ? AND name = ?", b.ID, "prepare").First(&step)
 				if step.Status != "failed" {

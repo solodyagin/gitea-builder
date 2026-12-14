@@ -59,10 +59,11 @@ type HAProxyTarget struct {
 }
 
 type Project struct {
-	IgnoreHAProxyErrors   bool   `json:"ignore_haproxy_errors" gorm:"column:ignore_haproxy_errors;not null;default:false"`
-	PreStartCommand       string `json:"pre_start_command" gorm:"not null;default:''"`
-	RollbackCommand       string `json:"rollback_command" gorm:"not null;default:''"`
-	CommandTimeoutSeconds int    `json:"command_timeout_seconds" gorm:"not null;default:300"`
+	AllowGitCredentialsInBuild bool   `json:"allow_git_credentials_in_build" gorm:"not null;default:false"`
+	IgnoreHAProxyErrors        bool   `json:"ignore_haproxy_errors" gorm:"column:ignore_haproxy_errors;not null;default:false"`
+	PreStartCommand            string `json:"pre_start_command" gorm:"not null;default:''"`
+	RollbackCommand            string `json:"rollback_command" gorm:"not null;default:''"`
+	CommandTimeoutSeconds      int    `json:"command_timeout_seconds" gorm:"not null;default:300"`
 
 	Icon           string         `json:"icon" gorm:"not null;default:''"`
 	GoProxy        string         `json:"go_proxy" gorm:"not null;default:''"`

@@ -42,7 +42,7 @@ func checkPersonalNotificationsMigration(t *testing.T, db *gorm.DB, migrator *mi
 		t.Fatal(err)
 	}
 	project := storage.Project{Name: "preserved", RepoURL: "https://example.com/repo.git", TargetBranch: "main"}
-	if err := db.Create(&project).Error; err != nil {
+	if err := db.Omit("AllowGitCredentialsInBuild").Create(&project).Error; err != nil {
 		t.Fatal(err)
 	}
 	user := storage.User{Username: "personal", Role: "viewer"}

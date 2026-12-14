@@ -42,7 +42,7 @@ func checkBuildArtifactManifestsMigration(t *testing.T, db *gorm.DB, migrator *m
 		t.Fatal(err)
 	}
 	project := storage.Project{Name: "manifest", RepoURL: "https://example.org/repo.git", TargetBranch: "main"}
-	if err := db.Create(&project).Error; err != nil {
+	if err := db.Omit("AllowGitCredentialsInBuild").Create(&project).Error; err != nil {
 		t.Fatal(err)
 	}
 	var builds []storage.Build

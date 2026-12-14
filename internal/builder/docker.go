@@ -130,6 +130,9 @@ func (docker *Docker) create(ctx context.Context, imageName, volumeName, user st
 	environment := []string{"HOME=/tmp", "GIT_TERMINAL_PROMPT=0"}
 	if buildEnvironment {
 		environment = append(environment, moduleEnvironment...)
+		if docker.Config.Builder.GitCAFile != "" {
+			environment = append(environment, gitCAEnvironment)
+		}
 		// При лимите контейнера 2 ГиБ автоматического heap Node.js (~1 ГиБ)
 		// может не хватить Vue/Vite; оставляем запас для памяти вне heap.
 		// Команда проекта может переопределить NODE_OPTIONS.
@@ -451,6 +454,9 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 				}
 				// Ветка берётся из задания: настройки проекта могли измениться после его создания.
 				environment := append(docker.goModuleEnvironment(project), "GIT_BRANCH="+build.Ref)
+				if project.AllowGitCredentialsInBuild {
+					environment = append(environment, gitCredentialEnvironment()...)
+				}
 				cacheVolume := ""
 				if docker.Config.Builder.EnableCache && docker.Cache != nil {
 					cacheVolume, releaseCache, operationErr = docker.Cache.Acquire(ctx, project.ID, func(initializeContext context.Context, name string) error {
@@ -471,6 +477,12 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 				}
 				if operationErr == nil {
 					containerIDs = append(containerIDs, buildContainerID)
+					if err := docker.installGitCA(ctx, buildContainerID); err != nil {
+						return err
+					}
+					if project.AllowGitCredentialsInBuild {
+						return docker.installGitCredentials(ctx, buildContainerID, project)
+					}
 				}
 				return operationErr
 			case "build":

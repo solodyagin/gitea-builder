@@ -32,7 +32,11 @@ done
 printf 'username=%s\npassword=%s\n' "$(cat /tmp/gb-git/username)" "$(cat /tmp/gb-git/token)"
 `
 
-const gitTLSCommand = "cat /etc/ssl/certs/ca-certificates.crt /tmp/gb-git-ca.pem > /tmp/gb-git-ca-bundle.pem; export GIT_SSL_CAINFO=/tmp/gb-git-ca-bundle.pem; "
+const gitCAEnvironment = "GIT_SSL_CAINFO=/tmp/gb-git-ca-bundle.pem"
+
+const gitCABundleCommand = "cat /etc/ssl/certs/ca-certificates.crt /tmp/gb-git-ca.pem > /tmp/gb-git-ca-bundle.pem"
+
+const gitTLSCommand = "export " + gitCAEnvironment + "; "
 
 // gitCheckoutCommand получает заданный коммит и все теги без полной истории и изменения FETCH_HEAD.
 func gitCheckoutCommand(repositoryURL, ref string) string {
@@ -87,7 +91,7 @@ func gitCAArchive(filename string) ([]byte, error) {
 	return buffer.Bytes(), nil
 }
 
-// gitCredentialArchive создаёт приватные файлы для tmpfs клонирующего контейнера; тома сборки не затрагиваются.
+// gitCredentialArchive создаёт приватные файлы для tmpfs контейнера без записи в тома проекта.
 func gitCredentialArchive(credentials storage.GitCredentials) ([]byte, error) {
 	repositoryURL, err := url.Parse(credentials.RepositoryURL)
 	if err != nil {
@@ -122,24 +126,38 @@ func gitCredentialArchive(credentials storage.GitCredentials) ([]byte, error) {
 	return buffer.Bytes(), nil
 }
 
-// checkout передаёт CA и credentials через tmpfs; вывод приватного Git подавляется для защиты секретов.
-func (docker *Docker) checkout(ctx context.Context, containerID, command string, project storage.Project, stepLog *Log) error {
-	if docker.Config.Builder.GitCAFile != "" {
-		archive, err := gitCAArchive(docker.Config.Builder.GitCAFile)
-		if err != nil {
-			return err
-		}
-		if err := docker.execOutput(ctx, containerID, "tar -x -f - -C /tmp", bytes.NewReader(archive), io.Discard, io.Discard); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return errors.New("cannot install builder Git CA certificates")
-		}
-		command = gitTLSCommand + command
+// installGitCA передаёт проверенный PEM CA в tmpfs контейнера и объединяет его с системными CA.
+func (docker *Docker) installGitCA(ctx context.Context, containerID string) error {
+	if docker.Config.Builder.GitCAFile == "" {
+		return nil
 	}
-	if project.GitCredentials == "" {
-		return docker.exec(ctx, containerID, command, stepLog)
+	archive, err := gitCAArchive(docker.Config.Builder.GitCAFile)
+	if err != nil {
+		return err
 	}
+	command := "tar -x -f - -C /tmp && " + gitCABundleCommand
+	if err := docker.execOutput(ctx, containerID, command, bytes.NewReader(archive), io.Discard, io.Discard); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("cannot install builder Git CA certificates")
+	}
+	return nil
+}
+
+// gitCredentialEnvironment настраивает helper с ограничением репозитория без секретов в окружении.
+func gitCredentialEnvironment() []string {
+	return []string{
+		"GIT_ASKPASS=/bin/false", "GIT_CONFIG_COUNT=4",
+		"GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0=",
+		"GIT_CONFIG_KEY_1=credential.helper", "GIT_CONFIG_VALUE_1=/bin/sh /tmp/gb-git/helper",
+		"GIT_CONFIG_KEY_2=credential.useHttpPath", "GIT_CONFIG_VALUE_2=true",
+		"GIT_CONFIG_KEY_3=http.followRedirects", "GIT_CONFIG_VALUE_3=false",
+	}
+}
+
+// installGitCredentials расшифровывает credentials и передаёт их в приватный tmpfs от пользователя контейнера.
+func (docker *Docker) installGitCredentials(ctx context.Context, containerID string, project storage.Project) error {
 	credentials, err := storage.OpenGitCredentials(docker.Config.SecretKey, project)
 	if err != nil {
 		return err
@@ -154,8 +172,30 @@ func (docker *Docker) checkout(ctx context.Context, containerID, command string,
 		}
 		return errors.New("cannot install Git credentials")
 	}
+	return nil
+}
+
+// checkout передаёт CA и credentials через tmpfs; вывод приватного Git подавляется для защиты секретов.
+func (docker *Docker) checkout(ctx context.Context, containerID, command string, project storage.Project, stepLog *Log) error {
+	if err := docker.installGitCA(ctx, containerID); err != nil {
+		return err
+	}
+	if docker.Config.Builder.GitCAFile != "" {
+		command = gitTLSCommand + command
+	}
+	if project.GitCredentials == "" {
+		return docker.exec(ctx, containerID, command, stepLog)
+	}
+	if err := docker.installGitCredentials(ctx, containerID, project); err != nil {
+		return err
+	}
 	stepLog.Line("stdout", "Checking out private repository (Git output hidden to protect credentials)")
-	command = "export GIT_ASKPASS=/bin/false LC_ALL=C GIT_CONFIG_COUNT=4 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0='' GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1='/bin/sh /tmp/gb-git/helper' GIT_CONFIG_KEY_2=credential.useHttpPath GIT_CONFIG_VALUE_2=true GIT_CONFIG_KEY_3=http.followRedirects GIT_CONFIG_VALUE_3=false; " + command
+	exports := []string{"LC_ALL=C"}
+	for _, variable := range gitCredentialEnvironment() {
+		name, value, _ := strings.Cut(variable, "=")
+		exports = append(exports, name+"="+deployer.Quote(value))
+	}
+	command = "export " + strings.Join(exports, " ") + "; " + command
 	if err := docker.execOutput(ctx, containerID, command, nil, io.Discard, io.Discard); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()

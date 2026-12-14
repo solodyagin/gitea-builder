@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// GitCredentials содержит привязанные к URL данные только на время клонирования.
+// GitCredentials содержит привязанные к URL данные на время Git-операций в контейнере.
 type GitCredentials struct {
 	RepositoryURL string `json:"repository_url"`
 	Username      string `json:"username"`

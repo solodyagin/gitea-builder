@@ -104,3 +104,63 @@ func TestCreatePrivateProject(t *testing.T) {
 		t.Fatal("create did not save credentials", err)
 	}
 }
+
+func TestProjectBuildGitAuthorization(t *testing.T) {
+	api, handler, project, admin := fixture(t)
+	owner, ownerToken := permissionUser(t, api, storage.User{Username: "build-git-owner", Role: "developer"})
+	_, otherToken := permissionUser(t, api, storage.User{Username: "build-git-other", Role: "developer"})
+	project.OwnerID = &owner.ID
+	if err := api.DB.Save(&project).Error; err != nil {
+		t.Fatal(err)
+	}
+	endpoint := fmt.Sprintf("/api/projects/%d", project.ID)
+	for _, body := range []string{
+		`{"allow_git_credentials_in_build":true}`,
+		`{"allow_git_credentials_in_build":null}`,
+		`{"allow_git_credentials_in_build":"true"}`,
+		`{"allow_git_credentials_in_build":1}`,
+	} {
+		if response := req(handler, "PATCH", endpoint, ownerToken, body); response.Code != 400 {
+			t.Fatalf("accepted invalid authorization: %s: %d", body, response.Code)
+		}
+	}
+	for _, body := range []string{`{"allow_git_credentials_in_build":true}`, `{"allow_git_credentials_in_build":false}`} {
+		if response := req(handler, "PATCH", endpoint, otherToken, body); response.Code != 403 {
+			t.Fatalf("non-owner changed authorization: %d", response.Code)
+		}
+	}
+	for _, scenario := range []struct {
+		body    string
+		token   string
+		allowed bool
+	}{
+		{`{"git_username":"git-user","git_token":"git-build-test-token","allow_git_credentials_in_build":true}`, ownerToken, true},
+		{`{"name":"renamed"}`, ownerToken, true},
+		{`{"git_username":"new-user","git_token":"rotated-build-token"}`, ownerToken, true},
+		{`{"allow_git_credentials_in_build":false}`, admin, false},
+		{`{"allow_git_credentials_in_build":true}`, ownerToken, true},
+		{`{"clear_git_credentials":true}`, ownerToken, false},
+	} {
+		response := req(handler, "PATCH", endpoint, scenario.token, scenario.body)
+		if response.Code != 200 {
+			t.Fatalf("update %s: %d %s", scenario.body, response.Code, response.Body)
+		}
+		var saved storage.Project
+		if err := api.DB.First(&saved, project.ID).Error; err != nil || saved.AllowGitCredentialsInBuild != scenario.allowed {
+			t.Fatalf("authorization not saved: %v", err)
+		}
+		var result map[string]any
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result["allow_git_credentials_in_build"] != scenario.allowed {
+			t.Fatalf("authorization missing from response: %s", response.Body)
+		}
+		for _, output := range []string{response.Body.String(), req(handler, "GET", "/api/projects", ownerToken, "").Body.String(), req(handler, "GET", "/api/audit-events", admin, "").Body.String()} {
+			if strings.Contains(output, "git-build-test-token") || strings.Contains(output, "rotated-build-token") || (saved.GitCredentials != "" && strings.Contains(output, saved.GitCredentials)) {
+				t.Fatal("credentials disclosed")
+			}
+		}
+	}
+	response := req(handler, "POST", "/api/projects", ownerToken, `{"name":"build-git-create","repo_url":"https://example.org/repo.git","webhook_secret":"long-build-webhook-secret","git_username":"git","git_token":"create-build-token","allow_git_credentials_in_build":true}`)
+	if response.Code != 200 || !strings.Contains(response.Body.String(), `"allow_git_credentials_in_build":true`) {
+		t.Fatalf("create with authorization: %d %s", response.Code, response.Body)
+	}
+}
