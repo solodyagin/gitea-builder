@@ -17,29 +17,9 @@ var (
 	notificationChannelPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 )
 
-// notificationProject ограничивает правила, историю и тесты администратором или владельцем проекта.
-func (serverAPI *API) notificationProject(requestContext *gin.Context) (storage.Project, bool) {
-	projectID, ok := id(requestContext, "id")
-	if !ok {
-		return storage.Project{}, false
-	}
-	var project storage.Project
-	if err := visibleProjects(serverAPI.DB.WithContext(requestContext.Request.Context()), currentUser(requestContext)).First(&project, projectID).Error; err != nil {
-		dbError(requestContext, err)
-		return project, false
-	}
-	requestContext.Set("audit_project_id", project.ID)
-	if !manages(currentUser(requestContext), project) {
-		fail(requestContext, 403, "project management not permitted")
-		return project, false
-	}
-	requestContext.Header("Cache-Control", "no-store")
-	return project, true
-}
-
 // notificationRules возвращает настройки и только имена доступных каналов, исключая URL и ключи подписи.
 func (serverAPI *API) notificationRules(requestContext *gin.Context) {
-	project, ok := serverAPI.notificationProject(requestContext)
+	project, ok := serverAPI.managedProject(requestContext)
 	if !ok {
 		return
 	}
@@ -61,7 +41,7 @@ func (serverAPI *API) notificationRules(requestContext *gin.Context) {
 func (serverAPI *API) saveNotificationRules(requestContext *gin.Context) {
 	serverAPI.serversMu.Lock()
 	defer serverAPI.serversMu.Unlock()
-	project, ok := serverAPI.notificationProject(requestContext)
+	project, ok := serverAPI.managedProject(requestContext)
 	if !ok {
 		return
 	}
@@ -147,7 +127,7 @@ func (serverAPI *API) saveNotificationRules(requestContext *gin.Context) {
 func (serverAPI *API) testNotification(requestContext *gin.Context) {
 	serverAPI.serversMu.Lock()
 	defer serverAPI.serversMu.Unlock()
-	project, ok := serverAPI.notificationProject(requestContext)
+	project, ok := serverAPI.managedProject(requestContext)
 	if !ok {
 		return
 	}
@@ -182,7 +162,7 @@ func (serverAPI *API) testNotification(requestContext *gin.Context) {
 
 // notificationDeliveries возвращает владельцу историю и безопасные результаты попыток, без адресов, подписей и payload.
 func (serverAPI *API) notificationDeliveries(requestContext *gin.Context) {
-	project, ok := serverAPI.notificationProject(requestContext)
+	project, ok := serverAPI.managedProject(requestContext)
 	if !ok {
 		return
 	}

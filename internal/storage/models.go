@@ -168,3 +168,12 @@ type AuthEvent struct {
 	RequestID  string    `json:"request_id"`
 	CreatedAt  time.Time `json:"created_at"`
 }
+
+// ArtifactPublication привязывает постоянную ссылку проекта к одному файлу и окружению.
+type ArtifactPublication struct {
+	ProjectID   uint   `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	Enabled     bool   `json:"enabled"`
+	Path        string `json:"path"`
+	Environment string `json:"environment"`
+	TokenHash   string `json:"-"`
+}

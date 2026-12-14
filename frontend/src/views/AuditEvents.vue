@@ -15,6 +15,9 @@
 	import PageLayout from '@/components/PageLayout.vue';
 
 	const actions: Record<string, string> = {
+		'publication.update': 'Настройка публикации артефакта',
+		'publication.issue': 'Выпуск токена скачивания',
+		'publication.revoke': 'Отзыв токена скачивания',
 		'notification.update': 'Настройка уведомлений',
 		'notification.test': 'Тестовое уведомление',
 		'notification.personal.update': 'Личные настройки писем',

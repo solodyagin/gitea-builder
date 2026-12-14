@@ -12,6 +12,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AppIcon: typeof import('./src/components/AppIcon.vue')['default']
+    ArtifactPublicationDialog: typeof import('./src/components/ArtifactPublicationDialog.vue')['default']
     BuildArtifacts: typeof import('./src/components/BuildArtifacts.vue')['default']
     BuildCommandEditor: typeof import('./src/components/BuildCommandEditor.vue')['default']
     BuildStatusBadge: typeof import('./src/components/BuildStatusBadge.vue')['default']

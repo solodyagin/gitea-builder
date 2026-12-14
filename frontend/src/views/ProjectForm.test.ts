@@ -36,7 +36,14 @@ vi.mock('@/components/DeployTargetsEditor.vue', () => ({ default: { template: '<
 vi.mock('@/components/EnvironmentsEditor.vue', () => ({ default: { template: '<div />' } }));
 
 vi.mock('@/api', () => ({
-	http: { get: vi.fn<typeof http.get>(), patch: vi.fn<typeof http.patch>(), post: vi.fn<typeof http.post>(), delete: vi.fn<typeof http.delete>() },
+	http: {
+		getUri: ({ url }: { url: string }) => `/api${url}`,
+		put: vi.fn<typeof http.put>(),
+		get: vi.fn<typeof http.get>(),
+		patch: vi.fn<typeof http.patch>(),
+		post: vi.fn<typeof http.post>(),
+		delete: vi.fn<typeof http.delete>(),
+	},
 	errorText: (error: Error) => error.message,
 }));
 const auth = vi.hoisted(() => ({ isAdmin: true, canCreateProjects: true, canManage: vi.fn<() => boolean>(() => true), user: { id: 3 } }));
@@ -233,6 +240,29 @@ describe('project routes and form', () => {
 		);
 		await openProject();
 		expect(wrapper.findComponent(ElSelect).props('modelValue')).toBe('');
+	});
+
+	it('retries loading and saves publication separately from the project', async () => {
+		await openProject();
+		vi.mocked(http.get)
+			.mockRejectedValueOnce(new Error('Ошибка загрузки'))
+			.mockResolvedValueOnce({ data: { enabled: false, environment: '', path: '', has_token: false } });
+		await clickButton('Публикация артефакта');
+		expect(wrapper.text()).toContain('Ошибка загрузки');
+		await clickButton('Повторить');
+		const dialog = wrapper.get('[role="dialog"]');
+		await dialog.get('input[type="checkbox"]').setValue(true);
+		await dialog.get('input[placeholder="dist/app"]').setValue('bin/app');
+		await dialog.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.put).toHaveBeenCalledWith(
+			'/projects/7/publication',
+			{ enabled: true, environment: '', path: 'bin/app' },
+			expect.objectContaining({ signal: expect.any(AbortSignal) })
+		);
+		expect(dialog.text()).toContain('Настройки публикации сохранены');
+		expect(http.patch).not.toHaveBeenCalled();
+		expect(hasUnsavedChanges()).toBe(false);
 	});
 
 	it('edits Go module settings and restores server inheritance with empty fields', async () => {

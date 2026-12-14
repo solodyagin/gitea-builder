@@ -71,3 +71,23 @@ func buildCancellationRights(user storage.User, build storage.Build) (bool, bool
 	}
 	return cancellationRights(user, build.Project)
 }
+
+// managedProject ограничивает доступ к настройкам администратором или владельцем проекта.
+func (serverAPI *API) managedProject(requestContext *gin.Context) (storage.Project, bool) {
+	projectID, ok := id(requestContext, "id")
+	if !ok {
+		return storage.Project{}, false
+	}
+	var project storage.Project
+	if err := visibleProjects(serverAPI.DB.WithContext(requestContext.Request.Context()), currentUser(requestContext)).First(&project, projectID).Error; err != nil {
+		dbError(requestContext, err)
+		return project, false
+	}
+	requestContext.Set("audit_project_id", project.ID)
+	if !manages(currentUser(requestContext), project) {
+		fail(requestContext, 403, "project management not permitted")
+		return project, false
+	}
+	requestContext.Header("Cache-Control", "no-store")
+	return project, true
+}

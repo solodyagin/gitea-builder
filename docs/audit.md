@@ -106,6 +106,9 @@ GET-запросы, игнорируемые/неподписанные вебх
 Очистка кэша проекта (`DELETE /api/projects/:id/cache`) фиксируется как
 `project.cache.clear` без содержимого кэша и имён Docker-томов.
 
+Настройка публикации артефакта, выпуск и отзыв токена фиксируются как
+`publication.update`, `publication.issue` и `publication.revoke`. Путь и токен в журнал не попадают.
+
 ## Синхронизация Zitadel
 
 `user.zitadel.create` фиксирует автосоздание, `user.zitadel.sync` — изменение

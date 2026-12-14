@@ -258,3 +258,10 @@ export interface PersonalNotificationSubscription {
 	events: string[];
 	environments: string[];
 }
+
+export interface ArtifactPublication {
+	enabled: boolean;
+	path: string;
+	environment: '' | 'staging' | 'production';
+	has_token: boolean;
+}

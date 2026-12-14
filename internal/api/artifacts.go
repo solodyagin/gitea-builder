@@ -257,14 +257,26 @@ func (serverAPI *API) buildArtifacts(requestContext *gin.Context) {
 		fail(requestContext, 400, "invalid artifact path")
 		return
 	}
+	serverAPI.serveArtifacts(requestContext, download, archive, func() (storage.Build, string, bool) {
+		build, allowed := serverAPI.accessibleBuild(requestContext, buildID)
+		return build, filename, allowed
+	})
+}
+
+// serveArtifacts проверяет доступ и готовит снимок под барьером, освобождая его до передачи по сети.
+func (serverAPI *API) serveArtifacts(requestContext *gin.Context, download, archive bool, resolve func() (storage.Build, string, bool)) {
 	var temporary *os.File
-	// Барьер удерживается только до готовности снимка, чтобы медленный клиент не задерживал очистку.
+	var name string
 	func() {
 		serverAPI.Queue.Assets.Lock()
 		defer serverAPI.Queue.Assets.Unlock()
-		build, allowed := serverAPI.accessibleBuild(requestContext, buildID)
+		build, filename, allowed := resolve()
 		if !allowed {
 			return
+		}
+		name = path.Base(filename)
+		if archive {
+			name = fmt.Sprintf("build-%d-artifacts.zip", build.ID)
 		}
 		sourceID, available := serverAPI.artifactSource(requestContext, build)
 		if !available {
@@ -307,10 +319,8 @@ func (serverAPI *API) buildArtifacts(requestContext *gin.Context) {
 	defer os.Remove(temporary.Name())
 	defer temporary.Close()
 	contentType := "application/octet-stream"
-	name := path.Base(filename)
 	if archive {
 		contentType = "application/zip"
-		name = fmt.Sprintf("build-%d-artifacts.zip", buildID)
 	}
 	requestContext.Header("Content-Type", contentType)
 	requestContext.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))

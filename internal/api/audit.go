@@ -15,6 +15,10 @@ import (
 type auditOperation struct{ action, resource string }
 
 var auditOperations = map[string]auditOperation{
+	"PUT /api/projects/:id/publication":          {"publication.update", "project"},
+	"POST /api/projects/:id/publication/token":   {"publication.issue", "project"},
+	"DELETE /api/projects/:id/publication/token": {"publication.revoke", "project"},
+
 	"PUT /api/me/notifications":                 {"notification.personal.update", "user"},
 	"POST /api/me/email":                        {"notification.email.request", "user"},
 	"PUT /api/projects/:id/email-subscription":  {"notification.subscription.update", "project"},
