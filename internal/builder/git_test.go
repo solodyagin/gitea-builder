@@ -286,53 +286,98 @@ func TestGitCheckoutWithCustomCA(t *testing.T) {
 	}
 }
 
-// TestGitCheckoutCommitTags проверяет выбор тегов по фактическому HEAD при сборке ветки и SHA.
-func TestGitCheckoutCommitTags(t *testing.T) {
+// TestGitCheckoutTags проверяет доступность всех тегов и сохранение коммита при сборке ветки и SHA.
+func TestGitCheckoutTags(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	repository := t.TempDir()
-	git := func(dir string, args ...string) string {
+	git := func(t *testing.T, dir string, args ...string) string {
 		t.Helper()
 		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
-		output, err := cmd.Output()
+		output, err := cmd.CombinedOutput()
 		if err != nil {
-			t.Fatalf("git %v: %v", args, err)
+			t.Fatalf("git %v: %v\n%s", args, err, output)
 		}
 		return strings.TrimSpace(string(output))
 	}
-	git(repository, "init", "-b", "main")
-	git(repository, "config", "user.name", "Builder")
-	git(repository, "config", "user.email", "builder@example.org")
-	git(repository, "commit", "--allow-empty", "-m", "first")
-	git(repository, "tag", "old")
-	git(repository, "commit", "--allow-empty", "-m", "release")
-	release := git(repository, "rev-parse", "HEAD")
-	git(repository, "tag", "release/current")
-	git(repository, "tag", "-a", "v1", "-m", "version one")
-	git(repository, "branch", "release", release)
-	git(repository, "commit", "--allow-empty", "-m", "untagged")
-
-	for _, tc := range []struct{ ref, want string }{
-		{release, "release/current\nv1"},
-		{"release", "release/current\nv1"},
-		{"main", ""},
+	for _, fixture := range []struct {
+		name string
+		tags bool
+	}{
+		{"with tags", true},
+		{"without tags", false},
 	} {
-		t.Run(tc.ref, func(t *testing.T) {
-			dir := t.TempDir()
-			cmd := exec.Command("/bin/sh", "-ec", gitCheckoutCommand("file://"+repository, tc.ref))
-			cmd.Dir = dir
-			if output, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("checkout: %v\n%s", err, output)
+		t.Run(fixture.name, func(t *testing.T) {
+			repository := t.TempDir()
+			git(t, repository, "init", "-b", "main")
+			git(t, repository, "config", "user.name", "Builder")
+			git(t, repository, "config", "user.email", "builder@example.org")
+			git(t, repository, "commit", "--allow-empty", "-m", "first")
+			git(t, repository, "commit", "--allow-empty", "-m", "previous")
+			previous := git(t, repository, "rev-parse", "HEAD")
+			git(t, repository, "commit", "--allow-empty", "-m", "release")
+			release := git(t, repository, "rev-parse", "HEAD")
+			git(t, repository, "branch", "release", release)
+			git(t, repository, "commit", "--allow-empty", "-m", "untagged")
+			git(t, repository, "checkout", "-b", "other", previous)
+			git(t, repository, "commit", "--allow-empty", "-m", "other release")
+			if fixture.tags {
+				for _, tag := range []struct{ name, ref string }{
+					{"1.0.0", previous},
+					{"1.2.0", release},
+					{"1.10.0", "other"},
+				} {
+					git(t, repository, "tag", tag.name+".0", tag.ref)
+					git(t, repository, "tag", "-a", tag.name+".1", tag.ref, "-m", tag.name)
+				}
 			}
-			if tags := git(dir, "tag", "--list"); tags != tc.want {
-				t.Fatalf("tags = %q, want %q", tags, tc.want)
-			}
-			if count := git(dir, "rev-list", "--count", "HEAD"); count != "1" {
-				t.Fatalf("history depth = %s", count)
-			}
-			if tc.want != "" && git(dir, "rev-parse", "refs/tags/v1") != git(repository, "rev-parse", "refs/tags/v1") {
-				t.Fatal("annotated tag object changed")
+			for _, ref := range []string{release, "release", "main"} {
+				t.Run(ref, func(t *testing.T) {
+					dir := t.TempDir()
+					cmd := exec.Command("/bin/sh", "-ec", gitCheckoutCommand("file://"+repository, ref))
+					cmd.Dir = dir
+					if output, err := cmd.CombinedOutput(); err != nil {
+						t.Fatalf("checkout: %v\n%s", err, output)
+					}
+					if tags, want := git(t, dir, "tag", "--list"), git(t, repository, "tag", "--list"); tags != want {
+						t.Fatalf("tags = %q, want %q", tags, want)
+					}
+					for _, revision := range []string{"HEAD", "FETCH_HEAD"} {
+						if got, want := git(t, dir, "rev-parse", revision), git(t, repository, "rev-parse", ref); got != want {
+							t.Fatalf("%s = %s, want %s", revision, got, want)
+						}
+					}
+					if branch := git(t, dir, "branch", "--show-current"); branch != "" {
+						t.Fatalf("HEAD is not detached: %s", branch)
+					}
+					if count := git(t, dir, "rev-list", "--count", "HEAD"); count != "1" {
+						t.Fatalf("history depth = %s", count)
+					}
+					if fixture.tags {
+						for _, tag := range strings.Fields(git(t, repository, "tag", "--list")) {
+							if git(t, dir, "rev-parse", "refs/tags/"+tag) != git(t, repository, "rev-parse", "refs/tags/"+tag) {
+								t.Fatalf("tag object changed: %s", tag)
+							}
+							if count := git(t, dir, "rev-list", "--count", tag); count != "1" {
+								t.Fatalf("tag %s history depth = %s", tag, count)
+							}
+						}
+					}
+					// Повторяем выбор версии приложением, включая сборку коммита без тега.
+					version := exec.Command("/bin/sh", "-ec", "git tag -l | sort -V | tail -n1")
+					version.Dir = dir
+					output, err := version.CombinedOutput()
+					if err != nil {
+						t.Fatalf("version: %v\n%s", err, output)
+					}
+					wantVersion := ""
+					if fixture.tags {
+						wantVersion = "1.10.0.1"
+					}
+					if got := strings.TrimSpace(string(output)); got != wantVersion {
+						t.Fatalf("version = %q, want %q", got, wantVersion)
+					}
+				})
 			}
 		})
 	}
