@@ -1,7 +1,15 @@
+// --- External ---
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
+
+// --- Common ---
 import { http, refreshToken, endSession } from '@/api';
+
+// --- Types ---
 import type { User, Project, Build } from '@/types';
+
+// --- Stores and composables ---
+import { applyUserTheme } from '@/composables/theme';
 
 /** Хранит текущего пользователя и доступные ему действия в интерфейсе. */
 export const useAuthStore = defineStore('auth', () => {
@@ -31,6 +39,7 @@ export const useAuthStore = defineStore('auth', () => {
 	async function load() {
 		if (!localStorage.getItem('gb_access')) await refreshToken();
 		user.value = (await http.get('/me')).data;
+		applyUserTheme(user.value);
 	}
 
 	/** Сохраняет локальный токен после подтверждения Zitadel и загружает права пользователя. */
@@ -53,6 +62,7 @@ export const useAuthStore = defineStore('auth', () => {
 		} finally {
 			endSession();
 			user.value = null;
+			applyUserTheme(null);
 		}
 	}
 

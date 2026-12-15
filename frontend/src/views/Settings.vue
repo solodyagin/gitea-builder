@@ -8,7 +8,7 @@
 
 	// --- Stores and composables ---
 	import { useAuthStore } from '@/stores/auth';
-	import { useTheme } from '@/composables/theme';
+	import { useTheme, themeSaving, themeError } from '@/composables/theme';
 	import { useUnsavedChanges } from '@/composables/unsavedChanges';
 
 	// --- Components ---
@@ -85,7 +85,8 @@
 			<div class="settings-column">
 				<div class="settings-card">
 					<h2>Внешний вид</h2>
-					<ElSwitch v-model="dark" aria-label="Тёмная тема" active-text="Тёмная тема" />
+					<ElAlert v-if="themeError" :title="themeError" type="error" :closable="false" />
+					<ElSwitch :disabled="themeSaving" v-model="dark" aria-label="Тёмная тема" active-text="Тёмная тема" />
 				</div>
 				<PersonalNotifications />
 			</div>

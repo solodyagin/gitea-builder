@@ -3,6 +3,7 @@ package storage
 import "time"
 
 type User struct {
+	Theme          string    `json:"theme" gorm:"not null;default:''"`
 	ZitadelIssuer  string    `json:"zitadel_issuer,omitempty"`
 	ZitadelSubject string    `json:"zitadel_subject,omitempty"`
 	ID             uint      `json:"id" gorm:"primaryKey"`

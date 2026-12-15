@@ -120,6 +120,7 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	api.POST("/auth/logout", serverAPI.logout)
 	api.GET("/me", func(requestContext *gin.Context) { requestContext.JSON(200, requestContext.MustGet("user")) })
 	api.POST("/me/password", serverAPI.password)
+	api.PUT("/me/theme", serverAPI.saveTheme)
 	api.GET("/me/notifications", serverAPI.personalProfile)
 	api.PUT("/me/notifications", serverAPI.savePersonalProfile)
 	api.POST("/me/email", rateLimit(5), serverAPI.requestEmail)

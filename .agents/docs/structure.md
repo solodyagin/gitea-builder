@@ -98,6 +98,10 @@
 - `internal/storage`, `internal/config`, `internal/log` — модели, хранение, конфигурация и логирование.
   Каталог серверов деплоя хранит необязательное текстовое `description` для SSH/S3;
   поле доступно в API каталога и форме настроек. Миграция 24 — для SQLite/PostgreSQL.
+- Тема пользователя хранится в `users.theme` (миграция 29 для SQLite/PostgreSQL):
+  `GET /api/me` возвращает выбор, `PUT /api/me/theme` меняет только собственную тему.
+  `frontend/src/composables/theme.ts` применяет серверный выбор после входа и синхронизирует
+  его между окнами; `builder_theme` служит локальным кэшем.
 - `internal/migrations/{sqlite,postgres}` — встроенные SQL-миграции для обеих СУБД.
 - `frontend/src` — компоненты, страницы и Pinia stores; `web/app` — результат сборки SPA.
   Общие стили находятся в `frontend/src/assets/style.scss`; блоки стилей Vue используют `lang="scss"`.

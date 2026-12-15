@@ -1,4 +1,5 @@
 export interface User {
+	theme?: '' | 'light' | 'dark';
 	zitadel_subject?: string;
 	zitadel_issuer?: string;
 	id: number;
