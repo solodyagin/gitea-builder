@@ -43,8 +43,8 @@ Compose использует PostgreSQL; порт БД наружу не опу�
 make builder-image
 ```
 
-Команда собирает `build/builder/Dockerfile` с тегом `gitea-builder:2026-11-26.1`.
-Внутри закреплены Go 1.27.4, Node.js 24.22.1 и pnpm 12.23.0; также установлены
+Команда собирает `build/builder/Dockerfile` с тегом `gitea-builder:2026-12-15.1`.
+Внутри закреплены Go 1.27.5, Node.js 24.22.1 и pnpm 12.23.0; также установлены
 npm, git, make, gcc/build-essential, bash, curl, xz-utils и сертификаты CA.
 Системные пакеты устанавливаются при ручной сборке образа. Сохраняйте готовый образ
 для воспроизводимости: повторная сборка Dockerfile может получить обновления ОС.
@@ -80,7 +80,7 @@ BUILDER_IMAGE=gitea-builder:2026-11-26.2 docker compose up -d server
 Альтернатива без registry:
 
 ```sh
-docker save -o /tmp/builder-builder.tar gitea-builder:2026-11-26.1
+docker save -o /tmp/builder-builder.tar gitea-builder:2026-12-15.1
 # Перенесите архив на Docker-хост билдера и выполните там:
 docker load -i /tmp/builder-builder.tar
 ```
