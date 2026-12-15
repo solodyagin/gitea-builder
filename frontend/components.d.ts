@@ -41,6 +41,7 @@ declare module 'vue' {
     ElMenuItem: typeof import('element-plus/es')['ElMenuItem']
     ElOption: typeof import('element-plus/es')['ElOption']
     ElRow: typeof import('element-plus/es')['ElRow']
+    ElScrollbar: typeof import('element-plus/es')['ElScrollbar']
     ElSelect: typeof import('element-plus/es')['ElSelect']
     ElSwitch: typeof import('element-plus/es')['ElSwitch']
     ElTable: typeof import('element-plus/es')['ElTable']
@@ -70,6 +71,7 @@ declare module 'vue' {
     ServerOption: typeof import('./src/components/ServerOption.vue')['default']
     StepTimeline: typeof import('./src/components/StepTimeline.vue')['default']
     StorageSettings: typeof import('./src/components/StorageSettings.vue')['default']
+    UpdatePublicationDialog: typeof import('./src/components/UpdatePublicationDialog.vue')['default']
     WorkspaceTabs: typeof import('./src/components/WorkspaceTabs.vue')['default']
   }
 }

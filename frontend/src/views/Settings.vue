@@ -8,7 +8,7 @@
 
 	// --- Stores and composables ---
 	import { useAuthStore } from '@/stores/auth';
-	import { useTheme } from '@/composables/theme';
+	import { useTheme, themeSaving, themeError } from '@/composables/theme';
 	import { useUnsavedChanges } from '@/composables/unsavedChanges';
 
 	// --- Components ---
@@ -57,35 +57,39 @@
 				<DeployServers />
 			</div>
 
-			<StorageSettings v-if="auth.isAdmin" />
+			<div class="settings-column">
+				<StorageSettings v-if="auth.isAdmin" />
 
-			<div class="settings-card">
-				<h2>Внешний вид</h2>
-				<ElSwitch v-model="dark" aria-label="Тёмная тема" active-text="Тёмная тема" />
-			</div>
+				<div v-if="!auth.user?.zitadel_subject" class="settings-card">
+					<h2>Смена пароля</h2>
+					<p class="muted">После смены пароля все сеансы будут завершены.</p>
+					<ElAlert v-if="error" :title="error" type="error" />
+					<ElForm label-position="top" @submit.prevent="save">
+						<ElFormItem label="Текущий пароль">
+							<ElInput v-model="current" type="password" show-password autocomplete="current-password" />
+						</ElFormItem>
+						<ElFormItem label="Новый пароль (не менее 12 символов)">
+							<ElInput v-model="password" type="password" show-password autocomplete="new-password" minlength="12" />
+						</ElFormItem>
+						<ElTooltip content="Сменить пароль" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+							><ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="key" /> Сменить пароль </ElButton></ElTooltip
+						>
+					</ElForm>
+				</div>
 
-			<div v-if="!auth.user?.zitadel_subject" class="settings-card">
-				<h2>Смена пароля</h2>
-				<p class="muted">После смены пароля все сеансы будут завершены.</p>
-				<ElAlert v-if="error" :title="error" type="error" />
-				<ElForm label-position="top" @submit.prevent="save">
-					<ElFormItem label="Текущий пароль">
-						<ElInput v-model="current" type="password" show-password autocomplete="current-password" />
-					</ElFormItem>
-					<ElFormItem label="Новый пароль (не менее 12 символов)">
-						<ElInput v-model="password" type="password" show-password autocomplete="new-password" minlength="12" />
-					</ElFormItem>
-					<ElTooltip content="Сменить пароль" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-						><ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="key" /> Сменить пароль </ElButton></ElTooltip
-					>
-				</ElForm>
+				<div v-else class="settings-card">
+					<h2>Вход через Zitadel</h2>
+					<p class="muted">Пароль управляется вашим провайдером. Для перехода на локальный вход обратитесь к администратору Gitea Builder.</p>
+				</div>
 			</div>
-
-			<div v-else class="settings-card">
-				<h2>Вход через Zitadel</h2>
-				<p class="muted">Пароль управляется вашим провайдером. Для перехода на локальный вход обратитесь к администратору Gitea Builder.</p>
+			<div class="settings-column">
+				<div class="settings-card">
+					<h2>Внешний вид</h2>
+					<ElAlert v-if="themeError" :title="themeError" type="error" :closable="false" />
+					<ElSwitch :disabled="themeSaving" v-model="dark" aria-label="Тёмная тема" active-text="Тёмная тема" />
+				</div>
+				<PersonalNotifications />
 			</div>
-			<PersonalNotifications />
 		</div>
 	</PageLayout>
 </template>
@@ -97,6 +101,12 @@
 		gap: 22px;
 		align-items: start;
 		margin-top: 22px;
+	}
+	.settings-column {
+		display: flex;
+		flex-direction: column;
+		gap: 22px;
+		min-width: 0;
 	}
 	.settings-grid :deep(.settings-card) {
 		min-width: 0;

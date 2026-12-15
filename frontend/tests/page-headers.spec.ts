@@ -19,7 +19,7 @@ test('page headers adapt to viewport height in frames and standalone windows', a
 				await expect(header).toHaveCSS('position', 'sticky');
 				await header.evaluate(() => {
 					document.querySelector<HTMLElement>('.page')!.style.minHeight = '3000px';
-					window.scrollTo(0, 600);
+					document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTo(0, 600);
 				});
 				await expect.poll(() => header.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
 				await expect(header.getByRole('heading', { level: 1 })).toBeVisible();
@@ -37,7 +37,7 @@ test('page headers adapt to viewport height in frames and standalone windows', a
 	await expect(header).toHaveCSS('position', 'sticky');
 	await header.evaluate(() => {
 		document.querySelector<HTMLElement>('.page')!.style.minHeight = '3000px';
-		window.scrollTo(0, 600);
+		document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTo(0, 600);
 	});
 	await expect.poll(() => header.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
 	await header

@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, nextTick } from 'vue';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
+import { http } from '@/api';
 import Settings from '@/views/Settings.vue';
-import { initializeTheme, useTheme } from '@/composables/theme';
+import { initializeTheme, useTheme, applyUserTheme, saveTheme, themeError } from '@/composables/theme';
+
+vi.mock('@/api', () => ({ http: { put: vi.fn<typeof http.put>(), get: vi.fn<() => Promise<unknown>>().mockResolvedValue({ data: {} }) } }));
 
 vi.mock('element-plus/es/components/base/style/css', () => ({}));
 vi.mock('element-plus/es/components/switch/style/css', () => ({}));
@@ -10,6 +13,7 @@ vi.mock('element-plus/es/components/alert/style/css', () => ({}));
 vi.mock('element-plus/es/components/input/style/css', () => ({}));
 vi.mock('element-plus/es/components/button/style/css', () => ({}));
 vi.mock('@/components/DeployServers.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('@/components/PersonalNotifications.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/StorageSettings.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isAdmin: false }) }));
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn<() => void>() }) }));
@@ -19,6 +23,9 @@ let dispose: (() => void) | undefined;
 
 beforeEach(() => {
 	localStorage.clear();
+	applyUserTheme(null);
+	applyUserTheme({ id: 1 });
+	vi.mocked(http.put).mockReset().mockResolvedValue({ data: {} });
 	document.documentElement.classList.remove('dark');
 	preference = Object.assign(new EventTarget(), { matches: false });
 	vi.stubGlobal(
@@ -82,15 +89,50 @@ describe('theme preference', () => {
 		expect(document.documentElement.classList.contains('dark')).toBe(false);
 	});
 
-	it.each([false, true])('persists a manual choice (%s) across initialization and stops following the system', (isDark) => {
+	it.each([false, true])('persists a manual choice (%s) across initialization and stops following the system', async (isDark) => {
 		dispose = initializeTheme();
 		useTheme().value = isDark;
+		await flushPromises();
 		changeSystemTheme(!isDark);
 		expect(useTheme().value).toBe(isDark);
 		expect(document.documentElement.classList.contains('dark')).toBe(isDark);
 		expect(localStorage.getItem('builder_theme')).toBe(isDark ? 'dark' : 'light');
 		dispose = initializeTheme();
 		expect(useTheme().value).toBe(isDark);
+	});
+
+	it('loads server preferences and isolates users', () => {
+		localStorage.setItem('builder_theme', 'dark');
+		applyUserTheme({ id: 2, theme: 'light' });
+		expect(useTheme().value).toBe(false);
+		applyUserTheme({ id: 3 });
+		expect(localStorage.getItem('builder_theme')).toBeNull();
+	});
+
+	it('saves to the server and reports failure with rollback', async () => {
+		applyUserTheme({ id: 1, theme: 'light' });
+		await saveTheme(true);
+		expect(http.put).toHaveBeenCalledWith('/me/theme', { theme: 'dark' });
+		vi.mocked(http.put).mockRejectedValueOnce(new Error('offline'));
+		await saveTheme(false);
+		expect(useTheme().value).toBe(true);
+		expect(themeError.value).toContain('Не удалось сохранить');
+	});
+
+	it('ignores a completed request after switching users', async () => {
+		let finish!: () => void;
+		vi.mocked(http.put).mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = () => resolve({ data: {} });
+				})
+		);
+		const pending = saveTheme(true);
+		applyUserTheme({ id: 2, theme: 'light' });
+		finish();
+		await pending;
+		expect(useTheme().value).toBe(false);
+		expect(localStorage.getItem('builder_theme')).toBe('light');
 	});
 
 	it('removes the system listener when the application unmounts', () => {
@@ -125,7 +167,7 @@ describe('theme preference', () => {
 			await nextTick();
 			expect(toggle.props('modelValue')).toBe(true);
 			toggle.vm.$emit('update:modelValue', false);
-			await nextTick();
+			await flushPromises();
 			expect(document.documentElement.classList.contains('dark')).toBe(false);
 			expect(localStorage.getItem('builder_theme')).toBe('light');
 			changeSystemTheme(true);

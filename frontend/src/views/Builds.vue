@@ -43,6 +43,8 @@
 		() => trigger.value
 	);
 	const filters = reactive({ project_id: '', status: '', environment: '', branch: '', from: '', to: '' });
+	const filtersExpanded = ref(false);
+	const activeFilterCount = computed(() => Object.values(filters).filter(Boolean).length);
 
 	// Computed
 	const runnableProjects = computed(() => projects.value.filter(auth.canRun));
@@ -135,7 +137,7 @@
 </script>
 
 <template>
-	<PageLayout>
+	<PageLayout class="builds-page">
 		<template #header>
 			<div class="page-title">
 				<div>
@@ -168,8 +170,15 @@
 					><span>завершено в текущей выборке</span>
 				</div>
 			</div>
+			<ElTooltip content="Показать или скрыть фильтры" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+				<span class="filters-toggle-container">
+					<ElButton class="filters-toggle" :aria-expanded="filtersExpanded" aria-controls="builds-filters" @click="filtersExpanded = !filtersExpanded">
+						<AppIcon name="search" /> Фильтры{{ activeFilterCount ? ` (${activeFilterCount})` : '' }} <AppIcon :name="filtersExpanded ? 'up' : 'down'" />
+					</ElButton>
+				</span>
+			</ElTooltip>
 			<ElConfigProvider :locale="ru">
-				<div class="filters builds-filters">
+				<div id="builds-filters" class="filters builds-filters" :class="{ expanded: filtersExpanded }">
 					<ElSelect v-model="filters.project_id" placeholder="Все проекты" clearable><ElOption v-for="p in projects" :key="p.id" :label="p.name" :value="String(p.id)" /></ElSelect
 					><ElSelect v-model="filters.status" placeholder="Все статусы" clearable
 						><ElOption v-for="s in ['pending', 'running', 'success', 'failed', 'cancelled', 'cancel_requested']" :key="s" :label="s" :value="s" /></ElSelect
@@ -270,13 +279,91 @@
 </template>
 
 <style scoped lang="scss">
+	.page-title,
+	.summary-grid {
+		margin-bottom: 16px;
+	}
+	.summary-grid > div {
+		padding: 12px 16px;
+	}
+	.summary-grid strong {
+		font-size: 24px;
+		margin: 6px 0 4px;
+	}
+	.filters-toggle-container {
+		display: none;
+	}
 	.builds-filters {
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		margin-bottom: 16px;
+	}
+	.builds-filters :deep(.el-select),
+	.builds-filters :deep(.el-input) {
+		width: 100%;
+		max-width: none;
+		min-width: 0;
 	}
 
 	.builds-filters :deep(.el-date-editor.el-input) {
 		flex-shrink: 0;
-		max-width: 220px;
+		max-width: none;
 		min-width: 0;
+	}
+	@media (min-width: 1400px) {
+		.builds-filters {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 760px) {
+		.page-title {
+			flex-direction: row;
+			align-items: center;
+			flex-wrap: wrap;
+			gap: 8px;
+			margin-bottom: 12px;
+		}
+		.eyebrow,
+		.page-title p,
+		.summary-grid span {
+			display: none;
+		}
+		h1 {
+			margin: 0;
+		}
+		.summary-grid {
+			margin-bottom: 12px;
+		}
+		.summary-grid > div {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			padding: 8px 12px;
+		}
+		.summary-grid > div:nth-child(even) {
+			border-right: 0;
+		}
+		.summary-grid > div:nth-last-child(-n + 2) {
+			border-bottom: 0;
+		}
+		.summary-grid small {
+			letter-spacing: 0;
+		}
+		.summary-grid strong {
+			font-size: 20px;
+			margin: 0;
+		}
+		.filters-toggle-container {
+			display: block;
+			margin-bottom: 12px;
+		}
+		.builds-filters {
+			display: none;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.builds-filters.expanded {
+			display: grid;
+		}
 	}
 </style>

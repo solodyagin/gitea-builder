@@ -2,7 +2,7 @@
 	// --- External ---
 	import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 	import { useRoute, useRouter } from 'vue-router';
-	import { ElMessage } from 'element-plus';
+	import { ElMessage, ElScrollbar } from 'element-plus';
 
 	// --- Common ---
 	import { isAuthenticationFailure, refreshToken } from '@/api';
@@ -280,7 +280,7 @@
 		if (route.fullPath !== tab.path) await (replace ? router.replace(tab.path) : router.push(tab.path));
 		await nextTick();
 		const button = tabButtons.get(tab.id);
-		const strip = button?.closest<HTMLElement>('.workspace-tabs-ordinary');
+		const strip = button?.closest<HTMLElement>('.workspace-tabs-ordinary .el-scrollbar__wrap');
 		if (!button || !strip) return;
 		const tabRect = button.getBoundingClientRect();
 		const stripRect = strip.getBoundingClientRect();
@@ -624,7 +624,13 @@
 <template>
 	<div class="workspace">
 		<div ref="tabStrip" class="workspace-tabs" :class="{ 'compact-fixed': compactFixed }" role="tablist" aria-label="Открытые страницы">
-			<div v-for="(group, index) in tabGroups" :key="index" :class="index === 0 ? 'workspace-tabs-fixed' : 'workspace-tabs-ordinary'">
+			<component
+				:is="index === 0 ? 'div' : ElScrollbar"
+				v-for="(group, index) in tabGroups"
+				:key="index"
+				:class="index === 0 ? 'workspace-tabs-fixed' : 'workspace-tabs-ordinary'"
+				:view-class="index === 1 ? 'workspace-tabs-row' : undefined"
+			>
 				<div
 					v-for="tab in group"
 					:key="tab.id"
@@ -688,7 +694,7 @@
 						</ElDropdown>
 					</span>
 				</ElTooltip>
-			</div>
+			</component>
 		</div>
 		<span ref="menuAnchor" class="workspace-menu-anchor" :style="menuPosition" aria-hidden="true" />
 		<ElDropdown
@@ -768,7 +774,7 @@
 		box-shadow: inset 0 -1px var(--border);
 	}
 	.workspace-tabs-fixed,
-	.workspace-tabs-ordinary {
+	:deep(.workspace-tabs-row) {
 		display: flex;
 		gap: 4px;
 	}
@@ -778,7 +784,10 @@
 	.workspace-tabs-ordinary {
 		flex: 1;
 		min-width: 0;
-		overflow-x: auto;
+	}
+	:deep(.workspace-tabs-row) {
+		width: max-content;
+		min-width: 100%;
 	}
 	.compact-fixed .workspace-tabs-fixed {
 		.workspace-tab {

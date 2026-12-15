@@ -75,19 +75,28 @@ for (const theme of ['light', 'dark']) {
 			const content = workspace(page);
 			const aside = content.locator('.page-layout-aside');
 			await expect(aside).toHaveCSS('position', 'sticky');
-			await expect(aside).toHaveCSS('overflow-y', 'auto');
+			const navigationScroll = aside.locator('.el-scrollbar__wrap');
+			await expect(navigationScroll).toHaveCSS('overflow-y', 'auto');
 			await expect
 				.poll(() => aside.evaluate((el) => Math.abs(el.getBoundingClientRect().top - document.querySelector('.page-header')!.getBoundingClientRect().bottom) < 1))
 				.toBe(true);
-			expect(await aside.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+			expect(await navigationScroll.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
 			expect(await aside.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
-			const articleScroll = await aside.evaluate(() => window.scrollY);
+			const articleScroll = await aside.evaluate(() => document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTop);
+			const searchTop = await content.getByLabel('Поиск по справке').evaluate((el) => el.getBoundingClientRect().top);
 			const lastLink = aside.getByRole('link').last();
 			await lastLink.focus();
 			await expect(lastLink).toBeInViewport();
-			await expect.poll(() => aside.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-			expect(await aside.evaluate(() => window.scrollY)).toBe(articleScroll);
+			await expect.poll(() => navigationScroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+			await expect.poll(() => content.getByLabel('Поиск по справке').evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(searchTop, 0);
+			expect(await aside.evaluate(() => document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTop)).toBe(articleScroll);
 			await content.getByLabel('Поиск по справке').focus();
+			await expect(content.getByLabel('Поиск по справке')).toBeInViewport();
+			await page.goto('/help/index');
+			await content.locator('.workspace-page-scroll > .el-scrollbar__wrap').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+			await expect
+				.poll(() => aside.evaluate((el) => Math.abs(el.getBoundingClientRect().top - document.querySelector('.page-header')!.getBoundingClientRect().bottom)))
+				.toBeLessThan(1);
 			await expect(content.getByLabel('Поиск по справке')).toBeInViewport();
 		}
 	});

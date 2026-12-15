@@ -12,12 +12,14 @@ import (
 	"gorm.io/gorm"
 
 	"gitea-builder/internal/storage"
+	"gitea-builder/internal/updates"
 )
 
 type Runner interface {
 	Run(context.Context, storage.Build) error
 }
 type Queue struct {
+	Updates  *updates.Service
 	Assets   *storage.AssetGuard
 	DB       *gorm.DB
 	Runner   Runner
@@ -305,7 +307,15 @@ func (queue *Queue) dispatch() {
 func (queue *Queue) run(ctx context.Context, cancel context.CancelFunc, build storage.Build) {
 	defer queue.wg.Done()
 	defer cancel()
+	var settings *storage.UpdatePublication
+	var snapshotError error
+	if queue.Updates != nil {
+		settings, snapshotError = queue.Updates.Snapshot(ctx, build)
+	}
 	err := func() (err error) {
+		if snapshotError != nil {
+			return snapshotError
+		}
 		defer func() {
 			if panicValue := recover(); panicValue != nil {
 				err = fmt.Errorf("runner panic: %v", panicValue)
@@ -313,6 +323,17 @@ func (queue *Queue) run(ctx context.Context, cancel context.CancelFunc, build st
 		}()
 		return queue.Runner.Run(ctx, build)
 	}()
+	// Порядок AssetGuard → mu совпадает с постановкой задач и очисткой.
+	queue.Assets.Lock()
+	defer queue.Assets.Unlock()
+	var bundles []storage.UpdateBundle
+	publicationError := "Публикация обновлений не выполнена; проверьте состояние сборки"
+	if err == nil && settings != nil {
+		bundles, err = queue.Updates.Prepare(ctx, build, *settings)
+		if err != nil {
+			publicationError = err.Error()
+		}
+	}
 	queue.mu.Lock()
 	defer queue.mu.Unlock()
 	status, reason := "success", ""
@@ -334,7 +355,17 @@ func (queue *Queue) run(ctx context.Context, cancel context.CancelFunc, build st
 		status = "failed"
 		reason = "shutdown"
 	}
-	queue.DB.Transaction(func(transaction *gorm.DB) error {
+	finish := func(transaction *gorm.DB) error {
+		if status == "success" && settings != nil {
+			if activationError := updates.Activate(transaction, build, *settings, bundles); activationError != nil {
+				return activationError
+			}
+		}
+		if status != "success" && settings != nil {
+			if updateError := transaction.Model(&storage.UpdatePublication{}).Where("project_id = ? AND revision = ?", build.ProjectID, settings.Revision).Update("last_error", publicationError).Error; updateError != nil {
+				return updateError
+			}
+		}
 		if operationErr := interruptRelease(transaction, build.ID); operationErr != nil {
 			return operationErr
 		}
@@ -345,7 +376,14 @@ func (queue *Queue) run(ctx context.Context, cancel context.CancelFunc, build st
 			return operationErr
 		}
 		return event(transaction, build.ID, status, reason)
-	})
+	}
+	if finishError := queue.DB.Transaction(finish); finishError != nil {
+		status, reason = "failed", "build finalization or update activation failed"
+		publicationError = "Не удалось завершить публикацию; настройки могли измениться во время сборки"
+		if retryError := queue.DB.Transaction(finish); retryError != nil {
+			slog.Error("build finalization failed", "build_id", build.ID)
+		}
+	}
 	queue.DB.Model(&storage.Step{}).Where("build_id = ? AND status = ?", build.ID, "running").Updates(map[string]any{"status": "failed", "finished_at": time.Now(), "exit_code": -1})
 	slog.Info("build finished", "build_id", build.ID, "status", status, "reason", reason)
 	delete(queue.active, build.ID)

@@ -46,7 +46,7 @@ func checkPersonalNotificationsMigration(t *testing.T, db *gorm.DB, migrator *mi
 		t.Fatal(err)
 	}
 	user := storage.User{Username: "personal", Role: "viewer"}
-	if err := db.Create(&user).Error; err != nil {
+	if err := db.Omit("Theme").Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
 	delivery := storage.NotificationDelivery{ID: "preserved", ProjectID: project.ID, Channel: "operations", Event: "build.failed", Status: "pending", CreatedAt: time.Now(), NextAttemptAt: time.Now(), Payload: "{}"}

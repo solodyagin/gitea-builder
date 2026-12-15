@@ -11,7 +11,7 @@
 			(entries) => {
 				if (entries[0]?.isIntersecting) emit('load');
 			},
-			{ rootMargin: '200px' }
+			{ root: el.value?.closest('.el-scrollbar__wrap') ?? null, rootMargin: '200px' }
 		);
 		if (el.value) observer.observe(el.value);
 	});

@@ -176,7 +176,7 @@
 </script>
 
 <template>
-	<PageLayout>
+	<PageLayout class="audit-page">
 		<template #header>
 			<div class="page-title">
 				<div>
@@ -230,7 +230,7 @@
 		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<ElTable
 			ref="table"
-			height="60vh"
+			height="100%"
 			row-key="id"
 			:data="items"
 			:empty-text="busy ? 'Загрузка…' : error ? 'Не удалось загрузить журнал' : 'События не найдены'"
@@ -277,16 +277,53 @@
 				<div v-if="cursor && !busy && !error" ref="marker" class="audit-scroll-marker" aria-hidden="true" />
 			</template>
 		</ElTable>
-		<p v-if="busy" role="status">Загрузка…</p>
-		<div v-if="cursor || error" class="load-more">
-			<ElTooltip :content="error ? 'Повторить' : 'Загрузить ещё'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton :loading="busy" @click="load(!!cursor)"><AppIcon name="refresh" /> {{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton></ElTooltip
-			>
+		<div v-if="busy || cursor || error" class="audit-footer">
+			<p v-if="busy" role="status">Загрузка…</p>
+			<div v-if="cursor || error" class="load-more">
+				<ElTooltip :content="error ? 'Повторить' : 'Загрузить ещё'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton :loading="busy" @click="load(!!cursor)"><AppIcon name="refresh" /> {{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton></ElTooltip
+				>
+			</div>
 		</div>
 	</PageLayout>
 </template>
 
 <style scoped lang="scss">
+	.audit-page {
+		display: flex;
+		flex-direction: column;
+		height: 100dvh;
+		padding-bottom: 16px;
+	}
+	.audit-page :deep(.page-header) {
+		flex-shrink: 0;
+	}
+	.audit-page :deep(.page-layout-body) {
+		display: flex;
+		flex: 1;
+		min-height: 160px;
+	}
+	.audit-page :deep(.page-layout-content) {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	.el-table {
+		flex: 1;
+		min-height: 160px;
+	}
+	.audit-footer {
+		flex-shrink: 0;
+		margin-top: 12px;
+		p {
+			margin: 0 0 8px;
+		}
+		.load-more {
+			margin: 0;
+			padding: 0;
+		}
+	}
 	.audit-scroll-marker {
 		height: 1px;
 	}
@@ -294,8 +331,8 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: end;
-		gap: 12px;
-		margin-bottom: 24px;
+		gap: 10px;
+		margin-bottom: 16px;
 	}
 	.audit-filters > .el-form-item {
 		margin: 0;

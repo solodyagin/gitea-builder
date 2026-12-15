@@ -15,10 +15,13 @@ import (
 type auditOperation struct{ action, resource string }
 
 var auditOperations = map[string]auditOperation{
-	"PUT /api/projects/:id/publication":          {"publication.update", "project"},
-	"POST /api/projects/:id/publication/token":   {"publication.issue", "project"},
-	"DELETE /api/projects/:id/publication/token": {"publication.revoke", "project"},
+	"PUT /api/projects/:id/update-publication":      {"update_publication.update", "project"},
+	"POST /api/projects/:id/update-publication/key": {"update_publication.key.replace", "project"},
+	"PUT /api/projects/:id/publication":             {"publication.update", "project"},
+	"POST /api/projects/:id/publication/token":      {"publication.issue", "project"},
+	"DELETE /api/projects/:id/publication/token":    {"publication.revoke", "project"},
 
+	"PUT /api/me/theme":                         {"user.theme", "user"},
 	"PUT /api/me/notifications":                 {"notification.personal.update", "user"},
 	"POST /api/me/email":                        {"notification.email.request", "user"},
 	"PUT /api/projects/:id/email-subscription":  {"notification.subscription.update", "project"},
@@ -64,7 +67,7 @@ func (serverAPI *API) auditActions() gin.HandlerFunc {
 			resourceID := uint(identifier)
 			record.ResourceID = &resourceID
 		}
-		if operation.resource == "user" && (operation.action == "user.password" || strings.HasPrefix(operation.action, "notification.personal.") || operation.action == "notification.email.request") {
+		if operation.resource == "user" && (operation.action == "user.password" || operation.action == "user.theme" || strings.HasPrefix(operation.action, "notification.personal.") || operation.action == "notification.email.request") {
 			record.ResourceID = &actor.ID
 		}
 		// Записываем сбой до внешнего gin.Recovery и передаём panic дальше, не сохраняя его содержимое.

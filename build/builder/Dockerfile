@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Версии меняются вручную вместе с тегом образа в конфигурации.
-FROM golang:1.27.4-bookworm AS go
+FROM golang:1.27.5-bookworm AS go
 FROM node:24.22.1-bookworm-slim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     git make build-essential ca-certificates bash curl xz-utils && \

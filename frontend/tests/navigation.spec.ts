@@ -55,7 +55,7 @@ for (const theme of ['light', 'dark'] as const) {
 			await drawer.getByRole('button', { name: 'Close this dialog' }).click();
 			await expect(drawer).toBeHidden();
 			await hamburger.click();
-			await page.locator('.el-overlay').click({ position: { x: viewport.width - 10, y: 20 } });
+			await page.locator('.el-overlay.is-drawer').click({ position: { x: viewport.width - 10, y: 20 } });
 			await expect(drawer).toBeHidden();
 			await hamburger.click();
 			await drawer.getByRole('link', { name: 'Настройки', exact: true }).click();

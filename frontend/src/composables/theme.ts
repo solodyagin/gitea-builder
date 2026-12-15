@@ -1,6 +1,51 @@
+// --- External ---
 import { computed, ref } from 'vue';
 
+// --- Common ---
+import { http } from '@/api';
+
 const dark = ref(false);
+export const themeSaving = ref(false);
+export const themeError = ref('');
+let themeUserId: number | null = null;
+let userGeneration = 0;
+
+/** Применяет серверную настройку после входа; локальное значение служит только кэшем. */
+export function applyUserTheme(user: { id: number; theme?: string } | null) {
+	if (themeUserId === user?.id && themeSaving.value) return;
+	if (themeUserId !== (user?.id ?? null)) {
+		userGeneration++;
+		themeSaving.value = false;
+		themeError.value = '';
+	}
+	themeUserId = user?.id ?? null;
+	if (user?.theme === 'light' || user?.theme === 'dark') localStorage.setItem('builder_theme', user.theme);
+	else localStorage.removeItem('builder_theme');
+	initializeTheme();
+}
+
+/** Сохраняет выбор на сервере и обновляет кэш только после успешного ответа. */
+export async function saveTheme(isDark: boolean) {
+	if (themeSaving.value || themeUserId === null) return;
+	const generation = userGeneration;
+	const previous = dark.value;
+	themeSaving.value = true;
+	themeError.value = '';
+	stopFollowingSystem();
+	applyWorkspaceTheme(isDark);
+	try {
+		await http.put('/me/theme', { theme: isDark ? 'dark' : 'light' });
+		if (generation !== userGeneration) return;
+		localStorage.setItem('builder_theme', isDark ? 'dark' : 'light');
+	} catch {
+		if (generation !== userGeneration) return;
+		applyWorkspaceTheme(previous);
+		initializeTheme();
+		themeError.value = 'Не удалось сохранить тему. Повторите переключение.';
+	} finally {
+		if (generation === userGeneration) themeSaving.value = false;
+	}
+}
 let stopFollowingSystem: () => void = () => undefined;
 let disposeTheme: () => void = () => undefined;
 
@@ -41,17 +86,15 @@ export function initializeTheme() {
 		stopFollowingSystem();
 		window.removeEventListener('storage', storageChanged);
 	};
-	return disposeTheme;
+	return () => disposeTheme();
 }
 
-/** Предоставляет текущую тему; ручной выбор сохраняется и отключает системную подписку. */
+/** Предоставляет текущую тему и сохраняет ручной выбор в профиле пользователя. */
 export function useTheme() {
 	return computed({
 		get: () => dark.value,
 		set: (isDark: boolean) => {
-			stopFollowingSystem();
-			applyWorkspaceTheme(isDark);
-			localStorage.setItem('builder_theme', isDark ? 'dark' : 'light');
+			void saveTheme(isDark);
 		},
 	});
 }

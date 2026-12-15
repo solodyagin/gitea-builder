@@ -84,3 +84,26 @@ test('logs follow theme changes and keep search accessible at desktop and mobile
 		}
 	}
 });
+
+test('log scrollbar follows the end and resumes after keyboard scrolling', async ({ page }) => {
+	await page.route('**/api/builds/901/steps/1/logs?*', (route) =>
+		route.fulfill({
+			json: {
+				items: Array.from({ length: 100 }, (_, index) => ({ ts: '2026-11-12T08:00:00Z', stream: 'stdout', line: `Output ${index}` })),
+				next_cursor: 100,
+				truncated: false,
+			},
+		})
+	);
+	await page.goto('/x/builds/901');
+	const panel = page.locator('.log-panel');
+	const scroll = panel.locator('.log-output > .el-scrollbar__wrap');
+	await expect(panel.locator('pre')).toHaveCount(100);
+	await expect.poll(() => scroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+	await scroll.focus();
+	await scroll.press('Home');
+	await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(0);
+	await panel.getByRole('button', { name: 'Прокрутить вниз', exact: true }).click();
+	await expect.poll(() => scroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+	await expect(panel.getByRole('button', { name: 'Автопрокрутка', exact: true })).toBeVisible();
+});

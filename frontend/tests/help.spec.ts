@@ -25,7 +25,7 @@ test('справка: навигация, поиск, якоря, прямые �
 	await expect(workspace(page).locator('.help-article h1')).toHaveText('Подготовка сервера деплоя');
 	await workspace(page)
 		.locator('html')
-		.evaluate((element) => element.ownerDocument.defaultView?.scrollTo(0, 0));
+		.evaluate((element) => element.ownerDocument.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTo(0, 0));
 	await page.screenshot({ path: '/tmp/gitea-builder-help-desktop.png', fullPage: true });
 	await context.setOffline(true);
 	await expect(page.getByRole('dialog')).toBeVisible();
@@ -47,7 +47,7 @@ test('справка: навигация, поиск, якоря, прямые �
 		.click();
 	await workspace(page)
 		.locator('html')
-		.evaluate((element) => element.ownerDocument.defaultView?.scrollTo(0, 0));
+		.evaluate((element) => element.ownerDocument.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTo(0, 0));
 	await page.screenshot({ path: '/tmp/gitea-builder-help-mobile.png', fullPage: true });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 	await page.goto('/help/missing');

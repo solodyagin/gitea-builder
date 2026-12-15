@@ -125,4 +125,8 @@
 	.el-form {
 		margin-block: 20px;
 	}
+	.help-context {
+		display: block;
+		margin-top: 12px;
+	}
 </style>

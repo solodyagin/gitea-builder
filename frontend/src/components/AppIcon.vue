@@ -17,6 +17,7 @@
 		faArrowRight,
 		faList,
 		faPlus,
+		faDice,
 		faCircleCheck,
 		faUsers,
 		faUser,
@@ -50,6 +51,7 @@
 	} from '@fortawesome/free-solid-svg-icons';
 
 	const icons = {
+		dice: faDice,
 		pin: faThumbtack,
 		server: faServer,
 		network: faNetworkWired,

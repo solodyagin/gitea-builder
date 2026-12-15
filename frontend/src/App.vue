@@ -194,13 +194,15 @@
 	/>
 	<RouterView v-if="route.path === '/login' || route.meta?.public" />
 	<div v-else-if="childMode" class="workspace-child">
-		<div v-if="route.meta.detached" class="workspace-window-toolbar">
-			<ElTooltip v-if="managed" content="Вернуть во вкладки" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton :loading="returning" @click="returnToWorkspace"><AppIcon name="left" /> Вернуть во вкладки</ElButton></ElTooltip
-			>
-			<RouterLink v-else to="/builds" target="_blank" rel="noopener">Открыть Gitea Builder</RouterLink>
-		</div>
-		<RouterView />
+		<ElScrollbar class="workspace-page-scroll" view-class="workspace-page-content" :tabindex="0" aria-label="Содержимое страницы">
+			<div v-if="route.meta.detached" class="workspace-window-toolbar">
+				<ElTooltip v-if="managed" content="Вернуть во вкладки" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton :loading="returning" @click="returnToWorkspace"><AppIcon name="left" /> Вернуть во вкладки</ElButton></ElTooltip
+				>
+				<RouterLink v-else to="/builds" target="_blank" rel="noopener">Открыть Gitea Builder</RouterLink>
+			</div>
+			<RouterView />
+		</ElScrollbar>
 	</div>
 	<div v-else class="shell workspace-shell" :class="{ 'navigation-mobile': mobile, 'sidebar-collapsed': !mobile && sidebarCollapsed }">
 		<header v-if="mobile" class="mobile-navigation-bar">
@@ -214,30 +216,34 @@
 			>
 		</header>
 		<aside v-else class="sidebar">
-			<ElTooltip :content="sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
-				<span class="sidebar-toggle"
-					><ElButton
-						class="sidebar-toggle-button"
-						:aria-label="sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'"
-						:aria-expanded="!sidebarCollapsed"
-						aria-controls="desktop-navigation"
-						@click="toggleSidebar"
-						><AppIcon :name="sidebarCollapsed ? 'right' : 'left'" /></ElButton
-				></span>
-			</ElTooltip>
-			<NavigationPanel id="desktop-navigation" :collapsed="sidebarCollapsed" :version="version" :logging-out="loggingOut" @logout="logout" />
+			<ElScrollbar class="sidebar-scroll" view-class="sidebar-scroll-content" :tabindex="0" aria-label="Навигация">
+				<ElTooltip :content="sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+					<span class="sidebar-toggle"
+						><ElButton
+							class="sidebar-toggle-button"
+							:aria-label="sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'"
+							:aria-expanded="!sidebarCollapsed"
+							aria-controls="desktop-navigation"
+							@click="toggleSidebar"
+							><AppIcon :name="sidebarCollapsed ? 'right' : 'left'" /></ElButton
+					></span>
+				</ElTooltip>
+				<NavigationPanel id="desktop-navigation" :collapsed="sidebarCollapsed" :version="version" :logging-out="loggingOut" @logout="logout" />
+			</ElScrollbar>
 		</aside>
 		<ElDrawer v-if="mobile" v-model="navigationOpen" class="navigation-drawer" direction="ltr" size="min(320px, 100vw)" title="Навигация" append-to-body>
-			<NavigationPanel
-				id="mobile-navigation"
-				:version="version"
-				:logging-out="loggingOut"
-				@navigate="navigationOpen = false"
-				@logout="
-					navigationOpen = false;
-					logout();
-				"
-			/>
+			<ElScrollbar height="100%" view-class="sidebar-scroll-content" :tabindex="0" aria-label="Мобильная навигация">
+				<NavigationPanel
+					id="mobile-navigation"
+					:version="version"
+					:logging-out="loggingOut"
+					@navigate="navigationOpen = false"
+					@logout="
+						navigationOpen = false;
+						logout();
+					"
+				/>
+			</ElScrollbar>
 		</ElDrawer>
 		<main class="main workspace-main">
 			<WorkspaceTabs ref="workspace" />

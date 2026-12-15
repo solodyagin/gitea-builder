@@ -1,5 +1,13 @@
 import { test, expect } from './fixtures';
 
+// Тема общего тестового пользователя не должна зависеть от предыдущих сценариев.
+test.beforeEach(async ({ page }) => {
+	await page.route('**/api/me', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...(await response.json()), theme: null } });
+	});
+});
+
 /** Выполняет команду контекстного меню указанной вкладки. */
 async function tabCommand(page: import('@playwright/test').Page, title: string, command: string) {
 	await page.getByRole('tab', { name: title, exact: true }).click({ button: 'right' });
@@ -30,6 +38,10 @@ test.describe('loading workspace frames', () => {
 	] as const) {
 		test(`shows the workspace background until the frame loads in ${theme.name}`, async ({ page }) => {
 			await page.emulateMedia({ colorScheme: theme.colorScheme });
+			await page.route('**/api/me', async (route) => {
+				const response = await route.fetch();
+				await route.fulfill({ response, json: { ...(await response.json()), theme: theme.name === 'saved-dark' ? 'dark' : null } });
+			});
 			await page.addInitScript((saved) => {
 				for (const [key, value] of Object.entries(saved)) localStorage.setItem(key, value);
 			}, theme.saved);
@@ -200,7 +212,7 @@ test('saving a project closes its editor and updates launch choices in the prese
 	const name = `Workspace project ${Date.now()}`;
 	await form.getByLabel('Название', { exact: true }).fill(name);
 	await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/workspace.git');
-	await form.getByRole('button', { name: 'Создать', exact: true }).click();
+	await form.getByRole('button', { name: 'Генерировать', exact: true }).click();
 	await content(page).getByRole('button', { name: 'Сохранить проект', exact: true }).click();
 	await expect(content(page).getByRole('heading', { name, exact: true })).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'Новый проект', exact: true })).toHaveCount(0);
@@ -455,15 +467,15 @@ test('switching preserves document and nested table scroll without resizing fram
 	await login(page);
 	await expect(content(page).locator('.build-card')).toHaveCount(35);
 	const builds = page.frames().find((frame) => frame.parentFrame() && frame.url().endsWith('/builds'))!;
-	await builds.evaluate(() => window.scrollTo(0, 800));
-	await expect.poll(() => builds.evaluate(() => window.scrollY)).toBe(800);
+	await builds.evaluate(() => document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTo(0, 800));
+	await expect.poll(() => builds.evaluate(() => document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTop)).toBe(800);
 	const height = await builds.evaluate(() => innerHeight);
 	await page.getByRole('link', { name: 'Справка', exact: true }).click();
 	await expect(content(page).locator('.help-article h1')).toBeVisible();
 	expect(await builds.evaluate(() => innerHeight)).toBe(height);
-	expect(await builds.evaluate(() => scrollY)).toBe(800);
+	expect(await builds.evaluate(() => document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTop)).toBe(800);
 	await page.getByRole('tab', { name: 'Сборки', exact: true }).click();
-	await expect.poll(() => builds.evaluate(() => scrollY)).toBe(800);
+	await expect.poll(() => builds.evaluate(() => document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTop)).toBe(800);
 	await page.getByRole('link', { name: 'Журнал действий', exact: true }).click();
 	const table = content(page).locator('.el-table__body-wrapper .el-scrollbar__wrap');
 	await expect(content(page).locator('.el-table__row')).toHaveCount(60);
@@ -602,12 +614,15 @@ test('only ordinary tabs scroll and fixed overflow stays accessible in both them
 		)
 	);
 	await page.goto('/');
-	const ordinary = page.locator('.workspace-tabs-ordinary');
+	const ordinary = page.locator('.workspace-tabs-ordinary .el-scrollbar__wrap');
 	for (const width of [1280, 390]) {
 		await page.setViewportSize({ width, height: 844 });
 		for (const dark of [false, true]) {
 			await page.evaluate((value) => document.documentElement.classList.toggle('dark', value), dark);
 			const root = page.getByRole('tab', { name: 'Сборки', exact: true });
+			await expect
+				.poll(() => root.evaluate((el) => Math.abs(el.closest('.workspace-tabs')!.getBoundingClientRect().bottom - el.closest('.workspace-tab')!.getBoundingClientRect().bottom)))
+				.toBeLessThan(1);
 			const fixed = page.locator('.workspace-tabs-fixed');
 			const before = await fixed.boundingBox();
 			await ordinary.evaluate((el) => {

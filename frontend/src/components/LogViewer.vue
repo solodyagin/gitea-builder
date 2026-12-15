@@ -8,7 +8,7 @@
 	import { terminal } from '@/types';
 
 	// --- Types ---
-	import type { InputInstance } from 'element-plus';
+	import type { InputInstance, ScrollbarInstance } from 'element-plus';
 	import type { Step, LogLine } from '@/types';
 
 	// --- Components ---
@@ -22,7 +22,8 @@
 	const live = ref(false);
 	const truncated = ref(false);
 	const follow = ref(true);
-	const box = ref<HTMLElement>();
+	const scrollbar = ref<ScrollbarInstance>();
+	const box = computed(() => scrollbar.value?.wrapRef);
 	const loading = ref(false);
 	const searchInput = ref<InputInstance>();
 
@@ -206,7 +207,7 @@
 		<ElInput ref="searchInput" v-model="query" placeholder="Поиск по логу" clearable />
 		<ElAlert v-if="error" :title="error" type="error" />
 		<ElAlert v-if="truncated" title="Достигнут лимит 10 МБ. Дальнейший вывод не сохраняется." type="warning" :closable="false" />
-		<div ref="box" class="log-output" @scroll="onScroll">
+		<ElScrollbar ref="scrollbar" class="log-output" view-class="log-lines" height="510px" :tabindex="0" aria-label="Вывод журнала сборки" @scroll="onScroll">
 			<p v-if="!lines.length" class="muted">
 				{{ props.step.log_expired_at ? 'Логи удалены по политике хранения' : loading ? 'Загрузка логов…' : 'Ожидание вывода шага…' }}
 			</p>
@@ -215,7 +216,7 @@
 				<time>{{ new Date(l.ts).toLocaleTimeString(undefined, { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }) }}</time>
 				<pre :class="l.stream" v-html="ansi.toHtml(l.line)" />
 			</div>
-		</div>
+		</ElScrollbar>
 		<footer>
 			<span
 				>{{ lines.length }} строк <span v-if="query">· найдено {{ filtered.length }}</span>

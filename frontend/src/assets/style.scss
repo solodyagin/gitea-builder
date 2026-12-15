@@ -1,4 +1,6 @@
 :root {
+	color-scheme: light;
+	scrollbar-color: var(--scrollbar-thumb) transparent;
 	font-family: Inter, system-ui, sans-serif;
 	font-synthesis: none;
 	color: #243044;
@@ -11,8 +13,11 @@
 	--accent: #56d6b0;
 	--el-color-primary: #17896b;
 	--el-border-radius-base: 7px;
+	--scrollbar-thumb: #788696;
+	--scrollbar-thumb-hover: #526174;
 }
 html.dark {
+	color-scheme: dark;
 	color: #e3e9ef;
 	background: #10151c;
 	--surface: #171e27;
@@ -26,6 +31,32 @@ html.dark {
 	--el-color-primary: #55cbaa;
 	--el-text-color-primary: #e3e9ef;
 	--el-border-color: #344052;
+	--scrollbar-thumb: #8593a5;
+	--scrollbar-thumb-hover: #b0bdcd;
+}
+.el-scrollbar {
+	--el-scrollbar-bg-color: var(--scrollbar-thumb);
+	--el-scrollbar-hover-bg-color: var(--scrollbar-thumb-hover);
+	--el-scrollbar-opacity: 0.55;
+	--el-scrollbar-hover-opacity: 0.85;
+}
+.el-scrollbar__wrap:focus-visible {
+	outline: 2px solid var(--el-color-primary);
+	outline-offset: -2px;
+}
+@media (forced-colors: active) {
+	:root {
+		scrollbar-color: auto;
+	}
+	.el-scrollbar__wrap.el-scrollbar__wrap--hidden-default {
+		scrollbar-width: auto;
+		&::-webkit-scrollbar {
+			display: initial;
+		}
+	}
+	.el-scrollbar > .el-scrollbar__bar {
+		display: none;
+	}
 }
 * {
 	box-sizing: border-box;
@@ -78,7 +109,7 @@ pre {
 .sidebar {
 	width: 236px;
 	padding: 16px 12px;
-	overflow-y: auto;
+	overflow: hidden;
 	background: var(--surface);
 	border-right: 1px solid var(--border);
 	position: fixed;
@@ -180,8 +211,8 @@ nav a.router-link-active {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 24px;
-	margin-bottom: 29px;
+	gap: 16px;
+	margin-bottom: 16px;
 }
 .page-title > div:first-child {
 	min-width: 0;
@@ -189,7 +220,10 @@ nav a.router-link-active {
 }
 .page-title p {
 	font-size: 13px;
-	margin: 8px 0;
+	margin: 6px 0 0;
+}
+.page-title h1 {
+	margin: 6px 0;
 }
 .live-state {
 	display: inline-block;
@@ -532,11 +566,12 @@ nav a.router-link-active {
 	font-size: 9px;
 }
 .log-output {
-	height: 510px;
-	overflow: auto;
+	background: var(--bg);
+}
+.log-lines {
 	padding: 18px 0;
 }
-.log-output > p {
+.log-lines > p {
 	padding-left: 18px;
 	font-size: 12px;
 }
@@ -588,6 +623,9 @@ nav a.router-link-active {
 .project-card h2 {
 	margin: 0;
 }
+.project-card {
+	padding: 18px;
+}
 .branch {
 	font-size: 12px;
 	color: var(--muted);
@@ -601,7 +639,7 @@ nav a.router-link-active {
 	display: grid;
 	grid-template-columns: 85px 1fr;
 	gap: 12px;
-	margin: 25px 0;
+	margin: 16px 0;
 }
 .project-card dt {
 	color: var(--muted);
@@ -611,7 +649,7 @@ nav a.router-link-active {
 }
 .webhook-info {
 	background: var(--bg);
-	padding: 15px;
+	padding: 12px;
 	border: 1px solid var(--border);
 	border-radius: 7px;
 }
@@ -620,7 +658,7 @@ nav a.router-link-active {
 	font-size: 9px;
 	letter-spacing: 1px;
 	color: var(--muted);
-	margin-bottom: 10px;
+	margin-bottom: 8px;
 }
 .webhook-info code {
 	font-size: 10px;
@@ -632,7 +670,7 @@ nav a.router-link-active {
 	margin-bottom: 0;
 }
 .project-card footer {
-	margin-top: 20px;
+	margin-top: 14px;
 	display: flex;
 	justify-content: space-between;
 }
@@ -715,6 +753,9 @@ nav a.router-link-active {
 .el-button {
 	font-weight: 500;
 }
+.el-button > span {
+	gap: 8px;
+}
 @keyframes pulse {
 	50% {
 		opacity: 0.45;
@@ -757,8 +798,10 @@ nav a.router-link-active {
 	}
 	.page-title {
 		align-items: flex-start;
-		flex-direction: column;
-		gap: 15px;
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-bottom: 12px;
 	}
 	h1 {
 		font-size: 27px;
@@ -819,7 +862,7 @@ nav a.router-link-active {
 
 .project-title {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	flex: 1 1 160px;
 	gap: 10px;
 	min-width: 0;
@@ -858,9 +901,33 @@ nav a.router-link-active {
 	min-height: 0;
 }
 .workspace-window-toolbar {
+	flex-shrink: 0;
 	padding: 10px 18px;
 	border-bottom: 1px solid var(--border);
 	background: var(--surface);
+}
+.workspace-child {
+	height: 100dvh;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+.workspace-page-scroll {
+	flex: 1;
+	min-height: 0;
+}
+.workspace-page-content {
+	min-height: 100%;
+	display: flow-root;
+}
+.sidebar-scroll {
+	flex: 1;
+	min-height: 0;
+}
+.sidebar-scroll-content {
+	min-height: 100%;
+	display: flex;
+	flex-direction: column;
 }
 // Навигация оболочки не влияет на меню и панели внутри рабочих iframe.
 .navigation-panel {
@@ -1078,6 +1145,6 @@ nav a.router-link-active {
 .step-item.el-button > span {
 	width: 100%;
 	justify-content: flex-start;
-	gap: 12px;
+	gap: 8px;
 	text-align: left;
 }

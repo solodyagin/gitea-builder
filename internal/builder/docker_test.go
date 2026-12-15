@@ -702,3 +702,17 @@ func TestFailedCollectionDoesNotPersistManifest(t *testing.T) {
 		t.Fatal(count, err)
 	}
 }
+
+func TestExtractRequiredUpdateFiles(t *testing.T) {
+	directory := t.TempDir()
+	data := archive("artifacts/linux/release.json", 0o600, tar.TypeReg, `{"version":"1"}`)
+	if err := extractArtifacts(bytes.NewReader(data), directory, "*.exe", "linux/release.json"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "linux/release.json")); err != nil {
+		t.Fatal("required non-executable metadata was skipped", err)
+	}
+	if err := ExtractArtifacts(bytes.NewReader(data), t.TempDir(), "*.exe"); err == nil {
+		t.Fatal("unconfigured extraction behavior changed")
+	}
+}

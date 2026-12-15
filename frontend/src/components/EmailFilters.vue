@@ -12,7 +12,7 @@
 </script>
 <template>
 	<ElFormItem label="События"
-		><ElCheckboxGroup v-model="events" :disabled="disabled"
+		><ElCheckboxGroup v-model="events" class="event-grid" :disabled="disabled"
 			><ElCheckbox v-for="(label, event) in labels" :key="event" :value="event">{{ label }}</ElCheckbox></ElCheckboxGroup
 		></ElFormItem
 	>
@@ -23,6 +23,25 @@
 	>
 </template>
 <style scoped lang="scss">
+	.event-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+		gap: 12px 16px;
+		width: 100%;
+	}
+	.event-grid :deep(.el-checkbox) {
+		margin: 0;
+		align-items: flex-start;
+		min-width: 0;
+	}
+	.event-grid :deep(.el-checkbox__input) {
+		margin-top: 3px;
+	}
+	.event-grid :deep(.el-checkbox__label) {
+		min-width: 0;
+		overflow-wrap: anywhere;
+		line-height: 1.5;
+	}
 	:deep(.el-checkbox) {
 		white-space: normal;
 		height: auto;
