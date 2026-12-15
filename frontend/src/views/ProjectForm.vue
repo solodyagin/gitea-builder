@@ -23,6 +23,7 @@
 	import PageLayout from '@/components/PageLayout.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import ArtifactPublicationDialog from '@/components/ArtifactPublicationDialog.vue';
+	import UpdatePublicationDialog from '@/components/UpdatePublicationDialog.vue';
 	import ProjectIconEditor from '@/components/ProjectIconEditor.vue';
 	import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
 	import HealthCheckEditor from '@/components/HealthCheckEditor.vue';
@@ -78,6 +79,7 @@
 	const gitDialog = ref(false);
 	const goDialog = ref(false);
 	const publicationDialog = ref(false);
+	const updatePublicationDialog = ref(false);
 	const gitDraft = ref({ git_username: '', git_token: '', clear_git_credentials: false });
 	const goDraft = ref({ go_proxy: '', go_no_proxy: '', go_no_sum_db: '' });
 	const gitStatus = computed(() =>
@@ -173,6 +175,7 @@
 		form.value = defaults();
 		project.value = null;
 		publicationDialog.value = false;
+		updatePublicationDialog.value = false;
 		clearingCache.value = false;
 		cacheError.value = '';
 		cacheMessage.value = '';
@@ -415,6 +418,11 @@
 								<ElButton native-type="button" @click="publicationDialog = true"><AppIcon name="download" /> Публикация артефакта</ElButton>
 							</ElTooltip>
 						</ElFormItem>
+						<ElFormItem>
+							<ElTooltip content="Настроить публичные подписанные обновления Linux и Windows" :trigger="['hover', 'focus']" :trigger-keys="[]">
+								<ElButton native-type="button" @click="updatePublicationDialog = true"><AppIcon name="download" /> Публикация обновлений</ElButton>
+							</ElTooltip>
+						</ElFormItem>
 						<h3>Кэш сборки</h3>
 						<p class="muted">Кэш зависимостей хранится отдельно для каждого проекта. Включением управляет администратор сервера.</p>
 						<ElTooltip content="Очистить кэш" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
@@ -480,6 +488,12 @@
 				</ElCard>
 			</div>
 		</ElForm>
+		<UpdatePublicationDialog
+			v-if="updatePublicationDialog && project"
+			:project-id="project.id"
+			:has-environments="!!project.environments"
+			@close="updatePublicationDialog = false"
+		/>
 		<ArtifactPublicationDialog v-if="publicationDialog && project" :project-id="project.id" :has-environments="!!project.environments" @close="publicationDialog = false" />
 		<ElDialog v-model="gitDialog" title="Git credentials" width="min(560px, calc(100vw - 32px))" destroy-on-close>
 			<ElForm label-position="top" @submit.prevent="applyGit">

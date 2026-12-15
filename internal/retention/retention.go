@@ -129,6 +129,13 @@ func (manager *Manager) Cleanup(ctx context.Context, dryRun bool) (report Report
 		return report, err
 	}
 	protected := protectedArtifacts(builds, releases)
+	var activeBundles []storage.UpdateBundle
+	if err := manager.DB.WithContext(ctx).Joins("JOIN update_publications ON update_publications.project_id = update_bundles.project_id AND update_publications.active_build_id = update_bundles.build_id").Find(&activeBundles).Error; err != nil {
+		return report, err
+	}
+	for _, bundle := range activeBundles {
+		protected[bundle.ArtifactBuildID] = true
+	}
 	protectLatest(entries, builds, report.Policy.KeepArtifacts, protected)
 	byBuild := map[uint]storage.Build{}
 	for _, build := range builds {
@@ -247,6 +254,9 @@ func (manager *Manager) expire(ctx context.Context, entry asset, now time.Time) 
 	return manager.DB.WithContext(ctx).Transaction(func(transaction *gorm.DB) error {
 		if entry.kind == "artifacts" {
 			if err := transaction.Model(&storage.Release{}).Where("artifact_build_id = ?", entry.buildID).Update("artifacts_expired_at", now).Error; err != nil {
+				return err
+			}
+			if err := transaction.Where("artifact_build_id = ?", entry.buildID).Delete(&storage.UpdateBundle{}).Error; err != nil {
 				return err
 			}
 			return transaction.Model(&storage.Build{}).Where("id = ?", entry.buildID).Update("artifacts_expired_at", now).Error

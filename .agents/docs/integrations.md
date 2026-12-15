@@ -52,6 +52,8 @@ Node.js 24.15+, pnpm; для контейнерных проверок — Docke
   проверка up/down встроенных ролей и переноса прежних разрешений; нужна отдельная тестовая БД.
 - `TEST_POSTGRES_DSN=... go test -tags=e2e -run '^TestGitBuildCredentialsPostgresUpgradeDown$' -v ./internal/migrations` —
   проверка up/down разрешения Git-авторизации в сборке с сохранением credentials; нужна отдельная тестовая БД.
+- `TEST_POSTGRES_DSN=... go test -tags=e2e -run '^TestUpdatePublicationPostgresUpgradeDown$' -v ./internal/migrations` —
+  проверка up/down подписанных публикаций; нужна отдельная тестовая БД.
 - `make fmt` — форматирование Go, включая E2E-пакет.
 - `make lint` — golangci-lint v2, ESLint и проверка Prettier.
 - `docker compose up --build -d` — собрать и запустить приложение с PostgreSQL.
