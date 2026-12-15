@@ -37,12 +37,13 @@ test('build header sticks when it fits, releases on short screens and keeps filt
 		for (const width of [1440, 390]) {
 			await page.setViewportSize({ width, height: 1400 });
 			await expect(header).toHaveCSS('position', 'sticky');
-			await header.evaluate(() => window.scrollTo(0, 700));
+			await header.evaluate(() => document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTo(0, 700));
 			await expect.poll(() => header.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
 			await expect(header.locator('.page-title')).toBeVisible();
 			await expect(header.locator('.summary-grid')).toBeVisible();
 			await expect(workspace(page).getByText('ИСТОРИЯ СБОРОК', { exact: true })).toBeInViewport();
 			await expect(workspace(page).getByText('Новые сверху', { exact: true })).toBeInViewport();
+			for (const toggle of await header.locator('.filters-toggle[aria-expanded="false"]:visible').all()) await toggle.click();
 			const from = header.getByRole('combobox', { name: 'С даты', exact: true });
 			await from.click();
 			await expect(workspace(page).locator('.el-picker-panel:visible')).toBeVisible();
@@ -51,16 +52,16 @@ test('build header sticks when it fits, releases on short screens and keeps filt
 			expect(await header.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 		}
 	}
-	await page.setViewportSize({ width: 390, height: 600 });
+	await page.setViewportSize({ width: 390, height: 400 });
 	await expect(header).toHaveCSS('position', 'static');
-	await header.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom + 50));
+	await header.evaluate((el) => document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollBy(0, el.getBoundingClientRect().bottom + 50));
 	await expect.poll(() => header.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(0);
 	await expect(workspace(page).locator('.build-card').first()).toBeInViewport();
 	await page.setViewportSize({ width: 1440, height: 1000 });
 	await page.goto('/x/builds');
 	const standaloneHeader = page.locator('.page-header');
 	await expect(standaloneHeader).toHaveCSS('position', 'sticky');
-	await standaloneHeader.evaluate(() => window.scrollTo(0, 700));
+	await standaloneHeader.evaluate(() => document.querySelector('.workspace-page-scroll > .el-scrollbar__wrap')!.scrollTo(0, 700));
 	await expect.poll(() => standaloneHeader.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
 	await expect(page.getByText('ИСТОРИЯ СБОРОК', { exact: true })).toBeInViewport();
 	await expect(page.getByText('Новые сверху', { exact: true })).toBeInViewport();

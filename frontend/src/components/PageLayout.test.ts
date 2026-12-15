@@ -39,6 +39,7 @@ afterEach(() => {
 /** Монтирует layout с настоящими слотами без сетевых запросов. */
 async function render(withAside = true) {
 	view = mount(PageLayout, {
+		global: { stubs: { ElScrollbar: { template: '<div><slot /></div>' } } },
 		slots: { header: '<h1>Страница</h1>', default: '<article id="target">Содержимое</article>', ...(withAside ? { aside: '<nav>Поиск и статьи</nav>' } : {}) },
 	});
 	await flushPromises();

@@ -54,7 +54,11 @@
 	<section class="page page-layout" :style="{ '--page-header-height': `${headerOffset}px`, '--page-scroll-offset': `${scrollOffset}px` }">
 		<div ref="header" class="page-header" :class="{ sticky: headerSticky }"><slot name="header" /></div>
 		<div class="page-layout-body" :class="{ 'with-aside': $slots.aside }">
-			<div v-if="$slots.aside" ref="aside" class="page-layout-aside" :class="{ sticky: asideSticky }"><slot name="aside" /></div>
+			<div v-if="$slots.aside" ref="aside" class="page-layout-aside" :class="{ sticky: asideSticky }">
+				<ElScrollbar :max-height="stacked ? undefined : `max(160px, calc(100dvh - ${headerOffset}px - 16px))`" :tabindex="0" aria-label="Боковая панель страницы"
+					><slot name="aside"
+				/></ElScrollbar>
+			</div>
 			<div class="page-layout-content"><slot /></div>
 		</div>
 	</section>
@@ -63,7 +67,7 @@
 <style scoped lang="scss">
 	.page-layout {
 		padding-top: 0;
-		--page-top-space: 34px;
+		--page-top-space: 24px;
 	}
 
 	.page-header {
@@ -76,6 +80,12 @@
 			position: sticky;
 			top: 0;
 		}
+	}
+	.page-header > :deep(h1) {
+		margin: 6px 0 12px;
+	}
+	.page-header > :deep(p) {
+		margin: 0 0 12px;
 	}
 	.page-layout-body.with-aside {
 		display: grid;
@@ -95,15 +105,20 @@
 		min-width: 0;
 	}
 	@media (min-width: 761px) {
+		// Нижний отступ совпадает с запасом боковой панели: конец статьи не выталкивает её под шапку.
+		.page-layout:has(> .page-layout-body.with-aside) {
+			padding-bottom: 16px;
+		}
 		.page-layout-aside {
 			max-height: max(160px, calc(100dvh - var(--page-header-height) - 16px));
-			overflow-y: auto;
+		}
+		.page-layout-aside :deep(.el-scrollbar__wrap) {
 			overscroll-behavior: contain;
 		}
 	}
 	@media (max-width: 1100px) {
 		.page-layout {
-			--page-top-space: 28px;
+			--page-top-space: 20px;
 		}
 		.page-layout-body.with-aside {
 			grid-template-columns: 220px minmax(0, 1fr);
@@ -112,7 +127,7 @@
 	}
 	@media (max-width: 760px) {
 		.page-layout {
-			--page-top-space: 25px;
+			--page-top-space: 16px;
 		}
 		.page-layout-body.with-aside {
 			display: block;

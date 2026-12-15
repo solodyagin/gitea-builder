@@ -105,10 +105,6 @@
 									: p.deploy_host || 'Только сборка'
 						}}
 					</dd>
-					<dt>Команда</dt>
-					<dd>
-						<code>{{ p.build_command }}</code>
-					</dd>
 				</dl>
 				<div class="webhook-info">
 					<small>WEBHOOK URL</small><code>{{ origin }}/api/webhook/{{ p.id }}</code>
@@ -129,6 +125,10 @@
 </template>
 
 <style scoped lang="scss">
+	.page-title {
+		margin-bottom: 16px;
+	}
+
 	.project-card footer {
 		flex-wrap: wrap;
 		gap: 8px;

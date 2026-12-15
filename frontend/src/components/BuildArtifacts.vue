@@ -146,12 +146,5 @@
 				overflow-wrap: anywhere;
 			}
 		}
-
-		.el-button :deep(svg) {
-			margin-right: 0.35rem;
-		}
-		.artifacts-table .el-button :deep(svg) {
-			margin-right: 0;
-		}
 	}
 </style>

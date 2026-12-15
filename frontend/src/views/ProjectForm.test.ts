@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
-import { ElForm, ElOption, ElSelect } from 'element-plus';
+import { ElForm, ElMessage, ElOption, ElSelect } from 'element-plus';
 
 // --- Common ---
 import { http } from '@/api';
@@ -119,6 +119,32 @@ describe('project routes and form', () => {
 	});
 
 	afterEach(() => wrapper.unmount());
+
+	it('copies the current webhook secret without submitting the form', async () => {
+		const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined);
+		vi.stubGlobal('navigator', { clipboard: { writeText } });
+		await openProject();
+		const button = wrapper.get('button[aria-label="Копировать секрет вебхука"]');
+		expect(button.attributes('disabled')).toBeDefined();
+		await wrapper.get('.webhook-secret-field input').setValue('test-webhook-secret');
+		await button.trigger('click');
+		await flushPromises();
+		expect(writeText).toHaveBeenCalledWith('test-webhook-secret');
+		expect(http.patch).not.toHaveBeenCalled();
+		vi.unstubAllGlobals();
+	});
+
+	it('reports clipboard failures without exposing the webhook secret', async () => {
+		vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn<(value: string) => Promise<void>>().mockRejectedValue(new Error('secret must not appear')) } });
+		const message = vi.spyOn(ElMessage, 'error').mockImplementation(() => ({ close: vi.fn<() => void>() }));
+		await openProject();
+		await wrapper.get('.webhook-secret-field input').setValue('test-webhook-secret');
+		await wrapper.get('button[aria-label="Копировать секрет вебхука"]').trigger('click');
+		await flushPromises();
+		expect(message).toHaveBeenCalledWith('Не удалось скопировать секрет вебхука');
+		message.mockRestore();
+		vi.unstubAllGlobals();
+	});
 
 	it('loads legacy HAProxy policy without dirtying the form and saves explicit per-proxy values', async () => {
 		const proxy = { server_id: 1, socket: '/run/haproxy/admin.sock', backend: 'apps', server: 'app', wait_seconds: 5 };

@@ -243,6 +243,17 @@
 		}
 	}
 
+	/** Копирует введённый секрет вебхука в буфер обмена. */
+	async function copyWebhookSecret() {
+		if (!form.value.webhook_secret) return;
+		try {
+			await navigator.clipboard.writeText(form.value.webhook_secret);
+			ElMessage.success('Секрет вебхука скопирован');
+		} catch {
+			ElMessage.error('Не удалось скопировать секрет вебхука');
+		}
+	}
+
 	/** Генерирует случайный webhook-секрет в hex-формате. */
 	function secret() {
 		form.value.webhook_secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) => v.toString(16).padStart(2, '0')).join('');
@@ -382,8 +393,11 @@
 					<ElFormItem :label="`Секрет вебхука ${form.id ? '(пусто — сохранить прежний)' : ''}`">
 						<div class="webhook-secret-field">
 							<ElInput v-model="form.webhook_secret" show-password type="password" />
-							<ElTooltip content="Создать случайный секрет вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-								><ElButton native-type="button" @click="secret"><AppIcon name="plus" /> Создать</ElButton></ElTooltip
+							<ElTooltip content="Копировать секрет вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+								><ElButton native-type="button" aria-label="Копировать секрет вебхука" :disabled="!form.webhook_secret" @click="copyWebhookSecret"><AppIcon name="copy" /></ElButton
+							></ElTooltip>
+							<ElTooltip content="Генерировать случайный секрет вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+								><ElButton native-type="button" @click="secret"><AppIcon name="dice" /> Генерировать</ElButton></ElTooltip
 							>
 						</div>
 					</ElFormItem>

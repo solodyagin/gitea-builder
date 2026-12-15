@@ -119,6 +119,14 @@ test('audit table loads older events inside its viewport and resets on refresh',
 	const viewport = workspace(page).locator('.el-table__body-wrapper .el-scrollbar__wrap');
 	const header = workspace(page).locator('.el-table__header-wrapper');
 	await expect(rows).toHaveCount(50);
+	await expect(workspace(page).getByRole('button', { name: 'Загрузить ещё', exact: true })).toBeInViewport();
+	await expect
+		.poll(() =>
+			workspace(page)
+				.locator('.audit-footer')
+				.evaluate((el) => innerHeight - el.getBoundingClientRect().bottom)
+		)
+		.toBeCloseTo(16, 0);
 	const headerBefore = await header.boundingBox();
 	await viewport.evaluate((element) => {
 		element.scrollTop = element.scrollHeight - element.clientHeight - 100;
@@ -133,6 +141,13 @@ test('audit table loads older events inside its viewport and resets on refresh',
 	});
 	await expect(rows).toHaveCount(120);
 	await expect(workspace(page).getByRole('button', { name: 'Загрузить ещё' })).toHaveCount(0);
+	await expect
+		.poll(() =>
+			workspace(page)
+				.locator('.el-table')
+				.evaluate((el) => innerHeight - el.getBoundingClientRect().bottom)
+		)
+		.toBeCloseTo(16, 0);
 	await workspace(page).getByRole('button', { name: 'Обновить', exact: true }).click();
 	await expect(rows).toHaveCount(50);
 	expect(await viewport.evaluate((element) => element.scrollTop)).toBe(0);

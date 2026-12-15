@@ -117,6 +117,37 @@
 </template>
 
 <style scoped lang="scss">
+	@media (min-width: 761px) {
+		.help-page :deep(.page-layout-aside > .el-scrollbar) {
+			background: var(--surface);
+			border-radius: 10px;
+			&::after {
+				content: '';
+				position: absolute;
+				inset: 0;
+				border: 1px solid var(--border);
+				border-radius: inherit;
+				pointer-events: none;
+				z-index: 2;
+			}
+		}
+		.help-page .help-sidebar {
+			border: 0;
+			border-radius: 0;
+		}
+		.help-sidebar > .el-form {
+			position: sticky;
+			top: 0;
+			z-index: 1;
+			background: var(--surface);
+			padding-top: 20px;
+			margin-top: -20px;
+			padding-bottom: 12px;
+		}
+		.help-sidebar > .el-form :deep(.el-form-item) {
+			margin-bottom: 0;
+		}
+	}
 	.help-sidebar {
 		padding: 20px;
 		background: var(--surface);

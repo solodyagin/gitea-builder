@@ -198,8 +198,8 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: end;
-		gap: 12px;
-		margin-bottom: 24px;
+		gap: 10px;
+		margin-bottom: 16px;
 	}
 	.audit-filters > .el-form-item {
 		margin: 0;
