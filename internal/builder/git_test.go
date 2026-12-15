@@ -348,7 +348,7 @@ func TestGitCheckoutWithCustomCA(t *testing.T) {
 		t.Fatal(err)
 	}
 	environment := append(push.Environ(), "GIT_TERMINAL_PROMPT=0")
-	for _, variable := range gitCredentialEnvironment() {
+	for _, variable := range gitEnvironment(source, true) {
 		environment = append(environment, strings.ReplaceAll(variable, "/tmp/gb-git", filepath.Join(directory, "gb-git")))
 	}
 	if output, err := exec.Command("git", "-C", source, "tag", "v2").CombinedOutput(); err != nil {

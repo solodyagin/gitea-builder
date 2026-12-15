@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"gitea-builder/internal/deployer"
@@ -145,15 +146,28 @@ func (docker *Docker) installGitCA(ctx context.Context, containerID string) erro
 	return nil
 }
 
-// gitCredentialEnvironment настраивает helper с ограничением репозитория без секретов в окружении.
-func gitCredentialEnvironment() []string {
-	return []string{
-		"GIT_ASKPASS=/bin/false", "GIT_CONFIG_COUNT=4",
-		"GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0=",
-		"GIT_CONFIG_KEY_1=credential.helper", "GIT_CONFIG_VALUE_1=/bin/sh /tmp/gb-git/helper",
-		"GIT_CONFIG_KEY_2=credential.useHttpPath", "GIT_CONFIG_VALUE_2=true",
-		"GIT_CONFIG_KEY_3=http.followRedirects", "GIT_CONFIG_VALUE_3=false",
+// gitEnvironment разрешает Git читать checkout, созданный root в томе задания, и при необходимости включает helper.
+func gitEnvironment(workspace string, credentials bool) []string {
+	var settings [][2]string
+	var environment []string
+	if workspace != "" {
+		settings = append(settings, [2]string{"safe.directory", workspace})
 	}
+	if credentials {
+		environment = append(environment, "GIT_ASKPASS=/bin/false")
+		settings = append(settings,
+			[2]string{"credential.helper", ""},
+			[2]string{"credential.helper", "/bin/sh /tmp/gb-git/helper"},
+			[2]string{"credential.useHttpPath", "true"},
+			[2]string{"http.followRedirects", "false"},
+		)
+	}
+	environment = append(environment, "GIT_CONFIG_COUNT="+strconv.Itoa(len(settings)))
+	for index, setting := range settings {
+		suffix := strconv.Itoa(index) + "="
+		environment = append(environment, "GIT_CONFIG_KEY_"+suffix+setting[0], "GIT_CONFIG_VALUE_"+suffix+setting[1])
+	}
+	return environment
 }
 
 // installGitCredentials расшифровывает credentials и передаёт их в приватный tmpfs от пользователя контейнера.
@@ -191,7 +205,7 @@ func (docker *Docker) checkout(ctx context.Context, containerID, command string,
 	}
 	stepLog.Line("stdout", "Checking out private repository (Git output hidden to protect credentials)")
 	exports := []string{"LC_ALL=C"}
-	for _, variable := range gitCredentialEnvironment() {
+	for _, variable := range gitEnvironment("", true) {
 		name, value, _ := strings.Cut(variable, "=")
 		exports = append(exports, name+"="+deployer.Quote(value))
 	}

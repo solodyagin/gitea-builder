@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -215,12 +216,20 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 						if strings.Contains(value, "private-test-token") || strings.Contains(value, "private-test-user") {
 							t.Error("credentials leaked into container environment")
 						}
-						if value == "GIT_CONFIG_COUNT=4" {
+						if value == "GIT_ASKPASS=/bin/false" {
 							credentialEnvironment = true
 						}
 					}
 					if credentialEnvironment != (buildCredentials && request.Image == "sha256:prepared") {
 						t.Errorf("unexpected credential helper environment in %s", request.Image)
+					}
+					workspaceTrusted := slices.Contains(request.Env, "GIT_CONFIG_KEY_0=safe.directory") && slices.Contains(request.Env, "GIT_CONFIG_VALUE_0=/src")
+					if workspaceTrusted != (request.Image == "sha256:prepared") {
+						t.Errorf("unexpected Git workspace configuration in %s", request.Image)
+					}
+					if credentialEnvironment && (!slices.Contains(request.Env, "GIT_CONFIG_COUNT=5") ||
+						!slices.Contains(request.Env, "GIT_CONFIG_VALUE_2=/bin/sh /tmp/gb-git/helper")) {
+						t.Error("Git credential helper must work alongside the trusted workspace")
 					}
 					caEnvironment := false
 					for _, value := range request.Env {

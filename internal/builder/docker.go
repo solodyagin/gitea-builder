@@ -454,9 +454,7 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 				}
 				// Ветка берётся из задания: настройки проекта могли измениться после его создания.
 				environment := append(docker.goModuleEnvironment(project), "GIT_BRANCH="+build.Ref)
-				if project.AllowGitCredentialsInBuild {
-					environment = append(environment, gitCredentialEnvironment()...)
-				}
+				environment = append(environment, gitEnvironment("/src", project.AllowGitCredentialsInBuild)...)
 				cacheVolume := ""
 				if docker.Config.Builder.EnableCache && docker.Cache != nil {
 					cacheVolume, releaseCache, operationErr = docker.Cache.Acquire(ctx, project.ID, func(initializeContext context.Context, name string) error {
