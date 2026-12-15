@@ -244,13 +244,8 @@ func (docker *Docker) execOutput(ctx context.Context, id, command string, input 
 	return nil
 }
 
-// ExtractArtifacts извлекает исполняемые артефакты, отклоняя ссылки, выход за каталог и превышение лимитов.
+// ExtractArtifacts извлекает подходящие обычные файлы с проверкой путей и лимитов.
 func ExtractArtifacts(reader io.Reader, dir, glob string) error {
-	return extractArtifacts(reader, dir, glob, true)
-}
-
-// extractArtifacts извлекает подходящие обычные файлы с проверкой путей и лимитов.
-func extractArtifacts(reader io.Reader, dir, glob string, executableOnly bool) error {
 	if _, operationErr := path.Match(glob, "test"); operationErr != nil {
 		return operationErr
 	}
@@ -285,9 +280,6 @@ func extractArtifacts(reader io.Reader, dir, glob string, executableOnly bool) e
 		if !match && !base {
 			continue
 		}
-		if executableOnly && header.Mode&0o111 == 0 {
-			continue
-		}
 		total += header.Size
 		count++
 		if total > 512*1024*1024 || count > 10000 {
@@ -297,7 +289,8 @@ func extractArtifacts(reader io.Reader, dir, glob string, executableOnly bool) e
 		if operationErr = os.MkdirAll(filepath.Dir(dest), 0o700); operationErr != nil {
 			return operationErr
 		}
-		artifactFile, operationErr := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+		mode := 0o600 | os.FileMode(header.Mode)&0o100
+		artifactFile, operationErr := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 		if operationErr != nil {
 			return operationErr
 		}
@@ -317,8 +310,8 @@ func extractArtifacts(reader io.Reader, dir, glob string, executableOnly bool) e
 }
 
 // collectArtifacts сохраняет единый манифест после извлечения файлов для SSH, S3 и сборок без деплоя.
-func (docker *Docker) collectArtifacts(ctx context.Context, buildID uint, reader io.Reader, dir, glob string, executableOnly bool) error {
-	if err := extractArtifacts(reader, dir, glob, executableOnly); err != nil {
+func (docker *Docker) collectArtifacts(ctx context.Context, buildID uint, reader io.Reader, dir, glob string) error {
+	if err := ExtractArtifacts(reader, dir, glob); err != nil {
 		return err
 	}
 	_, err := storage.BuildArtifacts(ctx, docker.DB, buildID, func() ([]storage.Artifact, error) {
@@ -497,7 +490,7 @@ func (docker *Docker) Run(ctx context.Context, build storage.Build) error {
 					return operationErr
 				}
 				defer response.Content.Close()
-				return docker.collectArtifacts(ctx, build.ID, response.Content, artifactDir, project.ArtifactGlob, project.S3Target == nil)
+				return docker.collectArtifacts(ctx, build.ID, response.Content, artifactDir, project.ArtifactGlob)
 			case "stop_service", "start_service", "healthcheck":
 				if len(targets) > 0 {
 					stepLog.Line("stdout", "Service lifecycle and HAProxy checks run sequentially in deploy")

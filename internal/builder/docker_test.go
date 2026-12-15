@@ -49,7 +49,7 @@ func TestExtractArtifacts(t *testing.T) {
 		mode int64
 		kind byte
 		glob string
-	}{{"../escape", 0o755, tar.TypeReg, "*"}, {"artifacts/link", 0o755, tar.TypeSymlink, "*"}, {"artifacts/text", 0o644, tar.TypeReg, "*"}, {"artifacts/app", 0o755, tar.TypeReg, "["}, {"artifacts/app", 0o755, tar.TypeReg, "other"}} {
+	}{{"../escape", 0o755, tar.TypeReg, "*"}, {"artifacts/link", 0o755, tar.TypeSymlink, "*"}, {"artifacts/app", 0o755, tar.TypeReg, "["}, {"artifacts/site/index.html", 0o644, tar.TypeReg, "other"}} {
 		if ExtractArtifacts(bytes.NewReader(archive(tt.name, tt.mode, tt.kind, "")), t.TempDir(), tt.glob) == nil {
 			t.Fatal("accepted", tt)
 		}
@@ -384,6 +384,10 @@ func TestPipelineWithDockerAPI(t *testing.T) {
 					w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(stat))
 					if r.URL.Query().Get("path") == "/src/.git/HEAD" {
 						w.Write(archive("HEAD", 0o644, tar.TypeReg, strings.Repeat("a", 40)+"\n"))
+					} else if scenario == "success" {
+						w.Write(archive("artifacts/site/index.html", 0o644, tar.TypeReg, "<html>site</html>"))
+					} else if useS3 {
+						w.Write(archive("artifacts/app", 0o644, tar.TypeReg, "data"))
 					} else {
 						w.Write(archive("artifacts/app", 0o755, tar.TypeReg, "test binary"))
 					}
@@ -569,20 +573,16 @@ func TestCancelledAndMissingLogDir(t *testing.T) {
 	}
 }
 
-func TestS3ArtifactsIncludeNonExecutableFiles(t *testing.T) {
+func TestExtractArtifactsMatchesOrdinaryFiles(t *testing.T) {
 	data := archive("artifacts/site/index.html", 0o644, tar.TypeReg, "<html>site</html>")
-	dir := t.TempDir()
-	if err := extractArtifacts(bytes.NewReader(data), dir, "*.html", false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "site", "index.html")); err != nil {
-		t.Fatal(err)
-	}
-	if err := ExtractArtifacts(bytes.NewReader(data), t.TempDir(), "*"); err == nil {
-		t.Fatal("SSH executable-only behavior changed")
-	}
-	if err := extractArtifacts(bytes.NewReader(archive("../escape", 0o644, tar.TypeReg, "x")), t.TempDir(), "*", false); err == nil {
-		t.Fatal("S3 accepted traversal")
+	for _, glob := range []string{"*.html", "site/*.html"} {
+		dir := t.TempDir()
+		if err := ExtractArtifacts(bytes.NewReader(data), dir, glob); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "site", "index.html")); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -644,9 +644,18 @@ func TestPreparedImage(t *testing.T) {
 	}
 }
 
-func TestCollectArtifactsPersistsManifestForEveryDeployment(t *testing.T) {
-	for _, executableOnly := range []bool{false, true} {
-		t.Run(fmt.Sprint(executableOnly), func(t *testing.T) {
+func TestCollectArtifactsPersistsManifest(t *testing.T) {
+	for _, scenario := range []struct {
+		name, path, contents string
+		mode                 int64
+		wantMode             os.FileMode
+	}{
+		{"ordinary file", "nested/status.json", `{"status":"ok"}`, 0o644, 0o600},
+		{"executable", "nested/app", "binary", 0o755, 0o700},
+		{"linux release metadata", "linux/release.json", `{"os":"linux"}`, 0o600, 0o600},
+		{"windows release metadata", "windows/release.json", `{"os":"windows"}`, 0o600, 0o600},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
 			db := testutil.DB(t)
 			project := testutil.Project(t, db)
 			build := storage.Build{ProjectID: project.ID, Ref: "main", Status: "running", Priority: "normal"}
@@ -654,20 +663,23 @@ func TestCollectArtifactsPersistsManifestForEveryDeployment(t *testing.T) {
 				t.Fatal(err)
 			}
 			runner := &Docker{DB: db}
-			mode := int64(0o644)
-			if executableOnly {
-				mode = 0o755
-			}
 			dir := t.TempDir()
-			data := archive("artifacts/nested/app", mode, tar.TypeReg, "binary")
-			if err := runner.collectArtifacts(context.Background(), build.ID, bytes.NewReader(data), dir, "*", executableOnly); err != nil {
+			data := archive("artifacts/"+scenario.path, scenario.mode, tar.TypeReg, scenario.contents)
+			if err := runner.collectArtifacts(context.Background(), build.ID, bytes.NewReader(data), dir, "*"); err != nil {
 				t.Fatal(err)
+			}
+			info, err := os.Stat(filepath.Join(dir, scenario.path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != scenario.wantMode {
+				t.Fatalf("artifact mode = %o, want %o", got, scenario.wantMode)
 			}
 			var manifest storage.BuildArtifactManifest
 			if err := db.First(&manifest, "build_id = ?", build.ID).Error; err != nil {
 				t.Fatal(err)
 			}
-			if len(manifest.Artifacts) != 1 || manifest.Artifacts[0].Path != "nested/app" || manifest.Artifacts[0].Size != 6 || manifest.Artifacts[0].SHA256 != fmt.Sprintf("%x", sha256.Sum256([]byte("binary"))) {
+			if len(manifest.Artifacts) != 1 || manifest.Artifacts[0].Path != scenario.path || manifest.Artifacts[0].Size != int64(len(scenario.contents)) || manifest.Artifacts[0].SHA256 != fmt.Sprintf("%x", sha256.Sum256([]byte(scenario.contents))) {
 				t.Fatal(manifest)
 			}
 		})
@@ -682,7 +694,7 @@ func TestFailedCollectionDoesNotPersistManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := &Docker{DB: db}
-	if err := runner.collectArtifacts(context.Background(), build.ID, bytes.NewReader(archive("artifacts/link", 0o755, tar.TypeSymlink, "")), t.TempDir(), "*", true); err == nil {
+	if err := runner.collectArtifacts(context.Background(), build.ID, bytes.NewReader(archive("artifacts/link", 0o755, tar.TypeSymlink, "")), t.TempDir(), "*"); err == nil {
 		t.Fatal("invalid collection accepted")
 	}
 	var count int64
