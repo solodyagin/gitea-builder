@@ -70,6 +70,16 @@ async function chooseServer(serverID: number | null) {
 }
 
 async function clickButton(label: string) {
+	if (['Настроить Go-модули', 'Публикация артефакта', 'Очистить кэш'].includes(label)) {
+		await clickButton('Действия');
+		await wrapper
+			.get('[role="menu"]')
+			.findAll('[role="menuitem"]')
+			.find((item) => item.text() === label)!
+			.trigger('click');
+		await flushPromises();
+		return;
+	}
 	const button = wrapper.findAll('button').find((button) => button.text() === label)!;
 	if (label === 'Применить') await button.element.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 	else await button.trigger('click');
@@ -368,7 +378,8 @@ describe('project routes and form', () => {
 		);
 	});
 
-	it('keeps build authorization opt-in and saves it without returning Git secrets', async () => {
+	it('preserves disabled build authorization in existing projects', async () => {
+		project.allow_git_credentials_in_build = false;
 		await openProject();
 		const authorization = wrapper.get('input[name="allow_git_credentials_in_build"]');
 		expect((authorization.element as HTMLInputElement).checked).toBe(false);
@@ -381,6 +392,17 @@ describe('project routes and form', () => {
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
 		expect(http.patch).toHaveBeenCalledWith('/projects/7', expect.objectContaining({ allow_git_credentials_in_build: true }), expect.anything());
+	});
+
+	it('defaults new projects to build authorization and saves without credentials', async () => {
+		await router.push('/projects/new');
+		await flushPromises();
+		expect((wrapper.get('input[name="allow_git_credentials_in_build"]').element as HTMLInputElement).checked).toBe(true);
+		await wrapper.get('input[name="name"]').setValue('New project');
+		await wrapper.get('input[name="repo_url"]').setValue('https://example.org/new.git');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(http.post).toHaveBeenCalledWith('/projects', expect.objectContaining({ allow_git_credentials_in_build: false }), expect.anything());
 	});
 
 	it('saves another server selected after clearing', async () => {
@@ -592,7 +614,7 @@ describe('project routes and form', () => {
 	it('очищает кэш сохранённого проекта', async () => {
 		await openProject();
 		vi.mocked(http.delete).mockResolvedValue({ data: undefined });
-		await wrapper.get('[data-testid="clear-build-cache"]').trigger('click');
+		await clickButton('Очистить кэш');
 		await flushPromises();
 		expect(http.delete).toHaveBeenCalledWith('/projects/7/cache', expect.objectContaining({ signal: expect.any(AbortSignal) }));
 		expect(wrapper.text()).toContain('Кэш очищен');
@@ -600,7 +622,7 @@ describe('project routes and form', () => {
 	it('показывает конфликт с выполняющейся сборкой и позволяет повторить', async () => {
 		await openProject();
 		vi.mocked(http.delete).mockRejectedValue(new Error('Кэш используется сборкой. Повторите после её завершения.'));
-		await wrapper.get('[data-testid="clear-build-cache"]').trigger('click');
+		await clickButton('Очистить кэш');
 		await flushPromises();
 		expect(wrapper.text()).toContain('Кэш используется сборкой');
 		expect(wrapper.get('[data-testid="clear-build-cache"]').attributes('disabled')).toBeUndefined();

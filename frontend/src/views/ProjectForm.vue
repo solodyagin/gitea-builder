@@ -70,7 +70,7 @@
 		go_no_sum_db: '',
 		artifact_glob: '*',
 		webhook_secret: '',
-		allow_git_credentials_in_build: false,
+		allow_git_credentials_in_build: true,
 		git_username: '',
 		git_token: '',
 		clear_git_credentials: false,
@@ -82,6 +82,7 @@
 	const updatePublicationDialog = ref(false);
 	const gitDraft = ref({ git_username: '', git_token: '', clear_git_credentials: false });
 	const goDraft = ref({ go_proxy: '', go_no_proxy: '', go_no_sum_db: '' });
+	const gitCredentialsAvailable = computed(() => !form.value.clear_git_credentials && !!(gitConfigured.value || (form.value.git_username && form.value.git_token)));
 	const gitStatus = computed(() =>
 		form.value.clear_git_credentials
 			? 'подготовлены к удалению'
@@ -272,6 +273,7 @@
 			const valid = await formRef.value.validate().catch(() => false);
 			if (!valid || signal.aborted || !authorized.value) return;
 			const { id, ...data } = form.value;
+			data.allow_git_credentials_in_build = data.allow_git_credentials_in_build && gitCredentialsAvailable.value;
 			if (id) await http.patch(`/projects/${id}`, data, { signal });
 			else await http.post('/projects', data, { signal });
 			if (signal.aborted) return;
@@ -319,12 +321,31 @@
 					<h1>{{ route.params.id ? 'Настройки проекта' : 'Новый проект' }}</h1>
 					<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
 				</div>
-				<ElTooltip v-if="!loading && authorized && ready" content="Сохранить проект" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton :form="formId" native-type="submit" type="primary" :loading="busy" :disabled="iconLoading"><AppIcon name="save" /> Сохранить проект</ElButton></ElTooltip
-				>
+				<div v-if="!loading && authorized && ready" class="project-actions">
+					<ElTooltip content="Дополнительные действия проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+						<ElDropdown trigger="click" :teleported="false">
+							<ElButton native-type="button" title="Дополнительные действия проекта"><AppIcon name="more" /> Действия</ElButton>
+							<template #dropdown>
+								<ElDropdownMenu>
+									<ElDropdownItem v-if="project" @click="publicationDialog = true"><AppIcon name="download" /> Публикация артефакта</ElDropdownItem>
+									<ElDropdownItem v-if="project" @click="updatePublicationDialog = true"><AppIcon name="download" /> Публикация обновлений</ElDropdownItem>
+									<ElDropdownItem v-if="project" :disabled="clearingCache" data-testid="clear-build-cache" @click="clearCache"
+										><AppIcon name="broom" /> {{ clearingCache ? 'Очистка кэша…' : 'Очистить кэш' }}</ElDropdownItem
+									>
+									<ElDropdownItem :divided="!!project" @click="openGoDialog"><AppIcon name="settings" /> Настроить Go-модули</ElDropdownItem>
+								</ElDropdownMenu>
+							</template>
+						</ElDropdown>
+					</ElTooltip>
+					<ElTooltip content="Сохранить проект" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+						<ElButton :form="formId" native-type="submit" type="primary" :loading="busy" :disabled="iconLoading"><AppIcon name="save" /> Сохранить проект</ElButton>
+					</ElTooltip>
+				</div>
 			</div>
 		</template>
 		<ElAlert v-if="error" :title="error" type="error" />
+		<ElAlert v-if="cacheError" :title="cacheError" type="error" />
+		<p v-if="cacheMessage" role="status">{{ cacheMessage }}</p>
 		<p v-if="loading" class="muted" role="status">Загрузка проекта…</p>
 		<ElForm
 			v-if="!loading && authorized && ready"
@@ -384,7 +405,7 @@
 						<ElCheckbox
 							v-model="form.allow_git_credentials_in_build"
 							name="allow_git_credentials_in_build"
-							:disabled="form.clear_git_credentials || !(gitConfigured || (form.git_username && form.git_token))"
+							:disabled="!gitCredentialsAvailable"
 							aria-describedby="git-build-credentials-note"
 							>Разрешить Git-авторизацию в сборке</ElCheckbox
 						>
@@ -412,34 +433,6 @@
 					<ElFormItem label="Команда сборки">
 						<BuildCommandEditor v-model="form.build_command" />
 					</ElFormItem>
-					<template v-if="project">
-						<ElFormItem>
-							<ElTooltip content="Настроить постоянную ссылку и токен скачивания" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
-								<ElButton native-type="button" @click="publicationDialog = true"><AppIcon name="download" /> Публикация артефакта</ElButton>
-							</ElTooltip>
-						</ElFormItem>
-						<ElFormItem>
-							<ElTooltip content="Настроить публичные подписанные обновления Linux и Windows" :trigger="['hover', 'focus']" :trigger-keys="[]">
-								<ElButton native-type="button" @click="updatePublicationDialog = true"><AppIcon name="download" /> Публикация обновлений</ElButton>
-							</ElTooltip>
-						</ElFormItem>
-						<h3>Кэш сборки</h3>
-						<p class="muted">Кэш зависимостей хранится отдельно для каждого проекта. Включением управляет администратор сервера.</p>
-						<ElTooltip content="Очистить кэш" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-							><ElButton native-type="button" :loading="clearingCache" :disabled="clearingCache" data-testid="clear-build-cache" @click="clearCache"
-								><AppIcon name="broom" /> Очистить кэш</ElButton
-							></ElTooltip
-						>
-						<ElAlert v-if="cacheError" :title="cacheError" type="error" />
-						<p v-if="cacheMessage" role="status">{{ cacheMessage }}</p>
-					</template>
-					<h3>Go-модули</h3>
-					<ElFormItem>
-						<ElTooltip content="Настроить Go-модули" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-							><ElButton native-type="button" @click="openGoDialog"><AppIcon name="settings" /> Настроить Go-модули</ElButton></ElTooltip
-						>
-					</ElFormItem>
-					<p class="muted">{{ goStatus }}</p>
 				</div>
 				<ElCard class="project-deployment" shadow="never">
 					<template #header><h3>Развёртывание</h3></template>
@@ -525,6 +518,7 @@
 		</ElDialog>
 		<ElDialog v-model="goDialog" title="Go-модули" width="min(560px, calc(100vw - 32px))" destroy-on-close>
 			<ElForm label-position="top" @submit.prevent="applyGo">
+				<p class="muted">{{ goStatus }}</p>
 				<p class="muted">Пустое поле наследует настройку сервера, затем значение Go в образе. Значения доступны сборке через go env. URL — без логина и токена.</p>
 				<ElFormItem label="GOPROXY">
 					<ElInput v-model="goDraft.go_proxy" name="go_proxy" placeholder="https://proxy.company.local,direct" />
@@ -549,6 +543,12 @@
 </template>
 
 <style scoped lang="scss">
+	.project-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
+	}
 	.project-form :deep(.el-form-item) {
 		scroll-margin-top: calc(var(--page-header-height, 0px) + 16px);
 	}
