@@ -76,6 +76,7 @@
 		clear_git_credentials: false,
 	});
 	const form = ref(defaults());
+	const webhookURL = computed(() => (form.value.id ? `${location.origin}/api/webhook/${form.value.id}` : ''));
 	const gitDialog = ref(false);
 	const goDialog = ref(false);
 	const publicationDialog = ref(false);
@@ -247,6 +248,17 @@
 		}
 	}
 
+	/** Копирует публичный адрес вебхука без отправки формы. */
+	async function copyWebhookURL() {
+		if (!webhookURL.value) return;
+		try {
+			await navigator.clipboard.writeText(webhookURL.value);
+			ElMessage.success('Адрес вебхука скопирован');
+		} catch {
+			ElMessage.error('Не удалось скопировать адрес вебхука');
+		}
+	}
+
 	/** Копирует введённый секрет вебхука в буфер обмена. */
 	async function copyWebhookSecret() {
 		if (!form.value.webhook_secret) return;
@@ -274,13 +286,19 @@
 			if (!valid || signal.aborted || !authorized.value) return;
 			const { id, ...data } = form.value;
 			data.allow_git_credentials_in_build = data.allow_git_credentials_in_build && gitCredentialsAvailable.value;
+			let destination = '/projects';
 			if (id) await http.patch(`/projects/${id}`, data, { signal });
-			else await http.post('/projects', data, { signal });
+			else {
+				const { data: created } = await http.post<{ id: number }>('/projects', data, { signal });
+				if (signal.aborted) return;
+				if (!Number.isSafeInteger(created.id) || created.id <= 0) throw new Error('Сервер не вернул ID созданного проекта');
+				destination = `/projects/${created.id}/edit`;
+			}
 			if (signal.aborted) return;
 			markSaved();
 			if (id && workspaceHost()) await requestHost({ type: 'project-title', path: route.fullPath, projectId: id, name: data.name });
-			if (workspaceHost()) await requestHost({ type: 'saved', path: '/projects' });
-			else await router.push('/projects');
+			if (workspaceHost()) await requestHost({ type: 'saved', path: destination });
+			else await router.push(destination);
 			ElMessage.success('Проект сохранён');
 		} catch (failure) {
 			if (!signal.aborted) error.value = errorText(failure);
@@ -413,6 +431,15 @@
 					<p id="git-build-credentials-note" class="muted">Команды сборки смогут прочитать токен. Для git push нужен токен с правом записи.</p>
 					<ElFormItem label="Целевая ветка">
 						<ElInput v-model="form.target_branch" />
+					</ElFormItem>
+					<ElFormItem label="Адрес вебхука">
+						<div v-if="webhookURL" class="webhook-secret-field">
+							<ElInput :model-value="webhookURL" name="webhook_url" readonly />
+							<ElTooltip content="Копировать адрес вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+								<ElButton native-type="button" aria-label="Копировать адрес вебхука" @click="copyWebhookURL"><AppIcon name="copy" /></ElButton>
+							</ElTooltip>
+						</div>
+						<p v-else class="muted">Адрес появится после сохранения проекта</p>
 					</ElFormItem>
 					<ElFormItem :label="`Секрет вебхука ${form.id ? '(пусто — сохранить прежний)' : ''}`">
 						<div class="webhook-secret-field">

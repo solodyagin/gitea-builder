@@ -6,6 +6,7 @@ import { ElForm, ElMessage, ElOption, ElSelect } from 'element-plus';
 
 // --- Common ---
 import { http } from '@/api';
+import { workspaceHost, requestHost } from '@/workspace/bridge';
 import { hasUnsavedChanges } from '@/composables/unsavedChanges';
 
 // --- Components ---
@@ -35,6 +36,11 @@ vi.mock('@/components/HealthCheckEditor.vue', () => ({ default: { template: '<di
 vi.mock('@/components/DeployTargetsEditor.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('@/components/EnvironmentsEditor.vue', () => ({ default: { template: '<div />' } }));
 
+vi.mock('@/workspace/bridge', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@/workspace/bridge')>()),
+	workspaceHost: vi.fn<() => Window | null>(() => null),
+	requestHost: vi.fn<typeof requestHost>(),
+}));
 vi.mock('@/api', () => ({
 	http: {
 		getUri: ({ url }: { url: string }) => `/api${url}`,
@@ -93,6 +99,12 @@ async function openGo() {
 describe('project routes and form', () => {
 	beforeEach(async () => {
 		vi.resetAllMocks();
+		vi.mocked(workspaceHost).mockReturnValue(null);
+		vi.mocked(requestHost).mockResolvedValue(undefined);
+		vi.mocked(http.post).mockImplementation(async (_url, data) => {
+			project = { ...project, ...(data as Record<string, unknown>), id: 7 };
+			return { data: project };
+		});
 		Element.prototype.scrollIntoView = vi.fn<Element['scrollIntoView']>();
 		auth.isAdmin = true;
 		auth.canCreateProjects = true;
@@ -130,13 +142,70 @@ describe('project routes and form', () => {
 
 	afterEach(() => wrapper.unmount());
 
+	it('shows a read-only webhook address and copies it without submitting', async () => {
+		const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined);
+		vi.stubGlobal('navigator', { clipboard: { writeText } });
+		await openProject();
+		const address = wrapper.get('input[name="webhook_url"]');
+		expect((address.element as HTMLInputElement).value).toBe(`${location.origin}/api/webhook/7`);
+		expect(address.attributes('readonly')).toBeDefined();
+		await wrapper.get('button[aria-label="Копировать адрес вебхука"]').trigger('click');
+		await flushPromises();
+		expect(writeText).toHaveBeenCalledWith(`${location.origin}/api/webhook/7`);
+		expect(http.patch).not.toHaveBeenCalled();
+		expect(http.post).not.toHaveBeenCalled();
+		vi.unstubAllGlobals();
+	});
+
+	it('reports webhook address clipboard failures', async () => {
+		vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn<(value: string) => Promise<void>>().mockRejectedValue(new Error('Unavailable')) } });
+		const message = vi.spyOn(ElMessage, 'error').mockImplementation(() => ({ close: vi.fn<() => void>() }));
+		await openProject();
+		await wrapper.get('button[aria-label="Копировать адрес вебхука"]').trigger('click');
+		await flushPromises();
+		expect(message).toHaveBeenCalledWith('Не удалось скопировать адрес вебхука');
+		expect(http.patch).not.toHaveBeenCalled();
+		vi.unstubAllGlobals();
+	});
+
+	it.each([false, true])('opens created project settings (workspace: %s)', async (workspace) => {
+		await router.push('/projects/new');
+		await flushPromises();
+		expect(wrapper.text()).toContain('Адрес появится после сохранения проекта');
+		expect(wrapper.find('input[name="webhook_url"]').exists()).toBe(false);
+		expect(wrapper.find('button[aria-label="Копировать адрес вебхука"]').exists()).toBe(false);
+		if (workspace) vi.mocked(workspaceHost).mockReturnValue(window);
+		await wrapper.get('input[name="name"]').setValue('Created project');
+		await wrapper.get('input[name="repo_url"]').setValue('https://example.org/created.git');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(hasUnsavedChanges()).toBe(false);
+		expect(vi.mocked(requestHost).mock.calls.filter(([request]) => request.type === 'saved')).toEqual(workspace ? [[{ type: 'saved', path: '/projects/7/edit' }]] : []);
+		expect(router.currentRoute.value.path).toBe(workspace ? '/projects/new' : '/projects/7/edit');
+		expect(wrapper.find('input[name="webhook_url"]').exists()).toBe(!workspace);
+	});
+
+	it('keeps the new project draft when creation fails', async () => {
+		vi.mocked(http.post).mockRejectedValueOnce(new Error('Ошибка создания проекта'));
+		await router.push('/projects/new');
+		await flushPromises();
+		await wrapper.get('input[name="name"]').setValue('Draft project');
+		await wrapper.get('input[name="repo_url"]').setValue('https://example.org/draft.git');
+		await wrapper.get('form').trigger('submit');
+		await flushPromises();
+		expect(router.currentRoute.value.path).toBe('/projects/new');
+		expect((wrapper.get('input[name="name"]').element as HTMLInputElement).value).toBe('Draft project');
+		expect(wrapper.text()).toContain('Ошибка создания проекта');
+		expect(wrapper.find('input[name="webhook_url"]').exists()).toBe(false);
+	});
+
 	it('copies the current webhook secret without submitting the form', async () => {
 		const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined);
 		vi.stubGlobal('navigator', { clipboard: { writeText } });
 		await openProject();
 		const button = wrapper.get('button[aria-label="Копировать секрет вебхука"]');
 		expect(button.attributes('disabled')).toBeDefined();
-		await wrapper.get('.webhook-secret-field input').setValue('test-webhook-secret');
+		await wrapper.get('.webhook-secret-field input[type="password"]').setValue('test-webhook-secret');
 		await button.trigger('click');
 		await flushPromises();
 		expect(writeText).toHaveBeenCalledWith('test-webhook-secret');
@@ -148,7 +217,7 @@ describe('project routes and form', () => {
 		vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn<(value: string) => Promise<void>>().mockRejectedValue(new Error('secret must not appear')) } });
 		const message = vi.spyOn(ElMessage, 'error').mockImplementation(() => ({ close: vi.fn<() => void>() }));
 		await openProject();
-		await wrapper.get('.webhook-secret-field input').setValue('test-webhook-secret');
+		await wrapper.get('.webhook-secret-field input[type="password"]').setValue('test-webhook-secret');
 		await wrapper.get('button[aria-label="Копировать секрет вебхука"]').trigger('click');
 		await flushPromises();
 		expect(message).toHaveBeenCalledWith('Не удалось скопировать секрет вебхука');
@@ -439,7 +508,7 @@ describe('project routes and form', () => {
 	});
 
 	it('opens creation through both list buttons and saves with existing defaults', async () => {
-		vi.mocked(http.get).mockImplementation(async (url) => ({ data: { items: url === '/projects' ? [] : servers } }));
+		vi.mocked(http.get).mockImplementation(async (url) => ({ data: { items: url === '/projects' ? (project.name === 'New project' ? [project] : []) : servers } }));
 		await router.push('/projects/new');
 		await router.push('/projects');
 		await flushPromises();
@@ -470,7 +539,7 @@ describe('project routes and form', () => {
 			expect.objectContaining({ target_branch: 'main', build_command: 'make clean && make all', deploy_server_id: null }),
 			expect.anything()
 		);
-		expect(router.currentRoute.value.path).toBe('/projects');
+		expect(router.currentRoute.value.path).toBe('/projects/7/edit');
 	});
 
 	it.each(['creation', 'editing'])('validates required fields before %s and allows correction', async (mode) => {
@@ -490,7 +559,7 @@ describe('project routes and form', () => {
 		await wrapper.get('form').trigger('submit');
 		await flushPromises();
 		expect(mode === 'creation' ? http.post : http.patch).toHaveBeenCalledTimes(1);
-		expect(router.currentRoute.value.path).toBe('/projects');
+		expect(router.currentRoute.value.path).toBe(mode === 'creation' ? '/projects/7/edit' : '/projects');
 	});
 
 	it('does not submit a new route after validation of the previous route completes', async () => {
