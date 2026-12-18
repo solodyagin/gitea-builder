@@ -12,6 +12,7 @@
 
 	// --- Components ---
 	import AppIcon from '@/components/AppIcon.vue';
+	import PageLayout from '@/components/PageLayout.vue';
 
 	const table = ref<TableInstance>();
 	const marker = ref<HTMLElement>();
@@ -94,54 +95,56 @@
 </script>
 
 <template>
-	<section class="page">
-		<div class="page-title">
-			<div>
-				<div class="eyebrow">WORKSPACE / БЕЗОПАСНОСТЬ</div>
-				<h1>Журнал входов</h1>
-				<p class="muted">Входы, выходы и неудачные попытки пользователей. Время указано в вашем часовом поясе.</p>
+	<PageLayout class="auth-events-page">
+		<template #header>
+			<div class="page-title">
+				<div>
+					<div class="eyebrow">WORKSPACE / БЕЗОПАСНОСТЬ</div>
+					<h1>Журнал входов</h1>
+					<p class="muted">Входы, выходы и неудачные попытки пользователей. Время указано в вашем часовом поясе.</p>
+				</div>
+				<ElTooltip content="Обновить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton @click="load()"><AppIcon name="refresh" /> Обновить</ElButton></ElTooltip
+				>
 			</div>
-			<ElTooltip content="Обновить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton @click="load()"><AppIcon name="refresh" /> Обновить</ElButton></ElTooltip
-			>
-		</div>
-		<ElConfigProvider :locale="ru">
-			<ElForm label-position="top" class="audit-filters" @submit.prevent="search">
-				<ElFormItem label="Поиск" class="audit-search">
-					<ElInput v-model="filters.q" placeholder="Пользователь, IP или ID запроса" maxlength="256" clearable />
-				</ElFormItem>
-				<ElFormItem label="Событие">
-					<ElSelect v-model="filters.event" aria-label="Событие" clearable placeholder="Все события">
-						<ElOption label="Вход" value="auth.login" />
-						<ElOption label="Выход" value="auth.logout" />
-					</ElSelect>
-				</ElFormItem>
-				<ElFormItem label="Результат">
-					<ElSelect v-model="filters.outcome" aria-label="Результат" clearable placeholder="Все результаты">
-						<ElOption label="Успешно" value="success" />
-						<ElOption label="Неудачно" value="failure" />
-					</ElSelect>
-				</ElFormItem>
-				<ElFormItem label="С" class="audit-date-filter">
-					<ElDatePicker v-model="filters.from" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Начало периода" placeholder="Дата и время" clearable />
-				</ElFormItem>
-				<ElFormItem label="По" class="audit-date-filter">
-					<ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable />
-				</ElFormItem>
-				<ElFormItem class="audit-filter-actions">
-					<ElTooltip content="Применить фильтры журнала" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-						><ElButton native-type="submit" type="primary"><AppIcon name="search" /> Найти</ElButton></ElTooltip
-					>
-					<ElTooltip content="Сбросить фильтры журнала" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-						><ElButton @click="reset"><AppIcon name="broom" /> Сбросить</ElButton></ElTooltip
-					>
-				</ElFormItem>
-			</ElForm>
-		</ElConfigProvider>
+			<ElConfigProvider :locale="ru">
+				<ElForm label-position="top" class="audit-filters" @submit.prevent="search">
+					<ElFormItem label="Поиск" class="audit-search">
+						<ElInput v-model="filters.q" placeholder="Пользователь, IP или ID запроса" maxlength="256" clearable />
+					</ElFormItem>
+					<ElFormItem label="Событие">
+						<ElSelect v-model="filters.event" aria-label="Событие" clearable placeholder="Все события">
+							<ElOption label="Вход" value="auth.login" />
+							<ElOption label="Выход" value="auth.logout" />
+						</ElSelect>
+					</ElFormItem>
+					<ElFormItem label="Результат">
+						<ElSelect v-model="filters.outcome" aria-label="Результат" clearable placeholder="Все результаты">
+							<ElOption label="Успешно" value="success" />
+							<ElOption label="Неудачно" value="failure" />
+						</ElSelect>
+					</ElFormItem>
+					<ElFormItem label="С" class="audit-date-filter">
+						<ElDatePicker v-model="filters.from" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Начало периода" placeholder="Дата и время" clearable />
+					</ElFormItem>
+					<ElFormItem label="По" class="audit-date-filter">
+						<ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable />
+					</ElFormItem>
+					<ElFormItem class="audit-filter-actions">
+						<ElTooltip content="Применить фильтры журнала" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+							><ElButton native-type="submit" type="primary"><AppIcon name="search" /> Найти</ElButton></ElTooltip
+						>
+						<ElTooltip content="Сбросить фильтры журнала" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+							><ElButton @click="reset"><AppIcon name="broom" /> Сбросить</ElButton></ElTooltip
+						>
+					</ElFormItem>
+				</ElForm>
+			</ElConfigProvider>
+		</template>
 		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<ElTable
 			ref="table"
-			height="60vh"
+			height="100%"
 			row-key="id"
 			:data="items"
 			:empty-text="busy ? 'Загрузка…' : error ? 'Не удалось загрузить журнал' : 'События не найдены'"
@@ -181,16 +184,54 @@
 				<div v-if="cursor && !busy && !error" ref="marker" class="audit-scroll-marker" aria-hidden="true" />
 			</template>
 		</ElTable>
-		<p v-if="busy" role="status">Загрузка…</p>
-		<div v-if="cursor || error" class="load-more">
-			<ElTooltip :content="error ? 'Повторить' : 'Загрузить ещё'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton :loading="busy" @click="load(!!cursor)"><AppIcon name="refresh" /> {{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton></ElTooltip
-			>
+		<div v-if="busy || cursor || error" class="auth-events-footer">
+			<p v-if="busy" role="status">Загрузка…</p>
+			<div v-if="cursor || error" class="load-more">
+				<ElTooltip :content="error ? 'Повторить' : 'Загрузить ещё'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					><ElButton :loading="busy" @click="load(!!cursor)"><AppIcon name="refresh" /> {{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton></ElTooltip
+				>
+			</div>
 		</div>
-	</section>
+	</PageLayout>
 </template>
 
 <style scoped lang="scss">
+	.auth-events-page {
+		display: flex;
+		flex-direction: column;
+		height: 100dvh;
+		padding-bottom: 16px;
+	}
+	.auth-events-page :deep(.page-header) {
+		flex-shrink: 0;
+	}
+	.auth-events-page :deep(.page-layout-body) {
+		display: flex;
+		flex: 1;
+		min-height: 160px;
+	}
+	.auth-events-page :deep(.page-layout-content) {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	.el-table {
+		flex: 1;
+		min-height: 160px;
+	}
+	.auth-events-footer {
+		flex-shrink: 0;
+		margin-top: 12px;
+		p {
+			margin: 0 0 8px;
+		}
+		.load-more {
+			margin: 0;
+			padding: 0;
+		}
+	}
+
 	.audit-scroll-marker {
 		height: 1px;
 	}
