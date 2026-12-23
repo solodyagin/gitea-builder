@@ -32,7 +32,7 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await expect(form.getByLabel('Название', { exact: true })).toHaveValue('Cancelled project');
 	await form.getByLabel('Название', { exact: true }).fill('Routed project');
 	await form.getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/routed.git');
-	await form.getByRole('button', { name: 'Создать', exact: true }).click();
+	await form.getByRole('button', { name: 'Генерировать', exact: true }).click();
 	await expect(form.getByLabel('Секрет вебхука', { exact: true })).toHaveValue(/^[a-f0-9]{64}$/);
 	await expect(form.getByLabel('Хост', { exact: true })).toHaveCount(0);
 	await expect(form.getByLabel('Сервер для деплоя', { exact: true })).toHaveCount(0);
@@ -54,7 +54,7 @@ test('project pages support direct URLs, refresh, cancellation and browser histo
 	await expect(form.getByLabel('Артефакт (относительно /artifacts)')).toHaveCount(0);
 	await expect(form.getByLabel('Хост', { exact: true })).toHaveCount(0);
 	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
-	await expect(page).toHaveURL(/\/projects$/);
+	await expect(page).toHaveURL(/\/projects\/\d+\/edit$/);
 
 	const token = await page.evaluate(() => localStorage.getItem('gb_access'));
 	const response = await request.get('/api/projects', { headers: { Authorization: `Bearer ${token}` } });
@@ -105,9 +105,10 @@ test('build command editor highlights Bash, resizes and preserves the script', a
 	await editor.press('Enter');
 	await expect(page).toHaveURL(/\/projects\/new$/);
 	await expect(editor).toHaveText('echo test');
+	const deployHelp = workspace(page).getByRole('link', { name: 'Подготовка SSH-сервера и настройка деплоя' });
 	await editor.press('Tab');
-	await expect(workspace(page).getByRole('button', { name: 'Настроить Go-модули' })).toBeFocused();
-	await workspace(page).getByRole('button', { name: 'Настроить Go-модули' }).press('Shift+Tab');
+	await expect(deployHelp).toBeFocused();
+	await deployHelp.press('Shift+Tab');
 	await expect(editor).toBeFocused();
 
 	const command = '# сборка\nif [ -n "$GIT_BRANCH" ]; then\n  echo "Сборка $GIT_BRANCH"\n\tmake all\nfi\n\n';
@@ -116,7 +117,7 @@ test('build command editor highlights Bash, resizes and preserves the script', a
 	await expect(editor.locator('.bash-comment').first()).toHaveText('# сборка');
 	await workspace(page).getByLabel('Название', { exact: true }).fill('Bash editor project');
 	await workspace(page).getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/bash-editor.git');
-	await workspace(page).getByRole('button', { name: 'Создать', exact: true }).click();
+	await workspace(page).getByRole('button', { name: 'Генерировать', exact: true }).click();
 	const save = page.waitForResponse((response) => response.url().endsWith('/api/projects') && response.request().method() === 'POST');
 	await workspace(page).getByRole('button', { name: 'Сохранить проект' }).click();
 	const response = await save;
@@ -126,8 +127,8 @@ test('build command editor highlights Bash, resizes and preserves the script', a
 	await page.goto(`/projects/${project.id}/edit`);
 	await expect(editor).toContainText('Сборка $GIT_BRANCH');
 
-	for (const theme of ['light', 'dark']) {
-		await page.evaluate((value) => localStorage.setItem('builder_theme', value), theme);
+	for (const theme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme: theme });
 		await page.reload();
 		await expect(editor).toBeVisible();
 		await expect(editor.locator('.bash-keyword').first()).toHaveCSS('color', theme === 'dark' ? 'rgb(212, 161, 255)' : 'rgb(133, 58, 194)');
@@ -158,7 +159,7 @@ test('deployment commands persist and remain usable in both themes and viewport 
 	await page.reload();
 	await workspace(page).getByLabel('Название', { exact: true }).fill('Deployment commands project');
 	await workspace(page).getByLabel('URL репозитория (HTTP/HTTPS)').fill('https://example.org/commands.git');
-	await workspace(page).getByRole('button', { name: 'Создать', exact: true }).click();
+	await workspace(page).getByRole('button', { name: 'Генерировать', exact: true }).click();
 	await workspace(page).getByRole('button', { name: 'Добавить цель SSH', exact: true }).click();
 	const serverSelect = workspace(page).getByLabel('SSH-сервер', { exact: true });
 	await workspace(page).locator('.target-editor .el-select').first().click();
@@ -189,10 +190,8 @@ test('deployment commands persist and remain usable in both themes and viewport 
 	await expect(prepare).toHaveValue('./app prepare\nprintf ready');
 	await expect(rollback).toHaveValue('./app undo-prepare');
 	await expect(timeout).toHaveValue('900');
-	for (const theme of ['light', 'dark']) {
-		await page.evaluate((theme) => {
-			localStorage.setItem('builder_theme', theme);
-		}, theme);
+	for (const theme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme: theme });
 		await page.reload();
 		await expect(prepare).toHaveValue('./app prepare\nprintf ready');
 		for (const width of [1800, 1280, 390]) {
@@ -233,7 +232,8 @@ test('compact settings dialogs and SSH panels support keyboard, themes and narro
 	await expect(page).toHaveURL(/builds/);
 	await page.goto('/projects/990/edit');
 	const content = workspace(page);
-	const goButton = content.getByRole('button', { name: 'Настроить Go-модули', exact: true });
+	const actions = content.getByRole('button', { name: 'Действия', exact: true });
+	const goItem = content.getByRole('menuitem', { name: 'Настроить Go-модули', exact: true });
 	const gitButton = content.getByRole('button', { name: 'Изменить Git credentials', exact: true });
 	await expect(content.locator('.server-note')).toHaveText('Окружение\n<b>Production</b>');
 	await expect(content.locator('.server-note b')).toHaveCount(0);
@@ -244,11 +244,8 @@ test('compact settings dialogs and SSH panels support keyboard, themes and narro
 	await panel.focus();
 	await panel.press('Enter');
 	await expect(artifact).toHaveValue('app');
-	for (const theme of ['light', 'dark']) {
-		await page.evaluate((value) => {
-			localStorage.setItem('builder_theme', value);
-			window.dispatchEvent(new StorageEvent('storage', { key: 'builder_theme' }));
-		}, theme);
+	for (const theme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme: theme });
 		for (const { width, axis, size } of [
 			{ width: 1800, axis: 'x', size: 'width' },
 			{ width: 1280, axis: 'x', size: 'width' },
@@ -261,28 +258,38 @@ test('compact settings dialogs and SSH panels support keyboard, themes and narro
 			expect(fieldsBox[axis]).toBeGreaterThanOrEqual(treeBox[axis] + treeBox[size]);
 			expect(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 			await page.screenshot({ path: testInfo.outputPath(`compact-panels-${theme}-${width}.png`), animations: 'disabled' });
-			for (const [button, title, field, initial] of [
-				[goButton, 'Go-модули', 'GOPROXY', 'direct'],
-				[gitButton, 'Git credentials', 'Git token / пароль', ''],
-			] as const) {
-				await button.focus();
-				await button.press('Enter');
+			async function checkDialog(title: string, field: string, initial: string) {
 				const dialog = content.getByRole('dialog', { name: title, exact: true });
-				await expect(dialog.getByLabel(field, { exact: true })).toHaveValue(initial);
-				await dialog.getByLabel(field, { exact: true }).fill('discarded');
+				const input = dialog.getByLabel(field, { exact: true });
+				await expect(input).toHaveValue(initial);
+				await input.fill('discarded');
 				expect(await dialog.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 				await page.screenshot({ path: testInfo.outputPath(`compact-${title}-${theme}-${width}.png`), animations: 'disabled' });
-				await dialog.getByLabel(field, { exact: true }).press('Escape');
+				await input.press('Escape');
 				await expect(dialog).toBeHidden();
-				await expect(button).toBeFocused();
 			}
+
+			await actions.focus();
+			await expect(actions).toBeFocused();
+			await actions.press('Enter');
+			await goItem.press('Enter');
+			await checkDialog('Go-модули', 'GOPROXY', 'direct');
+			await expect(actions).toHaveAttribute('aria-expanded', 'false');
+
+			await gitButton.focus();
+			await expect(gitButton).toBeFocused();
+			await gitButton.press('Enter');
+			await checkDialog('Git credentials', 'Git token / пароль', '');
+			await expect(gitButton).toBeFocused();
 		}
 	}
-	await goButton.click();
+	await actions.click();
+	await goItem.click();
 	const dialog = content.getByRole('dialog', { name: 'Go-модули', exact: true });
 	await dialog.getByLabel('GOPROXY', { exact: true }).fill('https://proxy.example.org');
 	await dialog.getByRole('button', { name: 'Применить', exact: true }).click();
-	await goButton.click();
+	await actions.click();
+	await goItem.click();
 	await expect(dialog.getByLabel('GOPROXY', { exact: true })).toHaveValue('https://proxy.example.org');
 	await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
 });
