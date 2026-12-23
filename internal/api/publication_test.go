@@ -170,3 +170,33 @@ func TestPublicationLatest(t *testing.T) {
 	}
 	check(200, "binary\x00data")
 }
+
+func TestRemovedUpdatePublicationRoutes(t *testing.T) {
+	_, handler, build, admin, _ := artifactFixture(t)
+	base := fmt.Sprintf("/api/projects/%d", build.ProjectID)
+	type route struct {
+		method string
+		path   string
+		token  string
+	}
+	cases := []route{
+		{http.MethodGet, "/update-publication", admin},
+		{http.MethodPut, "/update-publication", admin},
+		{http.MethodPost, "/update-publication/key", admin},
+		{http.MethodGet, "/update-publication/public-key", admin},
+	}
+	for _, path := range []string{
+		"/updates/linux-amd64/latest.manifest.json",
+		"/updates/linux-amd64/latest.manifest.json.ed25519",
+		"/updates/windows-amd64/binaries/" + strings.Repeat("a", 64),
+	} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			cases = append(cases, route{method, path, ""})
+		}
+	}
+	for _, test := range cases {
+		if response := req(handler, test.method, base+test.path, test.token, ""); response.Code != http.StatusNotFound {
+			t.Errorf("%s %s: status %d", test.method, test.path, response.Code)
+		}
+	}
+}

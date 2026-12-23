@@ -451,34 +451,3 @@ func TestLatestEnvironmentArtifactsRemainProtected(t *testing.T) {
 		t.Fatal("latest artifacts of one environment were lost")
 	}
 }
-
-func TestActiveUpdateSourceProtectedFromCleanup(t *testing.T) {
-	manager, project := fixture(t)
-	old := addBuild(t, manager, project, 90, "success")
-	addBuild(t, manager, project, 0, "success")
-	publication := storage.UpdatePublication{ProjectID: project.ID, Enabled: true, Revision: 1, ActiveBuildID: &old.ID}
-	if err := manager.DB.Create(&publication).Error; err != nil {
-		t.Fatal(err)
-	}
-	bundle := storage.UpdateBundle{BuildID: old.ID, ProjectID: project.ID, ArtifactBuildID: old.ID, Platform: "linux-amd64", Revision: 1, Manifest: []byte("{}"), Signature: []byte("signature")}
-	if err := manager.DB.Create(&bundle).Error; err != nil {
-		t.Fatal(err)
-	}
-	manager.Config.Retention.KeepArtifacts = 0
-	if _, err := manager.Cleanup(context.Background(), false); err != nil {
-		t.Fatal(err)
-	}
-	if !exists(manager.Config.Builder.ArtifactsDir, old.ID) {
-		t.Fatal("active update source removed")
-	}
-	if err := manager.DB.Model(&publication).Update("active_build_id", nil).Error; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := manager.Cleanup(context.Background(), false); err != nil {
-		t.Fatal(err)
-	}
-	var count int64
-	if err := manager.DB.Model(&storage.UpdateBundle{}).Where("build_id = ?", old.ID).Count(&count).Error; err != nil || count != 0 {
-		t.Fatal("expired update metadata remains", err)
-	}
-}

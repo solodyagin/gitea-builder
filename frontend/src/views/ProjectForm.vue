@@ -23,7 +23,6 @@
 	import PageLayout from '@/components/PageLayout.vue';
 	import AppIcon from '@/components/AppIcon.vue';
 	import ArtifactPublicationDialog from '@/components/ArtifactPublicationDialog.vue';
-	import UpdatePublicationDialog from '@/components/UpdatePublicationDialog.vue';
 	import ProjectIconEditor from '@/components/ProjectIconEditor.vue';
 	import BuildCommandEditor from '@/components/BuildCommandEditor.vue';
 	import HealthCheckEditor from '@/components/HealthCheckEditor.vue';
@@ -80,7 +79,6 @@
 	const gitDialog = ref(false);
 	const goDialog = ref(false);
 	const publicationDialog = ref(false);
-	const updatePublicationDialog = ref(false);
 	const gitDraft = ref({ git_username: '', git_token: '', clear_git_credentials: false });
 	const goDraft = ref({ go_proxy: '', go_no_proxy: '', go_no_sum_db: '' });
 	const gitCredentialsAvailable = computed(() => !form.value.clear_git_credentials && !!(gitConfigured.value || (form.value.git_username && form.value.git_token)));
@@ -177,7 +175,6 @@
 		form.value = defaults();
 		project.value = null;
 		publicationDialog.value = false;
-		updatePublicationDialog.value = false;
 		clearingCache.value = false;
 		cacheError.value = '';
 		cacheMessage.value = '';
@@ -346,7 +343,6 @@
 							<template #dropdown>
 								<ElDropdownMenu>
 									<ElDropdownItem v-if="project" @click="publicationDialog = true"><AppIcon name="download" /> Публикация артефакта</ElDropdownItem>
-									<ElDropdownItem v-if="project" @click="updatePublicationDialog = true"><AppIcon name="download" /> Публикация обновлений</ElDropdownItem>
 									<ElDropdownItem v-if="project" :disabled="clearingCache" data-testid="clear-build-cache" @click="clearCache"
 										><AppIcon name="broom" /> {{ clearingCache ? 'Очистка кэша…' : 'Очистить кэш' }}</ElDropdownItem
 									>
@@ -508,12 +504,6 @@
 				</ElCard>
 			</div>
 		</ElForm>
-		<UpdatePublicationDialog
-			v-if="updatePublicationDialog && project"
-			:project-id="project.id"
-			:has-environments="!!project.environments"
-			@close="updatePublicationDialog = false"
-		/>
 		<ArtifactPublicationDialog v-if="publicationDialog && project" :project-id="project.id" :has-environments="!!project.environments" @close="publicationDialog = false" />
 		<ElDialog v-model="gitDialog" title="Git credentials" width="min(560px, calc(100vw - 32px))" destroy-on-close>
 			<ElForm label-position="top" @submit.prevent="applyGit">

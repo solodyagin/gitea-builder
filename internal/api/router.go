@@ -23,7 +23,6 @@ import (
 	"gitea-builder/internal/queue"
 	"gitea-builder/internal/retention"
 	"gitea-builder/internal/storage"
-	"gitea-builder/internal/updates"
 )
 
 type API struct {
@@ -47,7 +46,6 @@ type API struct {
 // New связывает API, очередь, обслуживание файлов и канал уведомлений о сборках.
 func New(db *gorm.DB, configuration *config.Config, buildQueue *queue.Queue, ping func(context.Context) error) *API {
 	serverAPI := &API{Storage: retention.New(db, configuration, buildQueue.Assets), DeviceFlow: auth.NewDeviceFlow(configuration.Zitadel), DB: db, Config: configuration, Auth: &auth.Service{DB: db, Config: configuration}, Queue: buildQueue, Ping: ping, Hub: NewHub()}
-	buildQueue.Updates = &updates.Service{DB: db, Config: configuration}
 	serverAPI.Storage.Changed = serverAPI.Hub.Publish
 	return serverAPI
 }
@@ -114,11 +112,6 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	router.POST("/api/email/unsubscribe", serverAPI.sameOrigin, serverAPI.publicEmailAudit(), rateLimit(10), serverAPI.unsubscribeEmail)
 	router.GET("/api/projects/:id/artifacts/latest", serverAPI.latestArtifact)
 	router.HEAD("/api/projects/:id/artifacts/latest", serverAPI.latestArtifact)
-	for _, method := range []string{"GET", "HEAD"} {
-		router.Handle(method, "/api/projects/:id/updates/:platform/latest.manifest.json", serverAPI.publicUpdate)
-		router.Handle(method, "/api/projects/:id/updates/:platform/latest.manifest.json.ed25519", serverAPI.publicUpdate)
-		router.Handle(method, "/api/projects/:id/updates/:platform/binaries/:sha256", serverAPI.publicUpdate)
-	}
 	api := router.Group("/api", serverAPI.jwt, serverAPI.auditActions())
 	api.GET("/version", func(requestContext *gin.Context) {
 		requestContext.Header("Cache-Control", "no-store")
@@ -148,10 +141,6 @@ func (serverAPI *API) Router(web fs.FS) *gin.Engine {
 	api.POST("/deploy-servers", role("admin"), serverAPI.saveDeployServer)
 	api.PATCH("/deploy-servers/:id", role("admin"), serverAPI.saveDeployServer)
 	api.DELETE("/deploy-servers/:id", role("admin"), serverAPI.deleteDeployServer)
-	api.GET("/projects/:id/update-publication", serverAPI.updatePublication)
-	api.PUT("/projects/:id/update-publication", serverAPI.saveUpdatePublication)
-	api.POST("/projects/:id/update-publication/key", role("admin"), serverAPI.updatePublicationKey)
-	api.GET("/projects/:id/update-publication/public-key", serverAPI.updatePublicKey)
 	api.GET("/projects/:id/publication", serverAPI.publication)
 	api.PUT("/projects/:id/publication", serverAPI.savePublication)
 	api.POST("/projects/:id/publication/token", serverAPI.publicationToken)

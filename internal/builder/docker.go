@@ -11,7 +11,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -247,11 +246,6 @@ func (docker *Docker) execOutput(ctx context.Context, id, command string, input 
 
 // ExtractArtifacts извлекает подходящие обычные файлы с проверкой путей и лимитов.
 func ExtractArtifacts(reader io.Reader, dir, glob string) error {
-	return extractArtifacts(reader, dir, glob)
-}
-
-// extractArtifacts также сохраняет файлы, явно выбранные для подписанной публикации.
-func extractArtifacts(reader io.Reader, dir, glob string, required ...string) error {
 	if _, operationErr := path.Match(glob, "test"); operationErr != nil {
 		return operationErr
 	}
@@ -283,8 +277,7 @@ func extractArtifacts(reader io.Reader, dir, glob string, required ...string) er
 		}
 		match, _ := path.Match(glob, rel)
 		base, _ := path.Match(glob, path.Base(rel))
-		selected := slices.Contains(required, rel)
-		if !match && !base && !selected {
+		if !match && !base {
 			continue
 		}
 		total += header.Size
@@ -318,19 +311,7 @@ func extractArtifacts(reader io.Reader, dir, glob string, required ...string) er
 
 // collectArtifacts сохраняет единый манифест после извлечения файлов для SSH, S3 и сборок без деплоя.
 func (docker *Docker) collectArtifacts(ctx context.Context, buildID uint, reader io.Reader, dir, glob string) error {
-	var settings storage.UpdatePublication
-	var required []string
-	var build storage.Build
-	if err := docker.DB.First(&build, buildID).Error; err != nil {
-		return err
-	}
-	if err := docker.DB.Omit("private_key").Where("project_id = ? AND enabled = ? AND environment = ?", build.ProjectID, true, build.Environment).Find(&settings).Error; err != nil {
-		return err
-	}
-	if settings.Enabled {
-		required = []string{settings.LinuxBinary, settings.LinuxMetadata, settings.WindowsBinary, settings.WindowsMetadata}
-	}
-	if err := extractArtifacts(reader, dir, glob, required...); err != nil {
+	if err := ExtractArtifacts(reader, dir, glob); err != nil {
 		return err
 	}
 	_, err := storage.BuildArtifacts(ctx, docker.DB, buildID, func() ([]storage.Artifact, error) {

@@ -13,7 +13,7 @@ import (
 	"gitea-builder/internal/storage"
 )
 
-func TestUpdatePublicationPostgresUpgradeDown(t *testing.T) {
+func TestRemoveUpdatePublicationPostgresUpgradeDown(t *testing.T) {
 	dsn := os.Getenv("TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("TEST_POSTGRES_DSN must point to an isolated PostgreSQL database")
@@ -36,5 +36,5 @@ func TestUpdatePublicationPostgresUpgradeDown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkUpdatePublicationMigration(t, db, migrator)
+	checkRemoveUpdatePublicationMigration(t, db, migrator)
 }

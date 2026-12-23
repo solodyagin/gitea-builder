@@ -266,22 +266,3 @@ export interface ArtifactPublication {
 	environment: '' | 'staging' | 'production';
 	has_token: boolean;
 }
-
-export interface UpdatePublication {
-	enabled: boolean;
-	environment: string;
-	base_url: string;
-	linux_binary: string;
-	linux_metadata: string;
-	windows_binary: string;
-	windows_metadata: string;
-	key_id: string;
-	public_key: string;
-	active_build_id: number | null;
-	last_error: string;
-}
-
-export interface UpdatePublicationResponse {
-	settings: UpdatePublication;
-	links: Record<string, string>;
-}

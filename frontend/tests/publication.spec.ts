@@ -17,7 +17,11 @@ test('публикация сохраняет ссылку при выпуске
 	const project = await response.json();
 	await page.goto(`/projects/${project.id}/edit`);
 	const frame = workspace(page);
-	const open = frame.getByRole('button', { name: 'Публикация артефакта' });
+	const actions = frame.getByRole('button', { name: 'Действия', exact: true });
+	const open = frame.getByText('Публикация артефакта', { exact: true });
+	await actions.click();
+	await expect(open).toBeVisible();
+	await expect(frame.getByText('Публикация обновлений', { exact: true })).toHaveCount(0);
 	await open.click();
 	const dialog = frame.getByRole('dialog', { name: 'Публикация артефакта' });
 	await dialog.getByText('Включить публикацию', { exact: true }).click();
@@ -35,6 +39,7 @@ test('публикация сохраняет ссылку при выпуске
 	await expect(dialog).toBeHidden();
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.emulateMedia({ colorScheme: 'dark' });
+	await actions.press('Enter');
 	await open.press('Enter');
 	await expect(dialog.getByLabel('Постоянная ссылка')).toHaveValue(url);
 	await expect(secret).toHaveCount(0);
