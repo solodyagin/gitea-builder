@@ -115,7 +115,7 @@
 
 <template>
 	<template v-if="top">
-		<ElTooltip v-if="available && !visible" content="Открыть обновление интерфейса" :trigger="['hover', 'focus']" :trigger-keys="[]">
+		<ElTooltip placement="top" :offset="8" v-if="available && !visible" content="Открыть обновление интерфейса" :trigger="['hover', 'focus']" :trigger-keys="[]">
 			<ElButton class="frontend-update-button" type="primary" @click="visible = true"><AppIcon name="download" /> Обновить интерфейс</ElButton>
 		</ElTooltip>
 		<ElDialog
@@ -134,18 +134,18 @@
 			<p v-if="error" role="alert">{{ error }}</p>
 			<template #footer>
 				<template v-if="approval">
-					<ElTooltip content="Оставить форму открытой и отложить установку" :trigger="['hover', 'focus']" :trigger-keys="[]"
+					<ElTooltip placement="top" :offset="8" content="Оставить форму открытой и отложить установку" :trigger="['hover', 'focus']" :trigger-keys="[]"
 						><ElButton @click="approve(false)"><AppIcon name="close" /> Отложить</ElButton></ElTooltip
 					>
-					<ElTooltip content="Подтвердить потерю несохранённых изменений" :trigger="['hover', 'focus']" :trigger-keys="[]"
+					<ElTooltip placement="top" :offset="8" content="Подтвердить потерю несохранённых изменений" :trigger="['hover', 'focus']" :trigger-keys="[]"
 						><ElButton type="primary" @click="approve(true)"><AppIcon name="refresh" /> Установить</ElButton></ElTooltip
 					>
 				</template>
 				<template v-else>
-					<ElTooltip content="Продолжить работу с текущей версией" :trigger="['hover', 'focus']" :trigger-keys="[]"
+					<ElTooltip placement="top" :offset="8" content="Продолжить работу с текущей версией" :trigger="['hover', 'focus']" :trigger-keys="[]"
 						><ElButton :disabled="busy" @click="visible = false"><AppIcon name="close" /> Позже</ElButton></ElTooltip
 					>
-					<ElTooltip content="Скачать обновление и перезагрузить все окна" :trigger="['hover', 'focus']" :trigger-keys="[]"
+					<ElTooltip placement="top" :offset="8" content="Скачать обновление и перезагрузить все окна" :trigger="['hover', 'focus']" :trigger-keys="[]"
 						><ElButton type="primary" :loading="busy" @click="install"><AppIcon name="download" /> Скачать и установить</ElButton></ElTooltip
 					>
 				</template>

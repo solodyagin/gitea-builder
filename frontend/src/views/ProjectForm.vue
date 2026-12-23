@@ -337,9 +337,9 @@
 					<p class="muted">Настройте источник кода, сборку и сервер развёртывания.</p>
 				</div>
 				<div v-if="!loading && authorized && ready" class="project-actions">
-					<ElTooltip content="Дополнительные действия проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+					<ElTooltip content="Дополнительные действия проекта" placement="top" :offset="8" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
 						<ElDropdown trigger="click" :teleported="false">
-							<ElButton native-type="button" title="Дополнительные действия проекта"><AppIcon name="more" /> Действия</ElButton>
+							<ElButton native-type="button"><AppIcon name="more" /> Действия</ElButton>
 							<template #dropdown>
 								<ElDropdownMenu>
 									<ElDropdownItem v-if="project" @click="publicationDialog = true"><AppIcon name="download" /> Публикация артефакта</ElDropdownItem>
@@ -351,9 +351,7 @@
 							</template>
 						</ElDropdown>
 					</ElTooltip>
-					<ElTooltip content="Сохранить проект" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
-						<ElButton :form="formId" native-type="submit" type="primary" :loading="busy" :disabled="iconLoading"><AppIcon name="save" /> Сохранить проект</ElButton>
-					</ElTooltip>
+					<ElButton :form="formId" native-type="submit" type="primary" :loading="busy" :disabled="iconLoading"><AppIcon name="save" /> Сохранить проект</ElButton>
 				</div>
 			</div>
 		</template>
@@ -397,9 +395,7 @@
 						/></RouterLink>
 					</p>
 					<ElFormItem v-if="gitConfigured">
-						<ElTooltip content="Изменить Git credentials" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-							><ElButton native-type="button" @click="openGitDialog"><AppIcon name="key" /> Изменить Git credentials</ElButton></ElTooltip
-						>
+						<ElButton native-type="button" @click="openGitDialog"><AppIcon name="key" /> Изменить Git credentials</ElButton>
 					</ElFormItem>
 					<template v-else>
 						<ElRow :gutter="16">
@@ -431,7 +427,7 @@
 					<ElFormItem label="Адрес вебхука">
 						<div v-if="webhookURL" class="webhook-secret-field">
 							<ElInput :model-value="webhookURL" name="webhook_url" readonly />
-							<ElTooltip content="Копировать адрес вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+							<ElTooltip placement="top" :offset="8" content="Копировать адрес вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
 								<ElButton native-type="button" aria-label="Копировать адрес вебхука" @click="copyWebhookURL"><AppIcon name="copy" /></ElButton>
 							</ElTooltip>
 						</div>
@@ -440,10 +436,10 @@
 					<ElFormItem :label="`Секрет вебхука ${form.id ? '(пусто — сохранить прежний)' : ''}`">
 						<div class="webhook-secret-field">
 							<ElInput v-model="form.webhook_secret" show-password type="password" />
-							<ElTooltip content="Копировать секрет вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+							<ElTooltip placement="top" :offset="8" content="Копировать секрет вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 								><ElButton native-type="button" aria-label="Копировать секрет вебхука" :disabled="!form.webhook_secret" @click="copyWebhookSecret"><AppIcon name="copy" /></ElButton
 							></ElTooltip>
-							<ElTooltip content="Генерировать случайный секрет вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+							<ElTooltip placement="top" :offset="8" content="Генерировать случайный секрет вебхука" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 								><ElButton native-type="button" @click="secret"><AppIcon name="dice" /> Генерировать</ElButton></ElTooltip
 							>
 						</div>
@@ -525,10 +521,10 @@
 					>
 				</ElFormItem>
 				<p class="muted">Изменения отправляются на сервер кнопкой «Сохранить проект».</p>
-				<ElTooltip content="Закрыть диалог без применения изменений" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				<ElTooltip placement="top" :offset="8" content="Закрыть диалог без применения изменений" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 					><ElButton native-type="button" @click="gitDialog = false"><AppIcon name="close" /> Отмена</ElButton></ElTooltip
 				>
-				<ElTooltip content="Применить настройки к форме проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				<ElTooltip placement="top" :offset="8" content="Применить настройки к форме проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 					><ElButton native-type="submit" type="primary"><AppIcon name="check" /> Применить</ElButton></ElTooltip
 				>
 			</ElForm>
@@ -548,10 +544,10 @@
 				</ElFormItem>
 				<p class="muted">GONOPROXY загружает модули напрямую из Git. Для закрытого прокси укажите none; none также отключает унаследованные шаблоны GONOSUMDB.</p>
 				<p class="muted">Изменения отправляются на сервер кнопкой «Сохранить проект».</p>
-				<ElTooltip content="Закрыть диалог без применения изменений" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				<ElTooltip placement="top" :offset="8" content="Закрыть диалог без применения изменений" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 					><ElButton native-type="button" @click="goDialog = false"><AppIcon name="close" /> Отмена</ElButton></ElTooltip
 				>
-				<ElTooltip content="Применить настройки к форме проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				<ElTooltip placement="top" :offset="8" content="Применить настройки к форме проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 					><ElButton native-type="submit" type="primary"><AppIcon name="check" /> Применить</ElButton></ElTooltip
 				>
 			</ElForm>

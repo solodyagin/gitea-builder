@@ -48,7 +48,7 @@
 		<h1 id="offline-title">Нет подключения</h1>
 		<p id="offline-description">Проверьте подключение к сети. Работа продолжится после его восстановления.</p>
 		<!-- Подсказка остаётся в верхнем слое нативного dialog. -->
-		<ElTooltip content="Повторить загрузку страницы" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400" :teleported="false"
+		<ElTooltip placement="top" :offset="8" content="Повторить загрузку страницы" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400" :teleported="false"
 			><ElButton autofocus native-type="button" @click="retry"><AppIcon name="refresh" /> Повторить</ElButton></ElTooltip
 		>
 		<p class="hint">Повторная загрузка может удалить несохранённые изменения.</p>

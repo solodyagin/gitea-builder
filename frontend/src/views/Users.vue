@@ -148,9 +148,7 @@
 					<h1>Пользователи</h1>
 					<p class="muted">Назначайте права отдельно для каждого пользователя.</p>
 				</div>
-				<ElTooltip content="Добавить пользователя" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton type="primary" @click="edit()"><AppIcon name="plus" /> Добавить пользователя</ElButton></ElTooltip
-				>
+				<ElButton type="primary" @click="edit()"><AppIcon name="plus" /> Добавить пользователя</ElButton>
 			</div>
 		</template>
 
@@ -159,9 +157,9 @@
 		<ElTable :data="users" style="width: 100%">
 			<ElTableColumn prop="username" label="Пользователь" min-width="150">
 				<template #default="{ row }">
-					<span :title="row.role === 'admin' ? 'Администратор' : 'Пользователь'">
-						<AppIcon :name="row.role === 'admin' ? 'admin' : 'user'" />
-					</span>
+					<ElTooltip placement="top" :offset="8" :content="row.role === 'admin' ? 'Администратор' : 'Пользователь'" :show-after="400">
+						<span><AppIcon :name="row.role === 'admin' ? 'admin' : 'user'" /></span>
+					</ElTooltip>
 					{{ row.username }}
 				</template>
 			</ElTableColumn>
@@ -178,10 +176,10 @@
 			<!-- @vue-generic {User} -->
 			<ElTableColumn label="Действия" width="140">
 				<template #default="{ row }">
-					<ElTooltip content="Изменить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					<ElTooltip placement="top" :offset="8" content="Изменить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 						><ElButton aria-label="Изменить" @click="edit(row)"><AppIcon name="edit" /></ElButton
 					></ElTooltip>
-					<ElTooltip content="Удалить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					<ElTooltip placement="top" :offset="8" content="Удалить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 						><ElButton aria-label="Удалить" type="danger" :disabled="row.id === auth.user?.id" @click="confirmDelete(row)"><AppIcon name="trash" /></ElButton
 					></ElTooltip>
 				</template>
@@ -210,12 +208,10 @@
 				</ElSelect>
 			</ElFormItem>
 			<div>
-				<ElTooltip content="Отменить удаление пользователя" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				<ElTooltip placement="top" :offset="8" content="Отменить удаление пользователя" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 					><ElButton :disabled="deleting" @click="deletingUser = undefined"><AppIcon name="close" /> Отмена</ElButton></ElTooltip
 				>
-				<ElTooltip content="Удалить пользователя" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton native-type="submit" type="danger" :loading="deleting"><AppIcon name="trash" /> Удалить пользователя</ElButton></ElTooltip
-				>
+				<ElButton native-type="submit" type="danger" :loading="deleting"><AppIcon name="trash" /> Удалить пользователя</ElButton>
 			</div>
 		</ElForm>
 	</ElDialog>
@@ -231,12 +227,8 @@
 				<ElInput v-model="form.password" type="password" show-password :required="!form.id || mode === 'convert'" autocomplete="new-password" />
 			</ElFormItem>
 
-			<ElTooltip v-if="mode === 'local'" content="Привязать к Zitadel" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton @click="beginLink"><AppIcon name="plug" /> Привязать к Zitadel</ElButton></ElTooltip
-			>
-			<ElTooltip v-if="mode === 'zitadel'" content="Преобразовать в локального" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton @click="beginConversion"><AppIcon name="user" /> Преобразовать в локального</ElButton></ElTooltip
-			>
+			<ElButton v-if="mode === 'local'" @click="beginLink"><AppIcon name="plug" /> Привязать к Zitadel</ElButton>
+			<ElButton v-if="mode === 'zitadel'" @click="beginConversion"><AppIcon name="user" /> Преобразовать в локального</ElButton>
 			<ElAlert
 				v-if="mode === 'link'"
 				title="После сохранения вход возможен только через Zitadel. Локальный пароль будет удалён, права загрузятся при следующем входе."
@@ -274,9 +266,7 @@
 			<p v-if="form.id" class="muted">После сохранения пользователь должен войти заново. Последнего локального администратора нельзя удалить, понизить или привязать к Zitadel.</p>
 
 			<div>
-				<ElTooltip content="Сохранить пользователя" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="save" /> Сохранить пользователя</ElButton></ElTooltip
-				>
+				<ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="save" /> Сохранить пользователя</ElButton>
 			</div>
 		</ElForm>
 	</ElDialog>

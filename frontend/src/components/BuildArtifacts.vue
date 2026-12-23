@@ -80,9 +80,7 @@
 		<p v-else-if="unavailable" class="muted">{{ unavailable }}</p>
 		<ElAlert v-if="error || downloadError" :title="error || downloadError" type="error" :closable="false" />
 		<template v-if="items.length">
-			<ElTooltip content="Скачать всё ZIP" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton :loading="downloading" :disabled="downloading" @click="download()"><AppIcon name="download" /> Скачать всё ZIP</ElButton></ElTooltip
-			>
+			<ElButton :loading="downloading" :disabled="downloading" @click="download()"><AppIcon name="download" /> Скачать всё ZIP</ElButton>
 			<ElTable :data="items" row-key="path" class="artifacts-table">
 				<ElTableColumn label="Файл" min-width="120">
 					<template #default="{ row }">
@@ -103,7 +101,7 @@
 				</ElTableColumn>
 				<ElTableColumn label="" width="80" align="right">
 					<template #default="{ row }">
-						<ElTooltip :content="`Скачать ${row.path}`" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						<ElTooltip placement="top" :offset="8" :content="`Скачать ${row.path}`" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 							><ElButton :disabled="downloading" :aria-label="`Скачать ${row.path}`" @click="download(row.path)"><AppIcon name="download" /></ElButton
 						></ElTooltip>
 					</template>

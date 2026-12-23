@@ -64,14 +64,12 @@
 				}}
 			</p>
 			<div class="actions">
-				<ElTooltip v-if="confirm" content="Подтвердить адрес" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton type="primary" :loading="busy" @click="submit()"><AppIcon name="save" /> Подтвердить адрес</ElButton></ElTooltip
-				>
+				<ElButton v-if="confirm" type="primary" :loading="busy" @click="submit()"><AppIcon name="save" /> Подтвердить адрес</ElButton>
 				<template v-else>
-					<ElTooltip content="Отключить письма об этом проекте" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					<ElTooltip placement="top" :offset="8" content="Отключить письма об этом проекте" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 						><ElButton :disabled="busy" @click="submit('project')">Только этот проект</ElButton></ElTooltip
 					>
-					<ElTooltip content="Отключить все мои письма" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+					<ElTooltip placement="top" :offset="8" content="Отключить все мои письма" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 						><ElButton type="danger" :disabled="busy" @click="submit('all')">Все уведомления</ElButton></ElTooltip
 					>
 				</template>

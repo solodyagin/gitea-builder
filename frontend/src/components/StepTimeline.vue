@@ -14,7 +14,15 @@
 
 <template>
 	<div class="step-list">
-		<ElTooltip v-for="(s, i) in steps" :key="s.id" :content="`Открыть журнал шага ${s.name}`" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+		<ElTooltip
+			placement="top"
+			:offset="8"
+			v-for="(s, i) in steps"
+			:key="s.id"
+			:content="`Открыть журнал шага ${s.name}`"
+			:trigger="['hover', 'focus']"
+			:trigger-keys="[]"
+			:show-after="400"
 			><ElButton class="step-item" :class="{ selected: s.id === active }" @click="$emit('select', s)">
 				<span class="step-symbol" :class="s.status">
 					<AppIcon v-if="s.status === 'success'" name="check" />

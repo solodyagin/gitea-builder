@@ -196,9 +196,7 @@
 	<div v-else-if="childMode" class="workspace-child">
 		<ElScrollbar class="workspace-page-scroll" view-class="workspace-page-content" :tabindex="0" aria-label="Содержимое страницы">
 			<div v-if="route.meta.detached" class="workspace-window-toolbar">
-				<ElTooltip v-if="managed" content="Вернуть во вкладки" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton :loading="returning" @click="returnToWorkspace"><AppIcon name="left" /> Вернуть во вкладки</ElButton></ElTooltip
-				>
+				<ElButton v-if="managed" :loading="returning" @click="returnToWorkspace"><AppIcon name="left" /> Вернуть во вкладки</ElButton>
 				<RouterLink v-else to="/builds" target="_blank" rel="noopener">Открыть Gitea Builder</RouterLink>
 			</div>
 			<RouterView />
@@ -206,7 +204,7 @@
 	</div>
 	<div v-else class="shell workspace-shell" :class="{ 'navigation-mobile': mobile, 'sidebar-collapsed': !mobile && sidebarCollapsed }">
 		<header v-if="mobile" class="mobile-navigation-bar">
-			<ElTooltip content="Открыть меню" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+			<ElTooltip placement="top" :offset="8" content="Открыть меню" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
 				<span
 					><ElButton aria-label="Открыть меню" aria-controls="mobile-navigation" :aria-expanded="navigationOpen" @click="navigationOpen = true"><AppIcon name="menu" /></ElButton
 				></span>
@@ -217,7 +215,14 @@
 		</header>
 		<aside v-else class="sidebar">
 			<ElScrollbar class="sidebar-scroll" view-class="sidebar-scroll-content" :tabindex="0" aria-label="Навигация">
-				<ElTooltip :content="sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+				<ElTooltip
+					placement="top"
+					:offset="8"
+					:content="sidebarCollapsed ? 'Развернуть панель' : 'Свернуть панель'"
+					:trigger="['hover', 'focus']"
+					:trigger-keys="[]"
+					:show-after="400"
+				>
 					<span class="sidebar-toggle"
 						><ElButton
 							class="sidebar-toggle-button"

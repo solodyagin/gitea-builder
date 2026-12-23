@@ -184,9 +184,7 @@
 					<h1>Журнал действий</h1>
 					<p class="muted">Изменения настроек и запросы запуска, продвижения и отмены. Успешный API-запрос не означает успешное завершение задания.</p>
 				</div>
-				<ElTooltip content="Обновить" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton @click="refresh"><AppIcon name="refresh" /> Обновить</ElButton></ElTooltip
-				>
+				<ElButton @click="refresh"><AppIcon name="refresh" /> Обновить</ElButton>
 			</div>
 			<ElConfigProvider :locale="ru">
 				<ElForm label-position="top" class="audit-filters" @submit.prevent="search">
@@ -217,10 +215,10 @@
 						><ElDatePicker v-model="filters.to" type="datetime" format="DD.MM.YYYY HH:mm" time-format="HH:mm" aria-label="Конец периода" placeholder="Дата и время" clearable
 					/></ElFormItem>
 					<ElFormItem class="audit-filter-actions"
-						><ElTooltip content="Применить фильтры журнала" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						><ElTooltip placement="top" :offset="8" content="Применить фильтры журнала" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 							><ElButton native-type="submit" type="primary"><AppIcon name="search" /> Найти</ElButton></ElTooltip
 						>
-						<ElTooltip content="Сбросить фильтры журнала" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						<ElTooltip placement="top" :offset="8" content="Сбросить фильтры журнала" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 							><ElButton @click="reset"><AppIcon name="broom" /> Сбросить</ElButton></ElTooltip
 						></ElFormItem
 					>
@@ -280,9 +278,7 @@
 		<div v-if="busy || cursor || error" class="audit-footer">
 			<p v-if="busy" role="status">Загрузка…</p>
 			<div v-if="cursor || error" class="load-more">
-				<ElTooltip :content="error ? 'Повторить' : 'Загрузить ещё'" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton :loading="busy" @click="load(!!cursor)"><AppIcon name="refresh" /> {{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton></ElTooltip
-				>
+				<ElButton :loading="busy" @click="load(!!cursor)"><AppIcon name="refresh" /> {{ error ? 'Повторить' : 'Загрузить ещё' }}</ElButton>
 			</div>
 		</div>
 	</PageLayout>

@@ -94,35 +94,30 @@
 					</div>
 				</div>
 				<div class="actions">
-					<ElTooltip v-if="auth.canManage(store.build.project)" content="Открыть настройки проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-						><ElButton @click="router.push(`/projects/${store.build.project.id}/edit`)"><AppIcon name="settings" /> Проект</ElButton></ElTooltip
-					>
 					<ElTooltip
-						v-if="auth.canCancel(store.build)"
-						:content="store.build.status === 'running' ? 'Остановить' : 'Отменить задачу'"
+						placement="top"
+						:offset="8"
+						v-if="auth.canManage(store.build.project)"
+						content="Открыть настройки проекта"
 						:trigger="['hover', 'focus']"
 						:trigger-keys="[]"
 						:show-after="400"
-						><ElButton @click="action('cancel')"
-							><AppIcon name="stopping" />
-							{{ store.build.status === 'running' ? 'Остановить' : 'Отменить задачу' }}
-						</ElButton></ElTooltip
+						><ElButton @click="router.push(`/projects/${store.build.project.id}/edit`)"><AppIcon name="settings" /> Проект</ElButton></ElTooltip
 					>
-					<ElTooltip
+					<ElButton v-if="auth.canCancel(store.build)" @click="action('cancel')"
+						><AppIcon name="stopping" />
+						{{ store.build.status === 'running' ? 'Остановить' : 'Отменить задачу' }}
+					</ElButton>
+					<ElButton
 						v-if="
 							auth.canRun(store.build.project) &&
 							(store.build.environment !== 'production' || auth.canManage(store.build.project)) &&
 							['success', 'failed', 'cancelled'].includes(store.build.status)
 						"
-						content="Повторить"
-						:trigger="['hover', 'focus']"
-						:trigger-keys="[]"
-						:show-after="400"
-						><ElButton @click="action('retry')"
-							><AppIcon name="refresh" />
-							Повторить
-						</ElButton></ElTooltip
-					>
+						@click="action('retry')"
+						><AppIcon name="refresh" />
+						Повторить
+					</ElButton>
 					<a
 						:href="store.build.project.repo_url.replace(/\.git$/, '') + (store.build.commit_sha ? '/commit/' + store.build.commit_sha : '')"
 						target="_blank"

@@ -40,7 +40,16 @@
 		<nav aria-label="Основная навигация">
 			<ElMenu :collapse="collapsed" :collapse-transition="false" :default-active="activePath">
 				<ElMenuItem v-for="item in items" :key="item.path" :index="item.path">
-					<ElTooltip :content="item.label" :disabled="!collapsed" placement="right" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+					<ElTooltip
+						:content="item.label"
+						:disabled="!collapsed"
+						placement="top-start"
+						:offset="8"
+						:fallback-placements="['right', 'bottom']"
+						:trigger="['hover', 'focus']"
+						:trigger-keys="[]"
+						:show-after="400"
+					>
 						<RouterLink :to="item.path" :aria-label="item.label" @click.stop="emit('navigate')"
 							><AppIcon :name="item.icon" /><span class="navigation-caption">{{ item.label }}</span></RouterLink
 						>
@@ -49,14 +58,22 @@
 			</ElMenu>
 		</nav>
 		<div class="sidebar-bottom">
-			<ElTooltip :content="userDescription" :trigger="['hover', 'focus']" :trigger-keys="[]" :disabled="!collapsed" placement="right">
+			<ElTooltip
+				:content="userDescription"
+				:trigger="['hover', 'focus']"
+				:trigger-keys="[]"
+				:disabled="!collapsed"
+				placement="top-start"
+				:offset="8"
+				:fallback-placements="['right', 'bottom']"
+			>
 				<span class="avatar" :tabindex="collapsed ? 0 : undefined" :aria-label="userDescription"><AppIcon :name="auth.isAdmin ? 'admin' : 'user'" /></span>
 			</ElTooltip>
 			<div class="navigation-caption">
 				<strong>{{ auth.user?.username }}</strong
 				><small>{{ auth.user?.role }}</small>
 			</div>
-			<ElTooltip content="Выйти" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+			<ElTooltip placement="top" :offset="8" content="Выйти" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
 				<ElButton :disabled="loggingOut" class="icon-button" aria-label="Выйти" @click="emit('logout')"><AppIcon name="logout" /></ElButton>
 			</ElTooltip>
 			<span class="version navigation-caption">SELF-HOSTED · {{ version || 'Версия недоступна' }}</span>

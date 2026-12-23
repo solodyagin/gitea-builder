@@ -20,7 +20,9 @@ for (const theme of ['light', 'dark'] as const) {
 		const projects = page.getByRole('link', { name: 'Проекты', exact: true });
 		await page.mouse.move(1400, 890);
 		await projects.focus();
-		await expect(page.getByRole('tooltip', { name: 'Проекты', exact: true }).and(page.locator('[data-popper-placement="right"]'))).toBeVisible();
+		const projectsTooltip = page.getByRole('tooltip', { name: 'Проекты', exact: true });
+		await expect(projectsTooltip).toBeVisible();
+		await expect(projectsTooltip).toHaveAttribute('data-popper-placement', 'top-start');
 		await expect(name).toHaveValue('Navigation draft');
 		await page.screenshot({ path: testInfo.outputPath(`desktop-collapsed-${theme}.png`) });
 

@@ -67,14 +67,11 @@
 				></ElForm>
 				<p v-if="query.trim()" class="muted" role="status">Найдено статей: {{ matches.length }}</p>
 				<p v-if="!matches.length" class="muted">Ничего не найдено. Попробуйте другие слова.</p>
-				<!-- Обёртка не даёт ElTooltip перезаписать aria-controls и aria-expanded кнопки. -->
-				<ElTooltip content="Статьи и разделы" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><span class="help-menu-trigger">
-						<ElButton class="help-menu-toggle" :aria-expanded="!!(navigationOpen || query.trim())" aria-controls="help-sections" @click="navigationOpen = !navigationOpen">
-							<AppIcon :name="navigationOpen ? 'up' : 'down'" /> Статьи и разделы
-						</ElButton>
-					</span></ElTooltip
-				>
+				<span class="help-menu-trigger">
+					<ElButton class="help-menu-toggle" :aria-expanded="!!(navigationOpen || query.trim())" aria-controls="help-sections" @click="navigationOpen = !navigationOpen">
+						<AppIcon :name="navigationOpen ? 'up' : 'down'" /> Статьи и разделы
+					</ElButton>
+				</span>
 				<div id="help-sections" class="help-sections" :class="{ expanded: navigationOpen || query.trim() }">
 					<nav v-for="group in groups" :key="group" :aria-label="group">
 						<h2>{{ group }}</h2>

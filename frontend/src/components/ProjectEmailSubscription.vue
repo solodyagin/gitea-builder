@@ -58,7 +58,7 @@
 		<h2>Мои письма</h2>
 		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<p v-if="busy && !loaded" role="status">Загрузка настроек…</p>
-		<ElTooltip v-if="error && !loaded" content="Повторить загрузку подписки" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+		<ElTooltip placement="top" :offset="8" v-if="error && !loaded" content="Повторить загрузку подписки" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 			><ElButton :disabled="busy" @click="load"><AppIcon name="refresh" /> Повторить загрузку</ElButton></ElTooltip
 		>
 		<ElForm v-if="loaded" label-position="top" @submit.prevent="save">
@@ -70,11 +70,7 @@
 			></ElFormItem>
 			<EmailFilters v-if="rule.mode === 'custom'" v-model:events="rule.events" v-model:environments="rule.environments" :disabled="busy" />
 			<p class="muted">Отдельные настройки заменяют общие. Общий выключатель «Разрешить мне письма» действует и для этого проекта.</p>
-			<ElTooltip content="Сохранить мою подписку" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton native-type="submit" type="primary" :disabled="busy || !rule.events.length || !rule.environments.length"
-					><AppIcon name="save" /> Сохранить мою подписку</ElButton
-				></ElTooltip
-			>
+			<ElButton native-type="submit" type="primary" :disabled="busy || !rule.events.length || !rule.environments.length"><AppIcon name="save" /> Сохранить мою подписку</ElButton>
 		</ElForm>
 		<RouterLink to="/settings">Мой email и общие настройки писем</RouterLink>
 	</div>

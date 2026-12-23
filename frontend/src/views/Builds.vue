@@ -148,9 +148,7 @@
 					</h1>
 					<p class="muted">Отслеживайте путь каждого коммита до развёртывания.</p>
 				</div>
-				<ElTooltip v-if="runnableProjects.length" content="Запустить сборку" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton type="primary" size="large" @click="trigger = true"><AppIcon name="plus" /> Запустить сборку</ElButton></ElTooltip
-				>
+				<ElButton v-if="runnableProjects.length" type="primary" size="large" @click="trigger = true"><AppIcon name="plus" /> Запустить сборку</ElButton>
 			</div>
 			<div class="summary-grid">
 				<div>
@@ -170,7 +168,7 @@
 					><span>завершено в текущей выборке</span>
 				</div>
 			</div>
-			<ElTooltip content="Показать или скрыть фильтры" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+			<ElTooltip placement="top" :offset="8" content="Показать или скрыть фильтры" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
 				<span class="filters-toggle-container">
 					<ElButton class="filters-toggle" :aria-expanded="filtersExpanded" aria-controls="builds-filters" @click="filtersExpanded = !filtersExpanded">
 						<AppIcon name="search" /> Фильтры{{ activeFilterCount ? ` (${activeFilterCount})` : '' }} <AppIcon :name="filtersExpanded ? 'up' : 'down'" />
@@ -214,9 +212,7 @@
 			<span class="empty-icon"><AppIcon name="external" /></span>
 			<h2>Здесь начнётся история сборок</h2>
 			<p>Добавьте проект и отправьте push из Gitea<br />или запустите первую сборку вручную.</p>
-			<ElTooltip v-if="auth.canCreateProjects" content="Перейти к проектам" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton @click="router.push('/projects')"><AppIcon name="dataset" /> Перейти к проектам</ElButton></ElTooltip
-			>
+			<ElButton v-if="auth.canCreateProjects" @click="router.push('/projects')"><AppIcon name="dataset" /> Перейти к проектам</ElButton>
 		</div>
 		<article v-for="b in store.items" :key="b.id" class="build-card" :class="b.status">
 			<div class="build-card-main">
@@ -235,34 +231,24 @@
 					><span>{{ new Date(b.queued_at).toLocaleString('ru') }}</span>
 				</div>
 				<div class="mini-steps">
-					<span v-for="s in b.steps" :key="s.id" :class="s.status" :title="`${s.name}: ${s.status}`" />
+					<ElTooltip v-for="s in b.steps" :key="s.id" placement="top" :offset="8" :content="`${s.name}: ${s.status}`" :show-after="400">
+						<span :class="s.status" role="img" :aria-label="`${s.name}: ${s.status}`" />
+					</ElTooltip>
 				</div>
 			</div>
 			<div class="build-card-side">
 				<span class="duration"><AppIcon name="clock" /> {{ duration(b.started_at, b.finished_at) }}</span>
 				<div>
-					<ElTooltip
-						v-if="auth.canCancel(b)"
-						:content="b.status === 'running' ? 'Остановить' : 'Отменить задачу'"
-						:trigger="['hover', 'focus']"
-						:trigger-keys="[]"
-						:show-after="400"
-						><ElButton size="small" @click="action(b, 'cancel')"><AppIcon name="stopping" /> {{ b.status === 'running' ? 'Остановить' : 'Отменить задачу' }}</ElButton></ElTooltip
-					><ElTooltip
-						v-if="auth.canRun(b.project) && ['failed', 'success', 'cancelled'].includes(b.status)"
-						content="Повторить"
-						:trigger="['hover', 'focus']"
-						:trigger-keys="[]"
-						:show-after="400"
-						><ElButton size="small" @click="action(b, 'retry')"><AppIcon name="refresh" /> Повторить</ElButton></ElTooltip
+					<ElButton v-if="auth.canCancel(b)" size="small" @click="action(b, 'cancel')"
+						><AppIcon name="stopping" /> {{ b.status === 'running' ? 'Остановить' : 'Отменить задачу' }}</ElButton
+					><ElButton v-if="auth.canRun(b.project) && ['failed', 'success', 'cancelled'].includes(b.status)" size="small" @click="action(b, 'retry')"
+						><AppIcon name="refresh" /> Повторить</ElButton
 					><RouterLink class="open-link" :to="`/builds/${b.id}`">Открыть <AppIcon name="external" /></RouterLink>
 				</div>
 			</div>
 		</article>
 		<InfiniteScroll v-if="store.more" @load="next"
-			><ElTooltip content="Загрузить ещё" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton :loading="store.busy" @click="next"><AppIcon name="down" /> Загрузить ещё</ElButton></ElTooltip
-			></InfiniteScroll
+			><ElButton :loading="store.busy" @click="next"><AppIcon name="down" /> Загрузить ещё</ElButton></InfiniteScroll
 		>
 		<p v-else-if="store.items.length" class="end-list">Вся история загружена</p>
 	</PageLayout>
@@ -271,7 +257,7 @@
 		<ElSelect v-model="triggerProject" placeholder="Выберите проект" style="width: 100%"
 			><ElOption v-for="p in runnableProjects" :key="p.id" :label="p.name" :value="p.id" /></ElSelect
 		><template #footer
-			><ElTooltip content="Запустить сборку выбранного проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+			><ElTooltip placement="top" :offset="8" content="Запустить сборку выбранного проекта" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 				><ElButton type="primary" :disabled="!triggerProject" :loading="triggering" @click="start"><AppIcon name="build" /> Запустить</ElButton></ElTooltip
 			></template
 		></ElDialog

@@ -1,5 +1,37 @@
 import { test, expect, workspace } from './fixtures';
 
+test('project actions show tooltips only in the icon-only list', async ({ page }) => {
+	await page.route('**/api/projects', (route) =>
+		route.fulfill({ json: { items: [{ id: 999, name: 'Tooltip project', repo_url: 'https://example.org/project.git', target_branch: 'main', owner_id: null }] } })
+	);
+	await page.goto('/login');
+	await page.locator('input[autocomplete="username"]').fill('admin');
+	await page.locator('input[autocomplete="current-password"]').fill('browser-test-password');
+	await page.getByRole('button', { name: 'Войти', exact: true }).click();
+	await expect(page).toHaveURL(/builds/);
+	await page.goto('/projects');
+	await page.clock.install();
+	const content = workspace(page);
+	for (const label of ['Уведомления', 'Настроить', 'Удалить']) {
+		const action = content.getByRole('button', { name: label, exact: true });
+		await expect(action).toHaveText(label);
+		await action.hover();
+		await page.clock.runFor(500);
+		await expect(content.getByRole('tooltip', { name: label, exact: true })).toHaveCount(0);
+		await action.focus();
+		await page.mouse.move(0, 0);
+		await page.clock.runFor(500);
+		await expect(content.getByRole('tooltip', { name: label, exact: true })).toHaveCount(0);
+	}
+	await content.getByText('Список', { exact: true }).click();
+	for (const label of ['Уведомления', 'Настроить', 'Удалить']) {
+		const action = content.getByRole('button', { name: label, exact: true });
+		await expect(action).toHaveText('');
+		await action.hover();
+		await expect(content.getByRole('tooltip', { name: label, exact: true })).toBeVisible();
+	}
+});
+
 test('table actions keep accessible names and show tooltips on hover and keyboard focus', async ({ page }, testInfo) => {
 	await page.route('**/api/users', (route) => route.fulfill({ json: { items: [{ id: 999, username: 'Tooltip user', role: 'developer', zitadel_subject: '' }] } }));
 	await page.goto('/login');
@@ -23,7 +55,9 @@ test('table actions keep accessible names and show tooltips on hover and keyboar
 			await page.setViewportSize({ width, height: 900 });
 			await edit.scrollIntoViewIfNeeded();
 			await edit.hover();
-			await expect(content.getByRole('tooltip', { name: 'Изменить', exact: true })).toBeVisible();
+			const editTooltip = content.getByRole('tooltip', { name: 'Изменить', exact: true });
+			await expect(editTooltip).toBeVisible();
+			await expect(editTooltip).toHaveAttribute('data-popper-placement', width === 1440 ? /^top$/ : /^(top|bottom)$/);
 			await edit.focus();
 			await page.mouse.move(0, 0);
 			await expect(content.getByRole('tooltip', { name: 'Изменить', exact: true })).toBeVisible();

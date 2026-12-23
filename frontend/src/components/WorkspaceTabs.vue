@@ -52,6 +52,7 @@
 	const compactFixed = ref(false);
 	const fixedLimit = ref(100);
 	const labelWidths = new Map<string, number>();
+	const truncatedTabs = ref(new Set<string>());
 	let stripObserver: ResizeObserver | undefined;
 	const visibleTabs = computed(() => store.orderedTabs.filter((tab) => !detached.has(tab.id)));
 	const fixedTabs = computed(() => visibleTabs.value.filter((tab) => tab.root || tab.pinned));
@@ -81,6 +82,14 @@
 		}
 		compactFixed.value = naturalWidth > budget;
 		fixedLimit.value = Math.max(2, Math.floor((budget - 40) / 44));
+		void nextTick(() => {
+			const truncated = new Set<string>();
+			for (const [id, button] of tabButtons) {
+				const label = button.querySelector('.workspace-label');
+				if (label && label.getBoundingClientRect().right > button.getBoundingClientRect().right) truncated.add(id);
+			}
+			truncatedTabs.value = truncated;
+		});
 	}
 	watch(
 		() => visibleTabs.value.map((tab) => `${tab.id}:${tab.pinned}:${tab.title}`).join('|'),
@@ -648,7 +657,15 @@
 					"
 					@dragend="dragging = ''"
 				>
-					<ElTooltip :content="tabDescription(tab)" :trigger="restoringTabFocusId === tab.id ? ['hover'] : ['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+					<ElTooltip
+						placement="top"
+						:offset="8"
+						:content="tabDescription(tab)"
+						:disabled="!buildStatuses.has(tab.id) && !truncatedTabs.has(tab.id) && !(index === 0 && compactFixed)"
+						:trigger="restoringTabFocusId === tab.id ? ['hover'] : ['hover', 'focus']"
+						:trigger-keys="[]"
+						:show-after="400"
+					>
 						<ElButton
 							:id="`tab-${tab.id}`"
 							:ref="
@@ -677,12 +694,20 @@
 							><span v-if="buildStatuses.has(tab.id)" class="sr-only"> — {{ statusNames[buildStatuses.get(tab.id)!] }}</span>
 						</ElButton>
 					</ElTooltip>
-					<ElTooltip v-if="!tab.root && !tab.pinned" content="Закрыть" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+					<ElTooltip placement="top" :offset="8" v-if="!tab.root && !tab.pinned" content="Закрыть" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
 						<ElButton link class="workspace-action" :aria-label="`Закрыть: ${tab.title}`" @click="close(tab)"><AppIcon name="close" /></ElButton>
 					</ElTooltip>
 				</div>
 				<!-- Подсказка на обёртке сохраняет ARIA-атрибуты кнопки выпадающего меню. -->
-				<ElTooltip v-if="index === 0 && overflowTabs.length" content="Другие закреплённые вкладки" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+				<ElTooltip
+					placement="top"
+					:offset="8"
+					v-if="index === 0 && overflowTabs.length"
+					content="Другие закреплённые вкладки"
+					:trigger="['hover', 'focus']"
+					:trigger-keys="[]"
+					:show-after="400"
+				>
 					<span class="workspace-overflow-trigger">
 						<ElDropdown trigger="click" @command="(path: string) => open(path)">
 							<ElButton class="workspace-overflow" aria-label="Другие закреплённые вкладки"><AppIcon name="more" /></ElButton>

@@ -73,14 +73,10 @@
 				<ElFormItem label="Пароль" for="password">
 					<ElInput id="password" v-model="password" type="password" autocomplete="current-password" show-password size="large" required />
 				</ElFormItem>
-				<ElTooltip content="Войти" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton native-type="submit" type="primary" size="large" :loading="busy"><AppIcon name="auth" /> Войти</ElButton></ElTooltip
-				>
+				<ElButton native-type="submit" type="primary" size="large" :loading="busy"><AppIcon name="auth" /> Войти</ElButton>
 			</ElForm>
 			<div v-if="zitadelEnabled" class="device-login">
-				<ElTooltip content="Войти через Zitadel" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton :disabled="busy" :loading="deviceBusy && !authorization" @click="device.start"><AppIcon name="auth" /> Войти через Zitadel</ElButton></ElTooltip
-				>
+				<ElButton :disabled="busy" :loading="deviceBusy && !authorization" @click="device.start"><AppIcon name="auth" /> Войти через Zitadel</ElButton>
 				<div v-if="authorization" role="status">
 					<p>Откройте Zitadel и подтвердите код:</p>
 					<p class="device-code">{{ authorization.user_code }}</p>
@@ -88,9 +84,7 @@
 						Открыть Zitadel <AppIcon name="external" />
 					</a>
 					<p class="muted">Ожидаем подтверждения. Введите этот код только для начатого вами входа.</p>
-					<ElTooltip content="Отменить вход" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-						><ElButton @click="device.cancel"><AppIcon name="close" /> Отменить вход</ElButton></ElTooltip
-					>
+					<ElButton @click="device.cancel"><AppIcon name="close" /> Отменить вход</ElButton>
 				</div>
 				<ElAlert v-if="deviceError" :title="deviceError" type="error" :closable="false" />
 			</div>

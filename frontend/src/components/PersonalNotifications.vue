@@ -82,7 +82,7 @@
 		<h2>Мои почтовые уведомления</h2>
 		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<p v-if="busy && !loaded" role="status">Загрузка настроек…</p>
-		<ElTooltip v-if="error && !loaded" content="Повторить загрузку настроек" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+		<ElTooltip placement="top" :offset="8" v-if="error && !loaded" content="Повторить загрузку настроек" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 			><ElButton :disabled="busy" @click="load"><AppIcon name="refresh" /> Повторить загрузку</ElButton></ElTooltip
 		>
 		<ElAlert v-if="loaded && !available" title="Почта не настроена на сервере. Обратитесь к администратору." type="info" :closable="false" />
@@ -93,7 +93,7 @@
 			<p v-if="profile.pending_email" class="muted">Ожидает подтверждения: {{ profile.pending_email }}. До подтверждения письма отправляются на прежний адрес.</p>
 			<ElForm label-position="top" @submit.prevent="verify">
 				<ElFormItem label="Email для уведомлений"><ElInput v-model="email" type="email" autocomplete="email" :disabled="busy || !available" /></ElFormItem>
-				<ElTooltip content="Отправить или повторить подтверждение email" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+				<ElTooltip placement="top" :offset="8" content="Отправить или повторить подтверждение email" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 					><ElButton native-type="submit" :disabled="busy || !available || !email"><AppIcon name="send" /> Подтвердить email</ElButton></ElTooltip
 				>
 			</ElForm>
@@ -103,14 +103,12 @@
 				<ElFormItem><ElSwitch v-model="profile.subscribed" :disabled="busy" aria-label="Все доступные мне проекты" active-text="Все доступные мне проекты" /></ElFormItem>
 				<p class="muted">Включает проекты, доступ к которым появится позже. Отдельные настройки проекта полностью заменяют общие фильтры.</p>
 				<EmailFilters v-model:events="profile.events" v-model:environments="profile.environments" :disabled="busy" />
-				<ElTooltip content="Сохранить настройки писем" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton native-type="submit" type="primary" :disabled="busy || !profile.events.length || !profile.environments.length"
-						><AppIcon name="save" /> Сохранить настройки писем</ElButton
-					></ElTooltip
+				<ElButton native-type="submit" type="primary" :disabled="busy || !profile.events.length || !profile.environments.length"
+					><AppIcon name="save" /> Сохранить настройки писем</ElButton
 				>
 			</ElForm>
 			<p v-if="!profile.email" class="muted">Письма начнут приходить после подтверждения email и включения подписки.</p>
-			<ElTooltip content="Обновить статус email" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+			<ElTooltip placement="top" :offset="8" content="Обновить статус email" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 				><ElButton :loading="busy" @click="load"><AppIcon name="refresh" /> Обновить статус</ElButton></ElTooltip
 			>
 		</template>

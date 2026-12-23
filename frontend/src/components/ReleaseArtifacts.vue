@@ -15,13 +15,19 @@
 		<summary>Артефакты и SHA-256</summary>
 		<ElAlert v-if="error" :title="error" type="error" :closable="false" />
 		<template v-if="release.artifacts.length">
-			<ElTooltip v-if="!release.artifacts_expired_at" content="Скачать всё ZIP" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
-				<ElButton :loading="downloading" :disabled="downloading" @click="download()"><AppIcon name="download" /> Скачать всё ZIP</ElButton>
-			</ElTooltip>
+			<ElButton v-if="!release.artifacts_expired_at" :loading="downloading" :disabled="downloading" @click="download()"><AppIcon name="download" /> Скачать всё ZIP</ElButton>
 			<ul>
 				<li v-for="artifact in release.artifacts" :key="artifact.path">
 					{{ artifact.path }} · {{ artifact.size }} байт · <code>{{ artifact.sha256 }}</code>
-					<ElTooltip v-if="!release.artifacts_expired_at" :content="`Скачать ${artifact.path}`" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400">
+					<ElTooltip
+						placement="top"
+						:offset="8"
+						v-if="!release.artifacts_expired_at"
+						:content="`Скачать ${artifact.path}`"
+						:trigger="['hover', 'focus']"
+						:trigger-keys="[]"
+						:show-after="400"
+					>
 						<ElButton :disabled="downloading" :aria-label="`Скачать ${artifact.path}`" @click="download(artifact.path)"><AppIcon name="download" /></ElButton>
 					</ElTooltip>
 				</li>

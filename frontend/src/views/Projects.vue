@@ -119,9 +119,7 @@
 						<ElRadioButton value="cards"><AppIcon name="dataset" /> Карточки</ElRadioButton>
 						<ElRadioButton value="list"><AppIcon name="legend" /> Список</ElRadioButton>
 					</ElRadioGroup>
-					<ElTooltip v-if="auth.canCreateProjects" content="Добавить проект" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-						><ElButton type="primary" size="large" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton></ElTooltip
-					>
+					<ElButton v-if="auth.canCreateProjects" type="primary" size="large" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton>
 				</div>
 			</div>
 		</template>
@@ -130,9 +128,7 @@
 			<span class="empty-icon"><AppIcon name="dataset" /></span>
 			<h2>Подключите первый репозиторий</h2>
 			<p>Создайте проект, затем добавьте вебхук в настройках Gitea.</p>
-			<ElTooltip v-if="auth.canCreateProjects" content="Добавить проект" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton type="primary" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton></ElTooltip
-			>
+			<ElButton v-if="auth.canCreateProjects" type="primary" @click="$router.push('/projects/new')"><AppIcon name="plus" /> Добавить проект</ElButton>
 		</div>
 		<div v-else-if="viewMode === 'cards'" class="project-grid">
 			<article v-for="p in projects" :key="p.id" class="project-card">

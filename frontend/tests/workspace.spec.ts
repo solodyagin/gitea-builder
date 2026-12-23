@@ -570,13 +570,13 @@ for (const method of ['button', 'middle', 'keyboard'] as const) {
 		await expect(page.getByRole('tooltip')).toHaveCount(0);
 		await projects.hover();
 		await page.clock.runFor(1000);
-		await expect(page.getByRole('tooltip', { name: 'Проекты', exact: true })).toBeVisible();
+		await expect(page.getByRole('tooltip', { name: 'Проекты', exact: true })).toHaveCount(0);
 		await page.getByRole('link', { name: 'Сборки', exact: true }).focus();
 		await page.mouse.move(0, 0);
 		await page.clock.runFor(1000);
 		await projects.focus();
 		await page.clock.runFor(1000);
-		await expect(page.getByRole('tooltip', { name: 'Проекты', exact: true })).toBeVisible();
+		await expect(page.getByRole('tooltip', { name: 'Проекты', exact: true })).toHaveCount(0);
 	});
 }
 
@@ -636,6 +636,10 @@ test('only ordinary tabs scroll and fixed overflow stays accessible in both them
 			await page.screenshot({ path: `test-results/tabs-${width}-${dark ? 'dark' : 'light'}.png` });
 		}
 	}
+	const rootTab = page.getByRole('tab', { name: 'Сборки', exact: true });
+	await expect(rootTab.locator('.workspace-label')).toBeHidden();
+	await rootTab.hover();
+	await expect(page.getByRole('tooltip', { name: 'Сборки', exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Другие закреплённые вкладки' }).click();
 	await expect(page.getByRole('menuitem', { name: 'Настройки проекта #6', exact: true })).toBeVisible();
 	await page.getByRole('menu').press('Escape');

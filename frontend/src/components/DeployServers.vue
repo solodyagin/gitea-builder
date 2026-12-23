@@ -190,9 +190,7 @@
 	<div class="settings-card" style="max-width: 100%">
 		<h2>Серверы для деплоя</h2>
 		<p class="muted">Назначения SSH и S3. Путь или префикс объектов задаётся в проекте.</p>
-		<ElTooltip content="Добавить назначение" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-			><ElButton type="primary" @click="edit()"><AppIcon name="plus" /> Добавить назначение</ElButton></ElTooltip
-		>
+		<ElButton type="primary" @click="edit()"><AppIcon name="plus" /> Добавить назначение</ElButton>
 		<ElAlert v-if="error && !dialog" :title="error" type="error" />
 		<ElTable :data="servers" style="width: 100%; margin-top: 16px">
 			<ElTableColumn prop="name" label="Название" min-width="160"
@@ -213,15 +211,15 @@
 			<ElTableColumn label="Действия" width="180">
 				<template #default="{ row }">
 					<div class="actions">
-						<ElTooltip :trigger="['hover', 'focus']" :trigger-keys="[]" v-if="row.kind !== 's3'" content="Проверить соединение">
+						<ElTooltip placement="top" :offset="8" :trigger="['hover', 'focus']" :trigger-keys="[]" v-if="row.kind !== 's3'" content="Проверить соединение">
 							<ElButton aria-label="Проверить соединение" :loading="checking === String(row.id)" :disabled="checking !== null" @click="testConnection(row)"
 								><AppIcon name="plug"
 							/></ElButton>
 						</ElTooltip>
-						<ElTooltip :trigger="['hover', 'focus']" :trigger-keys="[]" content="Изменить"
+						<ElTooltip placement="top" :offset="8" :trigger="['hover', 'focus']" :trigger-keys="[]" content="Изменить"
 							><ElButton aria-label="Изменить" @click="edit(row)"><AppIcon name="edit" /></ElButton
 						></ElTooltip>
-						<ElTooltip :trigger="['hover', 'focus']" :trigger-keys="[]" content="Удалить"
+						<ElTooltip placement="top" :offset="8" :trigger="['hover', 'focus']" :trigger-keys="[]" content="Удалить"
 							><ElButton type="danger" text aria-label="Удалить" @click="remove(row)"><AppIcon name="trash" /></ElButton
 						></ElTooltip>
 					</div>
@@ -303,14 +301,10 @@
 			</p>
 
 			<div class="actions deploy-server-form-actions">
-				<ElTooltip v-if="form.kind === 'ssh'" content="Проверить соединение" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton :loading="checking === 'form'" :disabled="checking !== null || busy" @click="testConnection()"
-						><AppIcon name="plug" /> Проверить соединение</ElButton
-					></ElTooltip
+				<ElButton v-if="form.kind === 'ssh'" :loading="checking === 'form'" :disabled="checking !== null || busy" @click="testConnection()"
+					><AppIcon name="plug" /> Проверить соединение</ElButton
 				>
-				<ElTooltip content="Сохранить сервер" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="save" /> Сохранить сервер</ElButton></ElTooltip
-				>
+				<ElButton native-type="submit" type="primary" :loading="busy"><AppIcon name="save" /> Сохранить сервер</ElButton>
 			</div>
 		</ElForm>
 	</ElDialog>

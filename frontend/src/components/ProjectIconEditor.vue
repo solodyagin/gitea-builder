@@ -78,13 +78,9 @@
 		<div class="icon-controls">
 			<ProjectIcon :icon="model" />
 			<ElUpload ref="input" accept="image/png,image/jpeg" :auto-upload="false" :show-file-list="false" :on-change="select"
-				><ElTooltip content="Выбрать иконку" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-					><ElButton><AppIcon name="file" /> Выбрать иконку</ElButton></ElTooltip
-				></ElUpload
+				><ElButton><AppIcon name="file" /> Выбрать иконку</ElButton></ElUpload
 			>
-			<ElTooltip v-if="model" content="Удалить иконку" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-				><ElButton native-type="button" @click="remove"><AppIcon name="trash" /> Удалить иконку</ElButton></ElTooltip
-			>
+			<ElButton v-if="model" native-type="button" @click="remove"><AppIcon name="trash" /> Удалить иконку</ElButton>
 		</div>
 		<p class="muted">PNG или JPEG, до 1 МиБ и 2048 × 2048 пикселей. Изменения применяются при сохранении проекта.</p>
 		<p v-if="error" class="icon-error" role="alert">{{ error }}</p>

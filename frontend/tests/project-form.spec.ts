@@ -233,6 +233,15 @@ test('compact settings dialogs and SSH panels support keyboard, themes and narro
 	await page.goto('/projects/990/edit');
 	const content = workspace(page);
 	const actions = content.getByRole('button', { name: 'Действия', exact: true });
+	const actionsTooltip = content.getByRole('tooltip').filter({ hasText: 'Дополнительные действия проекта' });
+	await expect(actions).not.toHaveAttribute('title');
+	await actions.hover();
+	await expect(actionsTooltip).toBeVisible();
+	await expect(actionsTooltip).toHaveAttribute('data-popper-placement', 'top');
+	await content.getByRole('heading', { name: 'Настройки проекта' }).hover();
+	await expect(actionsTooltip).toBeHidden();
+	await actions.focus();
+	await expect(actionsTooltip).toBeVisible();
 	const goItem = content.getByRole('menuitem', { name: 'Настроить Go-модули', exact: true });
 	const gitButton = content.getByRole('button', { name: 'Изменить Git credentials', exact: true });
 	await expect(content.locator('.server-note')).toHaveText('Окружение\n<b>Production</b>');

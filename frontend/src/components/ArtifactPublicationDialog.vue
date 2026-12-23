@@ -109,7 +109,7 @@
 		<p v-if="message" role="status">{{ message }}</p>
 		<template v-if="!settings">
 			<p v-if="busy" role="status">Загрузка настроек…</p>
-			<ElTooltip v-else content="Повторить загрузку" :trigger="['hover', 'focus']" :trigger-keys="[]"
+			<ElTooltip placement="top" :offset="8" v-else content="Повторить загрузку" :trigger="['hover', 'focus']" :trigger-keys="[]"
 				><ElButton @click="load"><AppIcon name="refresh" /> Повторить</ElButton></ElTooltip
 			>
 		</template>
@@ -122,7 +122,7 @@
 				<ElSelect v-model="settings.environment"><ElOption label="Staging" value="staging" /><ElOption label="Production" value="production" /></ElSelect>
 			</ElFormItem>
 			<ElFormItem>
-				<ElTooltip content="Сохранить отдельно от настроек проекта" :trigger="['hover', 'focus']" :trigger-keys="[]"
+				<ElTooltip placement="top" :offset="8" content="Сохранить отдельно от настроек проекта" :trigger="['hover', 'focus']" :trigger-keys="[]"
 					><ElButton native-type="submit" type="primary" :disabled="!dirty || (settings.enabled && !settings.path)"
 						><AppIcon name="save" /> Сохранить публикацию</ElButton
 					></ElTooltip
@@ -131,19 +131,19 @@
 			<ElFormItem label="Постоянная ссылка">
 				<ElInput :model-value="url" readonly>
 					<template #append
-						><ElTooltip content="Скопировать ссылку" :trigger="['hover', 'focus']" :trigger-keys="[]"
+						><ElTooltip placement="top" :offset="8" content="Скопировать ссылку" :trigger="['hover', 'focus']" :trigger-keys="[]"
 							><ElButton aria-label="Скопировать ссылку" @click="copyLink"><AppIcon name="copy" /></ElButton></ElTooltip
 					></template>
 				</ElInput>
 			</ElFormItem>
 			<p class="muted">Для скачивания включите публикацию и передайте токен в заголовке <code>Authorization: Bearer &lt;токен&gt;</code>.</p>
 			<div class="token-actions">
-				<ElTooltip content="Выпустить токен для сохранённой публикации" :trigger="['hover', 'focus']" :trigger-keys="[]"
+				<ElTooltip placement="top" :offset="8" content="Выпустить токен для сохранённой публикации" :trigger="['hover', 'focus']" :trigger-keys="[]"
 					><ElButton :disabled="dirty || !settings.enabled" @click="changeToken(false)"
 						><AppIcon name="key" /> {{ settings.has_token ? 'Перевыпустить токен' : 'Выпустить токен' }}</ElButton
 					></ElTooltip
 				>
-				<ElTooltip v-if="settings.has_token" content="Отключить доступ по токену" :trigger="['hover', 'focus']" :trigger-keys="[]"
+				<ElTooltip placement="top" :offset="8" v-if="settings.has_token" content="Отключить доступ по токену" :trigger="['hover', 'focus']" :trigger-keys="[]"
 					><ElButton type="danger" plain @click="changeToken(true)"><AppIcon name="trash" /> Отозвать токен</ElButton></ElTooltip
 				>
 			</div>

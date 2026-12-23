@@ -191,9 +191,7 @@
 </script>
 <template>
 	<div class="target-editor">
-		<ElTooltip content="Добавить цель SSH" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-			><ElButton native-type="button" @click="addTarget"><AppIcon name="plus" />Добавить цель SSH</ElButton></ElTooltip
-		>
+		<ElButton native-type="button" @click="addTarget"><AppIcon name="plus" />Добавить цель SSH</ElButton>
 		<p v-if="!active" class="muted">Добавьте SSH-цель для последовательного деплоя.</p>
 		<div v-else class="panels">
 			<nav aria-label="Цели SSH">
@@ -221,25 +219,17 @@
 					</template>
 				</ElTree>
 				<div class="actions">
-					<ElTooltip content="Добавить HAProxy" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-						><ElButton @click="addProxy(active.target)"><AppIcon name="plus" /> Добавить HAProxy</ElButton></ElTooltip
-					>
-					<ElTooltip :content="`Клонировать ${proxy ? 'HAProxy' : 'цель'}`" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-						><ElButton @click="cloneNode(active)"><AppIcon name="copy" /> Клонировать {{ proxy ? 'HAProxy' : 'цель' }}</ElButton></ElTooltip
-					>
+					<ElButton @click="addProxy(active.target)"><AppIcon name="plus" /> Добавить HAProxy</ElButton>
+					<ElButton @click="cloneNode(active)"><AppIcon name="copy" /> Клонировать {{ proxy ? 'HAProxy' : 'цель' }}</ElButton>
 					<div v-if="!proxy" class="target-order">
-						<ElTooltip content="Переместить выбранную SSH-цель выше" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						<ElTooltip placement="top" :offset="8" content="Переместить выбранную SSH-цель выше" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 							><ElButton native-type="button" :disabled="active.target === targets[0]" @click="moveTarget(-1)"><AppIcon name="up" /> Выше</ElButton></ElTooltip
 						>
-						<ElTooltip content="Переместить выбранную SSH-цель ниже" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
+						<ElTooltip placement="top" :offset="8" content="Переместить выбранную SSH-цель ниже" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
 							><ElButton native-type="button" :disabled="active.target === targets[targets.length - 1]" @click="moveTarget(1)"><AppIcon name="down" /> Ниже</ElButton></ElTooltip
 						>
 					</div>
-					<ElTooltip :content="`Удалить ${proxy ? 'HAProxy' : 'цель'}`" :trigger="['hover', 'focus']" :trigger-keys="[]" :show-after="400"
-						><ElButton type="danger" text :disabled="confirmingRemoval" @click="removeNode(active)"
-							><AppIcon name="trash" /> Удалить {{ proxy ? 'HAProxy' : 'цель' }}</ElButton
-						></ElTooltip
-					>
+					<ElButton type="danger" text :disabled="confirmingRemoval" @click="removeNode(active)"><AppIcon name="trash" /> Удалить {{ proxy ? 'HAProxy' : 'цель' }}</ElButton>
 				</div>
 			</nav>
 			<section :key="active.id" :aria-label="active.label">
