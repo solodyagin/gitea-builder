@@ -1,6 +1,7 @@
 <script setup lang="ts">
 	// --- External ---
 	import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+	import { RouterLink } from 'vue-router';
 	import { ElMessage } from 'element-plus';
 
 	// --- Common ---
@@ -134,7 +135,9 @@
 			<article v-for="p in projects" :key="p.id" class="project-card">
 				<div class="build-head">
 					<h2 class="project-title">
-						<ProjectIcon :icon="p.icon" /><span>{{ p.name }}</span>
+						<component :is="auth.canManage(p) ? RouterLink : 'span'" :to="auth.canManage(p) ? `/projects/${p.id}/edit` : undefined" class="project-name">
+							<ProjectIcon :icon="p.icon" /><span>{{ p.name }}</span>
+						</component>
 					</h2>
 					<ElTag>{{ accessLabel(p) }}</ElTag>
 					<span class="branch"><AppIcon name="branch" /> {{ p.target_branch }}</span>
@@ -164,9 +167,9 @@
 			<!-- @vue-generic {Project} -->
 			<ElTableColumn label="Проект" min-width="300">
 				<template #default="{ row }">
-					<div class="project-title">
+					<component :is="auth.canManage(row) ? RouterLink : 'div'" :to="auth.canManage(row) ? `/projects/${row.id}/edit` : undefined" class="project-title project-name">
 						<ProjectIcon :icon="row.icon" /><strong>{{ row.name }}</strong>
-					</div>
+					</component>
 					<div class="muted repo-url">{{ row.repo_url }}</div>
 				</template>
 			</ElTableColumn>
@@ -213,6 +216,19 @@
 	.project-table {
 		min-width: 0;
 		max-width: 100%;
+	}
+	.project-name {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+		max-width: 100%;
+		color: inherit;
+	}
+	a.project-name:hover,
+	a.project-name:focus-visible {
+		color: var(--el-color-primary);
+		text-decoration: underline;
 	}
 	.project-table .project-title {
 		font-size: inherit;
