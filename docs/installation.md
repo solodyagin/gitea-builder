@@ -95,9 +95,30 @@ docker load -i /tmp/builder-builder.tar
 
 ## Конфигурация и HTTPS
 
-Образ содержит пример `config.yaml`. Чтобы использовать свой конфиг, подготовьте
-его по [примеру настроек](configuration.md), смонтируйте в `/app/config.yaml`
-через дополнительный Compose-файл и передавайте этот файл при каждом запуске.
+Образ содержит пример `config.yaml`. Чтобы использовать свой конфиг, из корня
+репозитория скопируйте шаблон, сохранив существующий файл, если он уже есть:
+
+```sh
+cp -n configs/config.example.yaml config.yaml
+```
+
+Отредактируйте локальный `config.yaml` по [справке по настройкам](configuration.md).
+Рядом с `docker-compose.yml` создайте файл `compose.config.yaml`:
+
+```yaml
+services:
+  server:
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+```
+
+Запустите сервер из корня репозитория:
+
+```sh
+docker compose -f docker-compose.yml -f compose.config.yaml up -d server
+```
+
+При следующих запусках указывайте оба Compose-файла.
 Не заменяйте сгенерированные секреты: Compose уже передаёт их через `_FILE`.
 Изменения конфига применяются после перезапуска процесса.
 
